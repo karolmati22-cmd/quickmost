@@ -1,0 +1,112 @@
+// model.js — szablony mostów, zapis/odczyt projektu (przeglądarka, plik, link).
+import { defaultModel } from './calc.js';
+
+export const TEMPLATES = [
+  {
+    id: 'kladka',
+    title: 'Kładka nad potokiem',
+    desc: 'Jedno przęsło 32 m, stalowa, 3,5 m szerokości, dźwigary 1,7 m (sztywniej — przeciw drganiom).',
+    model: { name: 'Kładka nad potokiem', type: 'kladka', spans: [32], deckLevel: 4.0, lanes: 0, laneWidth: 3.5, shoulder: 0,
+      sidewalkL: 3.5, sidewalkR: 0, slabThk: 0.18, girderCount: 0, girderH: 1.7, // wyżej niż L/25: drgania
+      obstacle: { type: 'rzeka', center: 16, width: 10, clearance: 1.0 }, prices: {} },
+  },
+  {
+    id: 'gminny',
+    title: 'Mały most na drodze gminnej',
+    desc: 'Żelbet, jedno przęsło 12 m, dwa pasy po 3 m, chodnik 2 m z jednej strony.',
+    model: { name: 'Most na drodze gminnej', type: 'zelbet', spans: [12], deckLevel: 3.5, lanes: 2, laneWidth: 3.0, shoulder: 0.5,
+      sidewalkL: 2.0, sidewalkR: 0, slabThk: 0.22, girderCount: 0, girderH: 0,
+      obstacle: { type: 'rzeka', center: 6, width: 6, clearance: 1.0 }, prices: {} },
+  },
+  {
+    id: 'wiadukt',
+    title: 'Wiadukt nad drogą ekspresową',
+    desc: 'Belki strunobetonowe, 3 przęsła 24–30–24 m, przeszkoda 14 m.',
+    model: { ...defaultModel(), name: 'Wiadukt nad drogą ekspresową' },
+  },
+  {
+    id: 'rzeka',
+    title: 'Most przez rzekę',
+    desc: 'Stalowo-betonowy, 3 przęsła 40–55–40 m, koryto 45 m.',
+    model: { name: 'Most przez rzekę', type: 'zespolony', spans: [40, 55, 40], deckLevel: 9.0, lanes: 2, laneWidth: 3.5, shoulder: 0.5,
+      sidewalkL: 2.5, sidewalkR: 2.5, slabThk: 0.25, girderCount: 0, girderH: 0,
+      obstacle: { type: 'rzeka', center: 67.5, width: 45, clearance: 1.5 }, prices: {} },
+  },
+];
+
+export const clone = o => JSON.parse(JSON.stringify(o));
+
+// Uzupełnia brakujące pola (np. stary plik) wartościami domyślnymi.
+// Zabezpiecza też przed zepsutym plikiem/linkiem: złe liczby -> wartości domyślne, zakresy przycięte.
+const RANGES = { deckLevel: [1, 60], girderH: [0, 6], girderCount: [0, 30], slabThk: [0.15, 0.5], lanes: [0, 6],
+  laneWidth: [2.5, 5], shoulder: [0, 3], sidewalkL: [0, 6], sidewalkR: [0, 6], grade: [-8, 8], settlement: [0, 100] };
+const num = (v, def, [lo, hi] = [-Infinity, Infinity]) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
+};
+export function normalize(m) {
+  const d = defaultModel();
+  m = m && typeof m === 'object' ? m : {};
+  const out = { ...d, ...m };
+  for (const k in RANGES) out[k] = num(out[k], d[k], RANGES[k]);
+  out.lanes = Math.round(out.lanes); out.girderCount = Math.round(out.girderCount);
+  if (!['zelbet', 'sprezony', 'zespolony', 'kladka'].includes(out.type)) out.type = d.type;
+  out.name = String(out.name || d.name).slice(0, 80);
+  const ob = { ...d.obstacle, ...(m.obstacle || {}) };
+  out.obstacle = {
+    type: ['brak', 'droga', 'droga_as', 'rzeka'].includes(ob.type) ? ob.type : 'brak',
+    center: num(ob.center, d.obstacle.center), width: num(ob.width, d.obstacle.width, [1, 500]),
+    clearance: num(ob.clearance, d.obstacle.clearance, [0, 20]),
+  };
+  out.prices = {};
+  Object.entries(m.prices || {}).forEach(([k, v]) => { if (Number.isFinite(Number(v))) out.prices[k] = Number(v); });
+  const spans = (Array.isArray(m.spans) ? m.spans : []).map(Number).filter(Number.isFinite).map(v => Math.min(300, Math.max(3, v))).slice(0, 15);
+  out.spans = spans.length ? spans : d.spans.slice();
+  return out;
+}
+
+const KEY = 'quickmost.project';
+export function saveLocal(m) { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* tryb prywatny */ } }
+export function loadLocal() {
+  try { const s = localStorage.getItem(KEY); return s ? normalize(JSON.parse(s)) : null; } catch (e) { return null; }
+}
+
+// Historia "cofnij" też przetrwa odświeżenie strony (ostatnie 30 kroków).
+const HKEY = 'quickmost.history';
+export function saveHistory(hist, idx) {
+  try { const from = Math.max(0, hist.length - 30); localStorage.setItem(HKEY, JSON.stringify({ hist: hist.slice(from), idx: idx - from })); } catch (e) { /* pełna pamięć */ }
+}
+export function loadHistory() {
+  try {
+    const h = JSON.parse(localStorage.getItem(HKEY) || 'null');
+    if (!h || !Array.isArray(h.hist) || !h.hist.length) return null;
+    const hist = h.hist.map(normalize);
+    return { hist, idx: Math.min(hist.length - 1, Math.max(0, h.idx | 0)) };
+  } catch (e) { return null; }
+}
+
+// Link do udostępnienia: cały projekt zakodowany w części #p=... adresu (nic nie idzie na serwer).
+export function toHash(m) {
+  const json = JSON.stringify(m);
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json)));
+  return '#p=' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function fromHash(hash) {
+  const mt = /#p=([A-Za-z0-9_-]+)/.exec(hash || '');
+  if (!mt) return null;
+  try {
+    let b64 = mt[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    return normalize(JSON.parse(new TextDecoder().decode(bytes)));
+  } catch (e) { return null; }
+}
+
+export function download(filename, text, type = 'application/json') {
+  const blob = new Blob([text], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

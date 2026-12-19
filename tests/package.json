@@ -1,0 +1,9 @@
+{
+  "name": "quickmost-tests",
+  "private": true,
+  "type": "module",
+  "description": "Testy QuickMost: silnik obliczen (node) i edytor w przegladarce (playwright-core).",
+  "devDependencies": {
+    "playwright-core": "^1.50.0"
+  }
+}

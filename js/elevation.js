@@ -1,0 +1,215 @@
+// elevation.js — widok z boku (SVG) z uchwytami do przeciągania + wykres momentów.
+// Rysunek jest modelem: przeciągnięcie podpory zmienia rozpiętości przęseł w projekcie.
+import { geometry, round } from './calc.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const fmt = v => round(v, 2).toString().replace('.', ',');
+
+// Stan przeciągania jest trzymany tutaj, a nie na elemencie uchwytu,
+// bo po każdej zmianie cały rysunek rysuje się od nowa.
+let drag = null;
+
+export function setupElevation(svg, getModel, onChange, opts = {}) {
+  svg.addEventListener('pointerdown', ev => {
+    const h = ev.target.closest('[data-handle]');
+    if (!h) return;
+    ev.preventDefault();
+    svg.setPointerCapture(ev.pointerId);
+    drag = { kind: h.dataset.handle, idx: Number(h.dataset.idx || 0), start: getModel() };
+    svg.classList.add('dragging');
+  });
+  svg.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const p = toModel(svg, ev);
+    const m = JSON.parse(JSON.stringify(drag.start));
+    if (drag.kind === 'pier') {
+      const i = drag.idx; // podpora między przęsłem i a i+1
+      const g = geometry(m);
+      const left = g.supports[i], right = g.supports[i + 2];
+      const x = Math.min(right - 3, Math.max(left + 3, snap(p.x, ev)));
+      m.spans[i] = round(x - left, 2);
+      m.spans[i + 1] = round(right - x, 2);
+    } else if (drag.kind === 'end') {
+      const g = geometry(m);
+      const last = m.spans.length - 1;
+      m.spans[last] = round(Math.max(3, snap(p.x, ev) - g.supports[last]), 2);
+    } else if (drag.kind === 'deck' || drag.kind === 'deckL') {
+      // dwa uchwyty niwelety: lewy zmienia wysokość na lewym końcu, prawy — na prawym; spadek wynika z różnicy
+      const g = geometry(m);
+      const y = Math.max(1, Math.min(60, snap(p.y, ev, 0.1)));
+      const left = g.levelAt(0), right = g.levelAt(g.L);
+      const newLeft = drag.kind === 'deckL' ? y : left;
+      const newRight = drag.kind === 'deck' ? y : right;
+      let grade = (newRight - newLeft) / g.L * 100;
+      grade = Math.max(-8, Math.min(8, grade));
+      m.grade = round(grade, 2);
+      m.deckLevel = round(drag.kind === 'deckL' ? newLeft : newRight - grade / 100 * g.L, 2);
+    } else if (drag.kind === 'obstacle') {
+      m.obstacle.center = round(snap(p.x, ev), 2);
+    }
+    onChange(m, { live: true });
+  });
+  const end = ev => {
+    if (!drag) return;
+    drag = null;
+    svg.classList.remove('dragging');
+    onChange(getModel(), { live: false, commit: true });
+  };
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', end);
+}
+
+// Przyciąganie: co 0,5 m (z Shiftem bez przyciągania).
+function snap(v, ev, step = 0.5) { return ev.shiftKey ? v : Math.round(v / step) * step; }
+
+function toModel(svg, ev) {
+  const pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.querySelector('#world').getScreenCTM().inverse());
+  return { x: p.x, y: -p.y };
+}
+
+export function renderElevation(svg, m, env, { showMoments = true, interactive = true } = {}) {
+  const g = geometry(m);
+  svg.innerHTML = '';
+  const pad = 8;
+  const top = Math.max(g.levelAt(0), g.levelAt(g.L)) + 4;
+  const groundDepth = 6;
+  const momH = showMoments && env ? 14 : 0;
+  const x0 = -pad, w = g.L + 2 * pad;
+  const yTop = -top, hView = top + groundDepth + momH;
+  svg.setAttribute('viewBox', `${x0} ${yTop} ${w} ${hView}`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  // --u = ile metrów rysunku przypada na 1 piksel ekranu; dzięki temu napisy i uchwyty
+  // mają stałą wielkość na ekranie niezależnie od długości mostu i rozmiaru okna
+  const u = metresPerPx(svg, w, hView);
+  svg.style.setProperty('--u', u.toFixed(4));
+  hScale = u * 14;
+  const world = el('g', { id: 'world' }, svg);
+  const Y = y => -y; // y w górę -> y SVG w dół
+
+  // Teren i przeszkoda
+  const ob = m.obstacle || { type: 'brak' };
+  el('rect', { x: x0, y: 0, width: w, height: groundDepth, class: 'ground' }, world);
+  if (ob.type === 'rzeka') {
+    const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
+    el('path', { d: `M${a - 2},0 L${a + 1.5},2.5 L${b - 1.5},2.5 L${b + 2},0 Z`, class: 'river-bed' }, world);
+    el('path', { d: `M${a - 1.2},0.6 L${b + 1.2},0.6 L${b - 1.5},2.5 L${a + 1.5},2.5 Z`, class: 'water' }, world);
+  } else if (ob.type === 'droga' || ob.type === 'droga_as') {
+    const a = ob.center - ob.width / 2;
+    el('rect', { x: a, y: -0.05, width: ob.width, height: 0.35, class: 'road-under' }, world);
+    // skrajnia (wymagany prześwit) jako przerywany prostokąt
+    el('rect', { x: a, y: Y(ob.clearance), width: ob.width, height: ob.clearance, class: 'clearance' }, world);
+    // napis w prawym dolnym rogu skrajni (linia prześwitu jest przy lewej krawędzi)
+    txt(world, a + ob.width - 0.4, Y(0.4), `skrajnia ${fmt(ob.clearance)} m`, 'lbl small muted end');
+  }
+  if (ob.type !== 'brak' && interactive) {
+    handle(world, ob.center, 1.6, 'obstacle', 0, 'Przesuń przeszkodę');
+  }
+
+  const lev = g.levelAt;                       // wysokość niwelety w punkcie x (spadek podłużny)
+  const band = (x1, x2, dTop, dBot, cls) =>   // pas pod niweletą: od lev-dTop do lev-dBot, między x1 i x2
+    el('path', { d: `M${x1},${Y(lev(x1) - dTop)} L${x2},${Y(lev(x2) - dTop)} L${x2},${Y(lev(x2) - dBot)} L${x1},${Y(lev(x1) - dBot)} Z`, class: cls }, world);
+
+  // Przyczółki
+  [[0, -1], [g.L, 1]].forEach(([x, s]) => {
+    const xa = s < 0 ? x - 3 : x;
+    const under = g.undersideAt(x);
+    el('rect', { x: xa, y: Y(under), width: 3, height: under + 1, class: 'concrete' }, world);
+    el('rect', { x: s < 0 ? x - 4.5 : x - 1.5, y: 1, width: 6, height: 1.5, class: 'concrete dark' }, world);
+    // nasyp za przyczółkiem
+    const xe = s < 0 ? x - pad : x + pad;
+    el('path', { d: `M${s < 0 ? xa : xa + 3},${Y(under)} L${xe},${Y(under)} L${xe},0 L${s < 0 ? xa : xa + 3},0 Z`, class: 'embankment' }, world);
+  });
+
+  // Podpory pośrednie (każda ma swoją wysokość)
+  g.supports.slice(1, -1).forEach((x, i) => {
+    const pierT = g.isFoot ? 0.6 : 1.0;
+    const ph = g.pierHeights[i];
+    el('rect', { x: x - pierT / 2, y: Y(ph), width: pierT, height: ph + 1, class: 'concrete' }, world);
+    el('rect', { x: x - 2, y: 1, width: 4, height: 1.5, class: 'concrete dark' }, world);
+    el('rect', { x: x - 0.9, y: Y(ph), width: 1.8, height: 0.6, class: 'concrete dark' }, world);
+  });
+
+  // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar
+  const topSlab = g.depth - g.h + g.slab;
+  band(-0.3, g.L + 0.3, 0, topSlab, 'deck-slab');
+  band(0, g.L, topSlab, g.depth, g.isFoot || m.type === 'zespolony' ? 'steel' : 'girder');
+  // bariera / balustrada
+  el('line', { x1: -0.3, y1: Y(lev(-0.3) + 1.1), x2: g.L + 0.3, y2: Y(lev(g.L + 0.3) + 1.1), class: 'rail' }, world);
+  for (let x = 0; x <= g.L; x += 2.5) el('line', { x1: x, y1: Y(lev(x)), x2: x, y2: Y(lev(x) + 1.1), class: 'post' }, world);
+
+  // Wymiary przęseł (nad najwyższym punktem)
+  const dimY = Y(Math.max(lev(0), lev(g.L)) + 2.6);
+  g.spans.forEach((s, i) => {
+    const a = g.supports[i], b = g.supports[i + 1];
+    el('line', { x1: a, y1: dimY, x2: b, y2: dimY, class: 'dim' }, world);
+    el('line', { x1: a, y1: dimY - 0.5, x2: a, y2: dimY + 0.5, class: 'dim' }, world);
+    el('line', { x1: b, y1: dimY - 0.5, x2: b, y2: dimY + 0.5, class: 'dim' }, world);
+    txt(world, (a + b) / 2, dimY - 0.5, `${fmt(s)} m`, 'lbl center dimtxt');
+  });
+  if (g.grade) txt(world, g.supports[1] / 2, Y(lev(g.supports[1] / 2) - g.depth) + u * 14, `spadek ${fmt(g.grade)}%`, 'lbl small center muted');
+
+  // Prześwit pod mostem — w najniższym punkcie nad przeszkodą
+  const xc = ob.type !== 'brak' ? Math.min(g.L, Math.max(0, g.clrX + (g.clrX <= ob.center ? u * 30 : -u * 30))) : g.L / 2 + u * 30;
+  const uc = g.undersideAt(xc);
+  el('line', { x1: xc, y1: 0, x2: xc, y2: Y(uc), class: 'dim clr' }, world);
+  txt(world, xc + u * 6, Y(uc * 0.72), `prześwit ${fmt(g.underside)} m`, 'lbl small');
+
+  // Uchwyty
+  if (interactive) {
+    g.supports.slice(1, -1).forEach((x, i) => handle(world, x, g.pierHeights[i] / 2, 'pier', i, `Podpora ${i + 1}: przeciągnij`));
+    handle(world, g.L, g.undersideAt(g.L) + g.depth / 2, 'end', 0, 'Koniec mostu: przeciągnij');
+    handle(world, g.L + 4, lev(g.L), 'deck', 0, 'Niweleta (prawy koniec): przeciągnij w górę/dół', true);
+    handle(world, -4, lev(0), 'deckL', 0, 'Niweleta (lewy koniec): przeciągnij w górę/dół', true);
+    txt(world, g.L + 4, Y(lev(g.L) + 1.4), `+${fmt(lev(g.L))}`, 'lbl small center');
+    txt(world, -4, Y(lev(0) + 1.4), `+${fmt(lev(0))}`, 'lbl small center');
+  }
+
+  // Wykres momentów (obwiednia), dodatnie w dół — po stronie rozciąganej
+  if (momH && env) {
+    const base = groundDepth + momH / 2;
+    const maxAbs = Math.max(env.MEdPos, -env.MEdNeg, 1);
+    const k = (momH / 2 - 1.5) / maxAbs;
+    const pts = env.points;
+    const path = key => 'M' + pts.map(p => `${p.X},${base + p[key] * k}`).join(' L') + ` L${pts[pts.length - 1].X},${base} L${pts[0].X},${base} Z`;
+    el('path', { d: path('max'), class: 'm-pos' }, world);
+    el('path', { d: path('min'), class: 'm-neg' }, world);
+    el('line', { x1: 0, y1: base, x2: g.L, y2: base, class: 'm-axis' }, world);
+    const iMax = pts.reduce((bi, p, i) => (p.max > pts[bi].max ? i : bi), 0);
+    const iMin = pts.reduce((bi, p, i) => (p.min < pts[bi].min ? i : bi), 0);
+    txt(world, pts[iMax].X, base + pts[iMax].max * k + u * 14, `${fmt(Math.round(env.MEdPos))} kNm`, 'lbl small center mpos-t');
+    if (env.MEdNeg < -1) txt(world, pts[iMin].X, base + pts[iMin].min * k - u * 5, `${fmt(Math.round(env.MEdNeg))} kNm`, 'lbl small center mneg-t');
+    // podpis na dole, po stronie przeciwnej do opisu momentu maksymalnego (żeby na siebie nie nachodziły)
+    const right = pts[iMax].X < g.L / 2;
+    txt(world, right ? x0 + w - u * 8 : x0 + u * 8, groundDepth + momH - u * 6, 'Obwiednia momentów M_Ed (ULS)', 'lbl small muted' + (right ? ' end' : ''));
+  }
+}
+
+export function metresPerPx(svg, w, h) {
+  const r = svg.getBoundingClientRect();
+  if (!r.width || !r.height) return w / 800;
+  return Math.max(w / r.width, h / r.height); // tryb "meet": decyduje ciaśniejszy wymiar
+}
+
+let hScale = 1;
+function handle(parent, x, y, kind, idx, title, vertical = false) {
+  const gEl = el('g', { 'data-handle': kind, 'data-idx': idx, class: 'handle' + (vertical ? ' vertical' : ''),
+    transform: `translate(${x},${-y}) scale(${hScale})` }, parent);
+  el('circle', { cx: 0, cy: 0, r: 0.9 }, gEl);
+  el('path', { d: vertical ? 'M0,-0.5 l-0.33,0.33 m0.33,-0.33 l0.33,0.33 M0,0.5 l-0.33,-0.33 m0.33,0.33 l0.33,-0.33'
+    : 'M-0.5,0 l0.33,-0.33 m-0.33,0.33 l0.33,0.33 M0.5,0 l-0.33,-0.33 m0.33,0.33 l-0.33,0.33', class: 'arrows' }, gEl);
+  const t = el('title', {}, gEl); t.textContent = title;
+}
+
+function txt(parent, x, y, s, cls) {
+  const t = el('text', { x, y, class: cls }, parent);
+  t.textContent = s;
+  return t;
+}

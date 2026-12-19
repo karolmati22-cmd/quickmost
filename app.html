@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edytor — QuickMost</title>
+<link rel="icon" href="img/logo.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="app">
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="26" height="26"> QuickMost</a>
+  <input id="projName" class="projname" aria-label="Nazwa projektu">
+  <div class="tb-group">
+    <button id="btnTemplates" class="btn">Szablony</button>
+    <button id="btnUndo" class="btn icon" title="Cofnij (Ctrl+Z)">↶</button>
+    <button id="btnRedo" class="btn icon" title="Ponów (Ctrl+Y)">↷</button>
+  </div>
+  <div class="tb-group seg" role="tablist" aria-label="Widok">
+    <button class="seg-b" data-view="plan">Rysunek</button>
+    <button class="seg-b" data-view="3d">3D</button>
+    <button class="seg-b active" data-view="all">Rysunek + 3D</button>
+  </div>
+  <div class="tb-group right">
+    <button id="btnShare" class="btn">Link</button>
+    <button id="btnSave" class="btn">Zapisz plik</button>
+    <label class="btn">Wczytaj<input id="fileIn" type="file" accept=".json,application/json" hidden></label>
+    <button id="btnPng" class="btn">PNG 3D</button>
+    <button id="btnReport" class="btn">Raport PDF</button>
+    <button id="btnCsv" class="btn primary">Kosztorys CSV</button>
+  </div>
+</header>
+
+<main class="editor view-all">
+  <aside class="panel params" aria-label="Parametry mostu">
+    <h2>Most</h2>
+    <label class="f">Typ konstrukcji
+      <select data-key="type"></select>
+    </label>
+
+    <h3>Przęsła <span class="hint">przeciągaj podpory na rysunku</span></h3>
+    <div id="spans" class="spans"></div>
+    <div class="row2">
+      <button id="addSpan" class="btn small">+ przęsło</button>
+      <button id="delSpan" class="btn small">− przęsło</button>
+    </div>
+
+    <h3>Wysokość</h3>
+    <label class="f">Niweleta na lewym przyczółku [m]<input type="number" step="0.1" min="1" data-key="deckLevel"></label>
+    <label class="f">Spadek podłużny [%] <span class="hint">+ w górę w prawo</span><input type="number" step="0.1" min="-8" max="8" data-key="grade"></label>
+    <label class="f">Wysokość dźwigarów h [m] <span class="hint" id="autoH"></span><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></label>
+    <label class="f">Liczba dźwigarów <span class="hint" id="autoN"></span><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></label>
+    <label class="f">Grubość płyty [m]<input type="number" step="0.01" min="0.15" data-key="slabThk"></label>
+
+    <h3>Przekrój</h3>
+    <div class="road-only">
+      <label class="f">Liczba pasów ruchu<input type="number" step="1" min="0" max="6" data-key="lanes"></label>
+      <label class="f">Szerokość pasa [m]<input type="number" step="0.25" min="2.5" data-key="laneWidth"></label>
+      <label class="f">Opaska [m]<input type="number" step="0.25" min="0" data-key="shoulder"></label>
+    </div>
+    <label class="f"><span class="foot-swap">Chodnik lewy [m]</span><input type="number" step="0.25" min="0" data-key="sidewalkL"></label>
+    <label class="f">Chodnik prawy [m]<input type="number" step="0.25" min="0" data-key="sidewalkR"></label>
+
+    <h3>Oddziaływania</h3>
+    <label class="f">Osiadanie podpory [mm] <span class="hint">każda podpora osobno</span><input type="number" step="1" min="0" max="100" data-key="settlement"></label>
+
+    <h3>Przeszkoda pod mostem</h3>
+    <label class="f">Rodzaj<select data-key="obstacle.type"></select></label>
+    <div class="obst-only">
+      <label class="f">Środek przeszkody x [m]<input type="number" step="0.5" data-key="obstacle.center"></label>
+      <label class="f">Szerokość [m]<input type="number" step="0.5" min="1" data-key="obstacle.width"></label>
+      <label class="f">Wymagany prześwit [m]<input type="number" step="0.1" min="0" data-key="obstacle.clearance"></label>
+    </div>
+  </aside>
+
+  <section class="views">
+    <div class="card elev">
+      <div class="card-h">
+        <span>Elewacja</span>
+        <label class="chk"><input type="checkbox" id="showMoments" checked> momenty</label>
+        <span class="hint">Shift = bez przyciągania</span>
+      </div>
+      <svg id="elev" class="drawing"></svg>
+    </div>
+    <div class="bottom">
+      <div class="card sect">
+        <div class="card-h"><span>Przekrój poprzeczny</span></div>
+        <svg id="sect" class="drawing"></svg>
+      </div>
+      <div class="card v3d">
+        <div class="card-h"><span>Model 3D</span><button id="btnCam" class="btn small">Wyśrodkuj</button></div>
+        <div id="view3d" class="view3d"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel results" aria-label="Wyniki">
+    <div class="cost-big">
+      <div class="lbl-s">Szacunkowy koszt budowy</div>
+      <div id="costTotal" class="big">—</div>
+      <div id="costPer" class="sub">—</div>
+      <div id="costDelta" class="delta"></div>
+      <div id="costBench" class="bench"></div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+
+    <h3>Kontrole</h3>
+    <ul id="checks" class="checks"></ul>
+
+    <h3>Statyka <span class="hint">belka ciągła</span></h3>
+    <div id="statics" class="statics"></div>
+
+    <h3>Zestawienie i ceny <button id="resetPrices" class="btn small ghost">ceny domyślne</button></h3>
+    <table class="boq" id="boq"></table>
+    <p class="disclaimer">To szacunek do wczesnej koncepcji. Ilości liczone ze wskaźników, ceny jednostkowe netto z robocizną (beton z deskowaniem, stal z montażem) to <b>założenia orientacyjne</b> — wpisz własne (pole ceny). Aktualnych, darmowych cen jednostkowych robót mostowych nie ma; dla porównania podano ceny Sekocenbud z 2010 r. („S10”, Inżynier Budownictwa 03/2010 — od tego czasu ceny wyraźnie wzrosły) i ceny materiałów z przetargu GDDKiA 2025 („KIO25”, wyrok KIO 909/26). Nie zastępuje projektu konstrukcyjnego ani kosztorysu.</p>
+  </aside>
+</main>
+
+<dialog id="tplDialog" class="dialog">
+  <h2>Zacznij od szablonu</h2>
+  <div id="tplList" class="tpl-grid"></div>
+  <form method="dialog"><button class="btn">Zamknij</button></form>
+</dialog>
+
+<div id="toast" class="toast" role="status"></div>
+<div id="report" class="report" aria-hidden="true"></div>
+<div class="mobile-note">Edytor działa najlepiej na komputerze — na telefonie zobaczysz tylko podgląd.</div>
+
+<!-- import map: mówi przeglądarce, gdzie leży biblioteka "three" (lokalna kopia, bez internetu) -->
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

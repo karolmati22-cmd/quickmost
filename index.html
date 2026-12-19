@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickMost — koncepcja mostu w przeglądarce</title>
+<meta name="description" content="Zaprojektuj koncepcję mostu w przeglądarce: przęsła, przekrój, model 3D, statyka i szacunkowy koszt liczone na żywo. Za darmo, bez konta.">
+<link rel="icon" href="img/logo.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="28" height="28"> QuickMost</a>
+    <a class="l" href="#rysunek">Rysunek i model</a>
+    <a class="l" href="#statyka">Statyka</a>
+    <a class="l" href="#koszty">Koszty</a>
+    <a class="l" href="#szablony">Szablony</a>
+    <a class="btn primary" href="app.html">Otwórz edytor</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Przesuń podporę.<br><em>Zobacz, co się zmieni.</em></h1>
+      <p class="lead">Koncepcja mostu w przeglądarce. Zmień rozpiętość przęsła i od razu zobacz momenty, ilość betonu i stali oraz szacunkowy koszt budowy. Za darmo, bez zakładania konta.</p>
+      <div class="cta">
+        <a class="btn primary big" href="app.html">Zaprojektuj most</a>
+        <a class="btn big" href="app.html#szablony">Zacznij od szablonu</a>
+        <small>Działa w przeglądarce na komputerze.</small>
+      </div>
+
+      <div class="demo">
+        <div class="card">
+          <div class="card-h"><span>Wiadukt — przeciągnij pomarańczowe uchwyty</span><button id="demoReset" class="btn small">Od nowa</button></div>
+          <svg id="demoElev" class="drawing" aria-label="Interaktywna elewacja wiaduktu"></svg>
+        </div>
+        <div class="demo-cost">
+          <div style="font-size:12px;color:#a9bbd0">Szacunkowy koszt budowy</div>
+          <div id="dTotal" class="big">—</div>
+          <div id="dDelta" class="delta"></div>
+          <div class="row"><span>Przęsła</span><b id="dSpans">—</b></div>
+          <div class="row"><span>Beton</span><b id="dConc">—</b></div>
+          <div class="row"><span>Stal zbrojeniowa</span><b id="dSteel">—</b></div>
+          <div class="row"><span>M<sub>Ed</sub> przęsłowy</span><b id="dM">—</b></div>
+          <div class="row"><span>Kontrole</span><b id="dChk">—</b></div>
+        </div>
+      </div>
+      <p class="demo-hint">To prawdziwy fragment edytora: przesunięcie podpory zmienia rozpiętości, wykres momentów i koszt.</p>
+    </div>
+  </section>
+
+  <section class="block alt" id="rysunek">
+    <div class="wrap">
+      <h2>Rysunek jest modelem</h2>
+      <p class="intro">Nie rysujesz osobno elewacji, przekroju i 3D. Ustawiasz most raz — w parametrach albo przeciągając uchwyty — a wszystkie widoki i obliczenia zmieniają się razem.</p>
+      <div class="grid3">
+        <div class="feat"><span class="ic">↔</span><h3>Przęsła i podpory</h3><p>Dodawaj przęsła, przeciągaj podpory i koniec mostu. Przyciąganie co 0,5 m, Shift — bez przyciągania. Cofnij: Ctrl+Z.</p></div>
+        <div class="feat"><span class="ic">▭</span><h3>Przekrój poprzeczny</h3><p>Pasy ruchu, opaski, chodniki, kapy, bariery i balustrady. Liczba i wysokość dźwigarów dobierana automatycznie albo ręcznie.</p></div>
+        <div class="feat"><span class="ic">◈</span><h3>Model 3D</h3><p>Przyczółki, podpory, dźwigary, płyta, wyposażenie i teren z drogą lub rzeką pod mostem. Obracasz myszką, zapisujesz PNG.</p></div>
+        <div class="feat"><span class="ic">▤</span><h3>Cztery typy mostów</h3><p>Żelbetowy płytowo-belkowy, belki strunobetonowe, stalowo-betonowy zespolony i stalowa kładka pieszo-rowerowa.</p></div>
+        <div class="feat"><span class="ic">≋</span><h3>Przeszkoda pod mostem</h3><p>Droga ze skrajnią albo rzeka z korytem. Przesuwasz ją na rysunku i od razu widzisz, czy podpora nie wchodzi w jezdnię lub nurt.</p></div>
+        <div class="feat"><span class="ic">⇩</span><h3>Twój projekt jest twój</h3><p>Zapis w przeglądarce, plik JSON, link z całym projektem w adresie. Nic nie trafia na serwer.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="statyka">
+    <div class="wrap grid2">
+      <div>
+        <h2>Statyka na żywo</h2>
+        <p class="intro">Belka ciągła liczona metodą elementów skończonych. Ciężar własny z geometrii, ruch wg modelu LM1 z PN-EN 1991-2 — obciążenie równomierne pasów umownych i tandemy TS ustawiane w najgorszych miejscach. Obwiednia momentów rysuje się pod elewacją.</p>
+        <ul class="checklist">
+          <li>Momenty, siły tnące i reakcje — cały most i najbardziej obciążony dźwigar (rozdział metodą Courbona)</li>
+          <li>Wykorzystanie nośności na zginanie i ścinanie (uproszczone)</li>
+          <li>Ugięcie od ruchu i częstotliwość drgań — z ostrzeżeniem dla kładek</li>
+        </ul>
+      </div>
+      <div>
+        <ul class="checklist">
+          <li>Prześwit 6,4 m ≥ wymagane 5,0 m (§ 80 ust. 1 rozp. MI, Dz.U. 2022 poz. 1518: 5,00 m dla klasy A i S).</li>
+          <li class="w">Przęsło skrajne / sąsiednie = 0,55. W belkach ciągłych typowo 0,7–0,85.</li>
+          <li class="e">Podpora 1 (x = 31 m) stoi na drodze pod mostem.</li>
+          <li class="w">Chodnik lewy 1,25 m — przepisy wymagają co najmniej 1,80 m (§ 29 rozp. MI).</li>
+        </ul>
+        <p class="demo-hint">Przykładowe komunikaty kontroli. To reguły kciuka do koncepcji — nie zastępują obliczeń projektowych.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block alt" id="koszty">
+    <div class="wrap">
+      <h2>Koszt, który widać od razu</h2>
+      <p class="intro">Ilości betonu, stali, łożysk, dylatacji, izolacji, nawierzchni i barier liczą się z rysunku. Ceny jednostkowe możesz nadpisać własnymi — wtedy pole podświetla się na pomarańczowo.</p>
+      <div class="principles">
+        <div class="principle"><b>Edytor jest darmowy</b><span>Bez konta, bez limitów. Otwierasz i projektujesz.</span></div>
+        <div class="principle"><b>Szacunek to nie kosztorys</b><span>Domyślne ceny są orientacyjnymi założeniami i tak je opisujemy. Własne ceny wpisujesz jednym kliknięciem.</span></div>
+        <div class="principle"><b>Eksport do Excela</b><span>Zestawienie zapiszesz jako CSV gotowy do otwarcia w polskim Excelu.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="szablony">
+    <div class="wrap">
+      <h2>Zacznij od szablonu</h2>
+      <p class="intro">Otwórz kopię gotowej koncepcji i zmieniaj ją po swojemu.</p>
+      <div id="tplCards" class="tpl-cards"></div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2>Zaprojektuj most w przeglądarce.</h2>
+      <p>Przęsła, przekrój, 3D, statyka i koszt — w jednym widoku.</p>
+      <a class="btn primary big" href="app.html">Otwórz edytor</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 QuickMost · projekt koncepcyjny, nie zastępuje projektu budowlanego</span>
+    <span>Zapis tylko w twojej przeglądarce</span>
+  </div>
+</footer>
+<script type="module" src="js/landing.js"></script>
+</body>
+</html>

@@ -1,0 +1,595 @@
+// calc.js — "silnik" QuickMost: geometria, obciążenia, statyka, ilości, koszty, kontrole.
+// Czyste funkcje bez DOM, żeby dało się je testować w Node (tests/test_calc.mjs).
+import { unitCases, envelopeFor, firstFrequency } from './fe.js';
+
+// ---------- Typy mostów ----------
+// ratio = typowa smukłość L/h (rozpiętość / wysokość dźwigara), range = rozsądny zakres,
+// maxSpan = orientacyjna górna granica rozpiętości dla tego typu, spacing = rozstaw dźwigarów.
+export const TYPES = {
+  zelbet:    { label: 'Żelbetowy płytowo-belkowy',      ratio: 13, range: [10, 16], maxSpan: 25, spacing: 2.0 },
+  sprezony:  { label: 'Belki strunobetonowe (prefabrykat)', ratio: 20, range: [16, 25], maxSpan: 40, spacing: 1.0 },
+  zespolony: { label: 'Stalowo-betonowy zespolony',     ratio: 22, range: [18, 28], maxSpan: 80, spacing: 3.0 },
+  kladka:    { label: 'Kładka pieszo-rowerowa (stal)',  ratio: 25, range: [18, 32], maxSpan: 50, spacing: 99 },
+};
+
+export const OBSTACLES = {
+  // Skrajnia jezdni: § 80 ust. 1 rozporządzenia MI z 24.06.2022 (Dz.U. 2022 poz. 1518, zm. Dz.U. 2025 poz. 1352)
+  // — 5,00 m dla dróg klasy A i S, 4,50 m dla GP, G, Z, L, D. Sprawdzone w tekście aktu 2026-12-18.
+  brak:     { label: 'Brak (teren)', clearance: 0 },
+  droga_as: { label: 'Autostrada / ekspresowa (klasa A, S)', clearance: 5.0, road: true },
+  droga:    { label: 'Droga klasy GP, G, Z, L, D', clearance: 4.5, road: true },
+  rzeka:    { label: 'Rzeka / potok', clearance: 1.0 },
+};
+
+// Ceny jednostkowe netto — ZAŁOŻENIA ORIENTACYJNE (nie oferty rynkowe). Użytkownik je nadpisuje.
+export const DEFAULT_PRICES = {
+  // ceny "z robocizną": beton z deskowaniem i układaniem, stal z montażem i antykorozją
+  // ref = cena porównawcza ze źródła (sprawdzone 2026-12-18). Aktualnych (2024–26), darmowych cen
+  // jednostkowych robót mostowych nie znaleziono — dane bieżące są w płatnych katalogach (Sekocenbud, Orgbud).
+  // S10 = Sekocenbud, ceny 2010 (Inżynier Budownictwa, 25.03.2010); KIO25 = ceny materiałów z przetargu GDDKiA 2025 (wyrok KIO 909/26).
+  beton:       { label: 'Beton konstrukcyjny',    unit: 'm³', price: 1900, ref: 'S10: 920–1130 zł/m³ w obiekcie; KIO25: sam beton C30/37 366 zł/m³' },
+  stal_zbr:    { label: 'Stal zbrojeniowa',       unit: 'kg', price: 7.5, ref: 'S10: 3,76 zł/kg z montażem; KIO25: sama stal 2,8–3,5 zł/kg' },
+  stal_konstr: { label: 'Stal konstrukcyjna',     unit: 'kg', price: 19, ref: 'S10: 13,3 zł/kg z montażem; KIO25: sama stal S355 5 zł/kg' },
+  prefabr:     { label: 'Belki prefabrykowane',   unit: 'm³', price: 4200, ref: 'S10: 2290 zł/m³ (belki T z nadbetonem)' },
+  stal_spr:    { label: 'Stal sprężająca',                  unit: 'kg', price: 22, ref: 'brak źródła' },
+  lozyska:     { label: 'Łożyska',                          unit: 'szt', price: 7000, ref: 'S10: 1200–4550 zł/szt elastomerowe; garnkowe są znacznie droższe' },
+  dylatacje:   { label: 'Urządzenia dylatacyjne',           unit: 'm',  price: 6500, ref: 'S10: 3280 zł/m (modułowe)' },
+  izolacja:    { label: 'Izolacja pomostu',                 unit: 'm²', price: 130, ref: 'S10: 46–66 zł/m²' },
+  nawierzchnia:{ label: 'Nawierzchnia (asfalt / żywica)',   unit: 'm²', price: 160, ref: 'S10: 76–177 zł/m²' },
+  bariery:     { label: 'Bariery ochronne',                 unit: 'm',  price: 480, ref: 'bariery drogowe 2026: 180–800 zł/m (źródło handlowe, nie mostowe)' },
+  balustrady:  { label: 'Balustrady',                       unit: 'm',  price: 650, ref: 'S10: 316–727 zł/m' },
+  odwodnienie: { label: 'Wpusty z odprowadzeniem wody',     unit: 'szt', price: 2600, ref: 'S10: sam wpust 164–695 zł/szt (tu z rurami)' },
+  ziemne:      { label: 'Roboty ziemne',          unit: 'm³', price: 60, ref: 'S10: 30–41 zł/m³' },
+};
+
+// Wskaźniki zbrojenia (kg stali na m³ betonu) — typowe wartości projektowe, orientacyjne.
+const REBAR = { plyta: 180, belki: 200, podpory: 120, przyczolki: 100, fundamenty: 80 };
+
+export const CAP_W = 0.5;      // szerokość gzymsu/kapy przy krawędzi (m)
+export const SURFACING = 0.10; // nawierzchnia + izolacja nad płytą (m)
+
+export function defaultModel() {
+  return {
+    name: 'Mój most',
+    type: 'sprezony',
+    spans: [24, 30, 24],
+    deckLevel: 8.0,      // niweleta (góra nawierzchni) nad terenem na lewym przyczółku, m
+    grade: 0,            // spadek podłużny niwelety, % (+ = rośnie w prawo)
+    settlement: 10,      // osiadanie podpory do obliczeń statycznych, mm
+    lanes: 2,
+    laneWidth: 3.5,
+    shoulder: 0.5,       // opaska przy krawężniku, m
+    sidewalkL: 2.0,
+    sidewalkR: 2.0,
+    slabThk: 0.22,
+    girderCount: 0,      // 0 = automatycznie
+    girderH: 0,          // 0 = automatycznie
+    obstacle: { type: 'droga_as', center: 39, width: 14, clearance: 5.0 },
+    prices: {},          // nadpisania cen: { beton: 2100, ... }
+  };
+}
+
+export const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
+
+// ---------- Geometria ----------
+export function geometry(m) {
+  const t = TYPES[m.type] || TYPES.zelbet;
+  const isFoot = m.type === 'kladka';
+  const spans = m.spans.map(Number).filter(s => s > 0);
+  const L = spans.reduce((a, b) => a + b, 0);
+  const maxSpan = Math.max(...spans);
+  const carriageway = isFoot ? 0 : m.lanes * m.laneWidth + (m.lanes > 0 ? 2 * m.shoulder : 0);
+  const walk = m.sidewalkL + m.sidewalkR;
+  const B = 2 * CAP_W + carriageway + walk;
+  const autoH = Math.max(0.6, Math.ceil((maxSpan / t.ratio) * 20) / 20);
+  const h = m.girderH > 0 ? m.girderH : autoH; // całkowita wysokość konstrukcji nośnej (z płytą)
+  const autoN = isFoot ? 2 : Math.max(2, Math.round(B / t.spacing));
+  const n = m.girderCount > 0 ? m.girderCount : autoN;
+  const slab = isFoot ? Math.min(m.slabThk, 0.18) : m.slabThk;
+  const depth = h + SURFACING;                    // od niwelety do spodu dźwigara
+  // położenia podpór (x od lewego przyczółka)
+  const supports = [0];
+  spans.forEach(s => supports.push(supports[supports.length - 1] + s));
+  // Niweleta: deckLevel = wysokość na lewym przyczółku, grade = spadek podłużny w % (+ = w górę w prawo)
+  const grade = Number(m.grade) || 0;
+  const levelAt = x => m.deckLevel + (grade / 100) * x;
+  const undersideAt = x => levelAt(x) - depth;
+  const pierHeights = supports.slice(1, -1).map(undersideAt);
+  // prześwit liczony nad przeszkodą (najniższy punkt nad nią), a bez przeszkody — najniższy na moście
+  const ob = m.obstacle || { type: 'brak' };
+  let cx0 = 0, cx1 = L;
+  if (ob.type && ob.type !== 'brak') {
+    cx0 = Math.min(L, Math.max(0, ob.center - ob.width / 2));
+    cx1 = Math.min(L, Math.max(0, ob.center + ob.width / 2));
+  }
+  const underside = Math.min(undersideAt(cx0), undersideAt(cx1));
+  const minUnderside = Math.min(undersideAt(0), undersideAt(L));
+  return { t, isFoot, spans, L, maxSpan, carriageway, walk, B, h, autoH, n, autoN, slab, depth, underside, minUnderside,
+    supports, grade, levelAt, undersideAt, pierHeights, clrX: undersideAt(cx0) <= undersideAt(cx1) ? cx0 : cx1 };
+}
+
+// Wymiary spawanego dwuteownika (blachownicy) rosną z wysokością dźwigara h — typowe proporcje:
+// pas ~h/4 szeroki i ~h/60 gruby, środnik ~h/150 (min. 12 mm). Daje ok. 250–350 kg stali na m² pomostu.
+export function steelDims(h, slab) {
+  const tw = Math.max(0.012, h / 150);
+  const bf = Math.max(0.30, h / 4);
+  const tf = Math.max(0.020, h / 60);
+  const hw = Math.max(0.2, h - slab - 2 * tf);
+  return { tw, bf, tf, hw };
+}
+
+// Masa stalowego dźwigara na 1 m (kg/m).
+export function steelGirderKgPerM(h, slab) {
+  const { tw, bf, tf, hw } = steelDims(h, slab);
+  return 7850 * (tw * hw + 2 * bf * tf) * 1.10; // +10% stężenia, żebra
+}
+
+// ---------- Ilości ----------
+export function quantities(m) {
+  const g = geometry(m);
+  const q = {};
+  const nPiers = g.spans.length - 1;
+  const steelTypes = m.type === 'zespolony' || m.type === 'kladka';
+
+  // Płyta pomostu
+  q.plyta_m3 = g.slab * g.B * g.L;
+
+  // Dźwigary
+  q.belki_m3 = 0; q.prefabr_m3 = 0; q.stal_konstr_kg = 0; q.stal_spr_kg = 0;
+  if (m.type === 'zelbet') q.belki_m3 = g.n * 0.5 * (g.h - g.slab) * g.L;
+  if (m.type === 'sprezony') {
+    q.prefabr_m3 = g.n * (0.35 * (g.h - g.slab) + 0.08) * g.L;
+    q.stal_spr_kg = q.prefabr_m3 * 35;
+  }
+  if (steelTypes) q.stal_konstr_kg = g.n * steelGirderKgPerM(g.h, g.slab) * g.L;
+
+  // Podpory pośrednie: ściana/słupy + oczep + fundament
+  // każda podpora ma swoją wysokość (przy spadku podłużnym są różne)
+  const pierW = Math.max(1.0, g.B * (g.isFoot ? 0.5 : 0.6));
+  const pierT = g.isFoot ? 0.6 : 1.0;
+  q.podpory_m3 = g.pierHeights.reduce((a, ph) => a + pierT * pierW * Math.max(0.5, ph) + 1.2 * 1.5 * g.B, 0);
+  q.fund_podpor_m3 = nPiers * (g.B * 0.8 * 4.0 * 1.5);
+
+  // Przyczółki: korpus + skrzydła + fundament (lewy i prawy mogą mieć inną wysokość)
+  q.przyczolki_m3 = [g.levelAt(0), g.levelAt(g.L)].reduce((a, lev) => {
+    const abH = Math.max(1.5, lev + 1.0);
+    const wing = 2 * Math.min(6, abH) * 0.6 * abH * 0.6;
+    return a + g.B * 1.0 * abH + wing;
+  }, 0);
+  q.fund_przycz_m3 = 2 * (g.B * 5.0 * 1.5);
+
+  q.beton_m3 = q.plyta_m3 + q.belki_m3 + q.podpory_m3 + q.fund_podpor_m3 + q.przyczolki_m3 + q.fund_przycz_m3;
+  q.stal_zbr_kg = q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.podpory_m3 * REBAR.podpory
+    + q.przyczolki_m3 * REBAR.przyczolki + (q.fund_podpor_m3 + q.fund_przycz_m3) * REBAR.fundamenty
+    + q.prefabr_m3 * 60; // zbrojenie miękkie w prefabrykatach
+
+  // Wyposażenie
+  q.lozyska_szt = g.n * (g.spans.length + 1);
+  q.dylatacje_m = 2 * g.B;
+  q.izolacja_m2 = g.B * g.L;
+  q.nawierzchnia_m2 = (g.carriageway + g.walk) * g.L;
+  q.bariery_m = g.isFoot ? 0 : 2 * g.L;
+  q.balustrady_m = 2 * g.L;
+  q.odwodnienie_szt = g.isFoot ? 0 : 2 * Math.max(1, Math.ceil(g.L / 15));
+  q.ziemne_m3 = (q.fund_podpor_m3 + q.fund_przycz_m3) * 2.5;
+  return { g, q };
+}
+
+// ---------- Koszty ----------
+export function costs(m) {
+  const { g, q } = quantities(m);
+  const P = key => (m.prices && m.prices[key] != null ? Number(m.prices[key]) : DEFAULT_PRICES[key].price);
+  const rows = [
+    ['beton', q.beton_m3], ['stal_zbr', q.stal_zbr_kg], ['stal_konstr', q.stal_konstr_kg],
+    ['prefabr', q.prefabr_m3], ['stal_spr', q.stal_spr_kg], ['lozyska', q.lozyska_szt],
+    ['dylatacje', q.dylatacje_m], ['izolacja', q.izolacja_m2], ['nawierzchnia', q.nawierzchnia_m2],
+    ['bariery', q.bariery_m], ['balustrady', q.balustrady_m], ['odwodnienie', q.odwodnienie_szt],
+    ['ziemne', q.ziemne_m3],
+  ].filter(([, qty]) => qty > 0).map(([key, qty]) => {
+    const d = DEFAULT_PRICES[key];
+    const price = P(key);
+    return { key, label: d.label, unit: d.unit, qty, price, ref: d.ref, custom: m.prices && m.prices[key] != null, value: qty * price };
+  });
+  const sub = rows.reduce((a, r) => a + r.value, 0);
+  const reserve = sub * 0.15; // rezerwa na rzeczy nie liczone (projekt, zaplecze, ruch zastępczy...)
+  const total = sub + reserve;
+  const deckArea = g.B * g.L;
+  return { rows, sub, reserve, total, deckArea, perM2: total / deckArea, g, q };
+}
+
+// ---------- Obciążenia (PN-EN 1991-2, uproszczone) ----------
+// Pasy umowne LM1: szerokość jezdni w < 5,4 m -> 1 pas; 5,4–6 m -> 2 pasy po w/2; dalej int(w/3) pasów po 3 m.
+// Pas 1: 9 kN/m² + tandem 2×300 kN, pas 2: 2,5 kN/m² + 2×200 kN, pas 3: 2,5 kN/m² + 2×100 kN,
+// reszta jezdni 2,5 kN/m², chodniki 3 kN/m² (wartość kombinacyjna w grupie gr1a). Współczynniki α = 1.
+const TS_AXLE = [300, 200, 100];
+
+export function notionalLanes(w) {
+  if (w <= 0) return { nl: 0, lw: 0, rem: 0 };
+  if (w < 3) return { nl: 1, lw: w, rem: 0 };
+  if (w < 5.4) return { nl: 1, lw: 3, rem: w - 3 };
+  if (w < 6) return { nl: 2, lw: w / 2, rem: 0 };
+  const nl = Math.floor(w / 3);
+  return { nl, lw: 3, rem: w - 3 * nl };
+}
+
+// Rozmieszczenie obciążeń w poprzek mostu. z mierzone od osi mostu (m), side = +1: pas 1 przy prawym krawężniku.
+export function trafficLayout(m, side = 1) {
+  const g = geometry(m);
+  const strips = [], axles = [];
+  const zL = -g.B / 2 + CAP_W;
+  if (g.isFoot) {
+    const qf = Math.min(5.0, Math.max(2.5, 2.0 + 120 / (g.maxSpan + 30)));
+    strips.push({ z0: zL, z1: zL + g.walk, q: qf, what: 'tłum' });
+    return { strips, axles, qf };
+  }
+  const cw0 = zL + m.sidewalkL, cw1 = cw0 + g.carriageway;
+  const { nl, lw, rem } = notionalLanes(g.carriageway);
+  for (let i = 0; i < nl; i++) {
+    const a = side > 0 ? cw1 - (i + 1) * lw : cw0 + i * lw;
+    strips.push({ z0: a, z1: a + lw, q: i === 0 ? 9 : 2.5, what: `pas ${i + 1}` });
+    if (TS_AXLE[i]) axles.push({ z: a + lw / 2, Q: TS_AXLE[i] });
+  }
+  if (rem > 0) strips.push(side > 0 ? { z0: cw0, z1: cw0 + rem, q: 2.5, what: 'reszta' } : { z0: cw1 - rem, z1: cw1, q: 2.5, what: 'reszta' });
+  if (m.sidewalkL > 0) strips.push({ z0: zL, z1: cw0, q: 3, what: 'chodnik' });
+  if (m.sidewalkR > 0) strips.push({ z0: cw1, z1: cw1 + m.sidewalkR, q: 3, what: 'chodnik' });
+  return { strips, axles, nl };
+}
+
+export function loads(m) {
+  const { g, q } = quantities(m);
+  // ciężar własny na 1 m mostu (kN/m)
+  const conc = (q.plyta_m3 + q.belki_m3 + q.prefabr_m3) / g.L * 25;
+  const steel = q.stal_konstr_kg / g.L * 9.81 / 1000;
+  const walkFinish = g.isFoot ? 0.06 * g.walk * 22 : 0.10 * g.walk * 24; // kładka: cienka nawierzchnia
+  const finishes = 0.09 * g.carriageway * 23 + walkFinish + 2 * CAP_W * 0.3 * 25 + (g.isFoot ? 1.0 : 2.0);
+  const gk = conc + steel + finishes;
+  const lay = trafficLayout(m, 1);
+  const qk = lay.strips.reduce((a, s) => a + s.q * (s.z1 - s.z0), 0);   // całe obciążenie równomierne, kN/m
+  const Pk = lay.axles.reduce((a, x) => a + x.Q, 0);                     // jedna oś tandemów ze wszystkich pasów, kN
+  const qNote = g.isFoot
+    ? `Tłum pieszych ${round(lay.qf, 2)} kN/m² na całej szerokości (PN-EN 1991-2, 5.3.2.1)`
+    : `LM1: ${lay.nl} pas(y) umowne, obciążenie równomierne 9 / 2,5 kN/m², chodniki 3 kN/m², tandemy TS ${TS_AXLE.slice(0, lay.nl).map(v => 2 * v).join(' + ')} kN (dwie osie co 1,2 m)`;
+  // Belki strunobetonowe: belki + płyta niosą się jako przęsła swobodne (faza budowy),
+  // ciągłość nad podporami powstaje dopiero potem — ją obciąża tylko wyposażenie i ruch.
+  const phased = m.type === 'sprezony' && g.spans.length > 1;
+  const g1 = conc + steel, g2 = finishes;
+  return { gk, g1, g2, phased, qk, Pk, qNote, isFoot: g.isFoot };
+}
+
+// ---------- Rozdział poprzeczny: metoda Courbona (sztywny przekrój poprzeczny) ----------
+// Udział dźwigara skrajnego w obciążeniu leżącym w punkcie z: η = 1/n + z·z_e / Σz².
+// Bierzemy tylko obciążenia niekorzystne (η > 0) — tak każe norma dla obciążeń ruchomych.
+export function girderShare(m, side) {
+  const g = geometry(m);
+  const usable = g.B - 2 * CAP_W;
+  const zs = Array.from({ length: g.n }, (_, j) => -usable / 2 + usable * (j + 0.5) / g.n);
+  const zE = side * Math.max(...zs.map(Math.abs));
+  const sum2 = zs.reduce((a, z) => a + z * z, 0) || 1;
+  const eta = z => 1 / g.n + (z * zE) / sum2;
+  const lay = trafficLayout(m, side);
+  let qG = 0;
+  lay.strips.forEach(s => {
+    const k = Math.max(1, Math.ceil((s.z1 - s.z0) / 0.25));
+    const dz = (s.z1 - s.z0) / k;
+    for (let i = 0; i < k; i++) qG += Math.max(0, s.q * dz * eta(s.z0 + dz * (i + 0.5)));
+  });
+  const PG = lay.axles.reduce((a, x) => a + Math.max(0, x.Q * eta(x.z)), 0);
+  return { qG, PG, etaEdge: eta(zE), zE };
+}
+
+// ---------- Przekrój jednego dźwigara (z płytą współpracującą o szerokości = rozstaw) ----------
+function rectProps(parts) { // parts: [b, h, y0 od spodu]
+  const A = parts.reduce((a, [b, h]) => a + b * h, 0);
+  const yc = parts.reduce((a, [b, h, y0]) => a + b * h * (y0 + h / 2), 0) / A;
+  const I = parts.reduce((a, [b, h, y0]) => a + b * h ** 3 / 12 + b * h * (y0 + h / 2 - yc) ** 2, 0);
+  return { A, yc, I };
+}
+
+export function girderSection(m) {
+  const g = geometry(m);
+  const s = (g.B - 2 * CAP_W) / g.n, t = g.slab, h = g.h;
+  if (m.type === 'zelbet') {
+    const p = rectProps([[s, t, h - t], [0.5, h - t, 0]]);
+    // beton zarysowany: do ugięć bierzemy połowę sztywności przekroju niezarysowanego (uproszczenie)
+    return { kind: 'zelbet', s, t, h, bw: 0.5, E: 33e6, ...p, EI: 0.5 * 33e6 * p.I };
+  }
+  if (m.type === 'sprezony') {
+    const bw = Math.min(0.9, s - 0.05);
+    const p = rectProps([[s, t, h - t], [0.2, Math.max(0.1, h - t - 0.25), 0.25], [bw, 0.25, 0]]);
+    return { kind: 'sprezony', s, t, h, bw, E: 36e6, ...p, EI: 36e6 * p.I };
+  }
+  const { tw, bf, tf, hw } = steelDims(h, t);
+  const hs = h - t;
+  const steel = [[bf, tf, 0], [tw, hw, tf], [bf, tf, tf + hw]];
+  const ps = rectProps(steel);
+  const pc = rectProps([...steel, [s / 6, t, hs]]); // płyta sprowadzona do stali (n = Es/Ec ≈ 6)
+  return { kind: 'stal', s, t, h, hs, hw, tw, bf, tf, steel: ps, ...pc, E: 210e6, EI: 210e6 * pc.I };
+}
+
+// ---------- Nośność dźwigara (ULS, bardzo uproszczona) ----------
+// Zwraca wykorzystanie (1,0 = 100%) i opis tego, co jest potrzebne.
+export function girderCapacity(m, Mp, Mn, V) {
+  const sec = girderSection(m);
+  const Mneg = Math.abs(Math.min(0, Mn));
+  const f1 = v => round(v, 1).toString().replace('.', ',');
+  if (sec.kind === 'zelbet') {
+    const fcd = 20e3, fyd = 435e3, d = sec.h - 0.08, z = 0.9 * d;
+    const As = Math.max(0, Mp) / (fyd * z), bars = Math.ceil(As / 8.04e-4);
+    const AsN = Mneg / (fyd * z);
+    const uSag = As / (18 * 8.04e-4);                    // w żebrze 0,5 m mieści się ok. 18 prętów Ø32 (3 warstwy)
+    const uHog = Math.max(Mneg / (0.295 * fcd * sec.bw * d * d), AsN / (sec.s * 0.0098)); // ściskany beton żebra; stal w płycie
+    const VRd = 0.5 * 0.6 * (1 - 30 / 250) * fcd * sec.bw * z;
+    return { bend: Math.max(uSag, uHog), shear: V / VRd,
+      bendText: `dołem ~${bars} prętów Ø32 (mieści się ok. 18), nad podporą ${f1(AsN * 1e4)} cm² w płycie`,
+      shearText: `V_Rd,max ≈ ${Math.round(VRd)} kN (beton C30/37, żebro 0,5 m)` };
+  }
+  if (sec.kind === 'sprezony') {
+    const fcd = 33.3e3, fpd = 1426e3, d = sec.h - 0.1, z = 0.9 * d;
+    const Ap = Math.max(0, Mp) / (fpd * z), nStr = Math.ceil(Ap / 140e-6);
+    const nMax = (Math.floor((sec.bw - 0.1) / 0.05) + 1) * 3;
+    const AsN = Mneg / (435e3 * z);
+    const uHog = Math.max(Mneg / (0.295 * fcd * sec.bw * d * d), AsN / (sec.s * 0.0098));
+    const VRd = 0.5 * 0.6 * (1 - 50 / 250) * fcd * 0.2 * z;
+    return { bend: Math.max(nStr / nMax, uHog), shear: V / VRd,
+      bendText: `~${nStr} splotów 0,6" (mieści się ok. ${nMax}); liczone w ULS — w praktyce często decydują naprężenia w SLS`,
+      shearText: `V_Rd,max ≈ ${Math.round(VRd)} kN (C50/60, środnik 0,2 m)` };
+  }
+  const fy = 355e3;
+  const sSag = Math.max(0, Mp) * sec.yc / sec.I;                                         // spód stali, przekrój zespolony
+  const sHog = Mneg * Math.max(sec.steel.yc, sec.hs - sec.steel.yc) / sec.steel.I;       // nad podporą sama stal
+  const tau = V / (sec.hw * sec.tw);
+  return { bend: Math.max(sSag, sHog) / fy, shear: tau / (fy / Math.sqrt(3)),
+    bendText: `σ = ${Math.round(Math.max(sSag, sHog) / 1000)} MPa przy f_y = 355 MPa (S355, sprężyście)`,
+    shearText: `τ = ${Math.round(tau / 1000)} MPa przy f_y/√3 = 205 MPa (środnik ${round(sec.tw * 1000, 0)} mm)` };
+}
+
+// ---------- Statyka: belka ciągła, równanie trzech momentów ----------
+// spans: długości, w: obciążenie równomierne w każdym przęśle. Zwraca momenty podporowe (ujemne = podpora).
+export function supportMoments(spans, w) {
+  if (spans.length === 1) return [0, 0];
+  const rhs = [];
+  for (let i = 1; i < spans.length; i++) rhs.push(-(w[i - 1] * spans[i - 1] ** 3 + w[i] * spans[i] ** 3) / 4);
+  return threeMoment(spans, rhs);
+}
+
+// Równanie trzech momentów z dowolną prawą stroną (obciążenie, osiadanie, temperatura).
+// rhs[i-1] dotyczy podpory pośredniej i. Momenty: dodatnie = przęsłowe (rozciągany spód).
+export function threeMoment(spans, rhs) {
+  const n = spans.length;
+  if (n === 1) return [0, 0];
+  const m = n - 1;
+  const a = new Array(m).fill(0), b = new Array(m).fill(0), c = new Array(m).fill(0), d = rhs.slice();
+  for (let i = 1; i <= m; i++) {
+    const L1 = spans[i - 1], L2 = spans[i];
+    a[i - 1] = L1; b[i - 1] = 2 * (L1 + L2); c[i - 1] = L2;
+  }
+  // algorytm Thomasa (układ trójprzekątniowy)
+  for (let i = 1; i < m; i++) {
+    const k = a[i] / b[i - 1];
+    b[i] -= k * c[i - 1]; d[i] -= k * d[i - 1];
+  }
+  const x = new Array(m).fill(0);
+  x[m - 1] = d[m - 1] / b[m - 1];
+  for (let i = m - 2; i >= 0; i--) x[i] = (d[i] - c[i] * x[i + 1]) / b[i];
+  return [0, ...x, 0];
+}
+
+// Reakcje podpór dla danego obciążenia
+export function reactions(spans, w) {
+  const M = supportMoments(spans, w);
+  const R = new Array(spans.length + 1).fill(0);
+  spans.forEach((L, i) => {
+    const Vl = w[i] * L / 2 + (M[i + 1] - M[i]) / L; // tnąca przy lewej podporze przęsła (w górę)
+    const Vr = w[i] * L - Vl;
+    R[i] += Vl; R[i + 1] += Vr;
+  });
+  return R;
+}
+
+// ---------- Oddziaływania pośrednie: osiadanie podpór i nierównomierne ogrzanie pomostu ----------
+// Działają tylko w belce ciągłej (w swobodnie podpartej nie dają momentów).
+// Osiadanie δ jednej podpory: prawa strona = 6EI[(δi−δi−1)/Li + (δi−δi+1)/Li+1].
+// Różnica temperatur ΔT (góra cieplejsza): krzywizna κ = α·ΔT/h, prawa strona = 3EIκ(Li + Li+1).
+// ΔT wg PN-EN 1991-1-5 tabl. 6.1 (bez k_sur): beton +15/−8 K, zespolone +15/−18 K — sprawdź z załącznikiem krajowym.
+export function thermalData(m) {
+  const steel = m.type === 'zespolony' || m.type === 'kladka';
+  return steel ? { alpha: 1.2e-5, heat: 15, cool: 18 } : { alpha: 1.0e-5, heat: 15, cool: 8 };
+}
+
+export function indirectActions(m, U, EI) {
+  const g = geometry(m);
+  const spans = g.spans, n = spans.length;
+  const Nn = U.Nn, Ne = U.Ne;
+  const out = { Mpos: new Float64Array(Nn), Mneg: new Float64Array(Nn), Vabs: new Float64Array(2 * Ne), Rpos: new Float64Array(n + 1),
+    MsetMax: 0, MTMax: 0, ...thermalData(m), delta: (Number(m.settlement) || 0) / 1000 };
+  if (n < 2) return out;
+  // osiadanie każdej podpory osobno (γ = 1,2)
+  const setCases = [];
+  for (let k = 0; k <= n && out.delta > 0; k++) {
+    const dl = Array.from({ length: n + 1 }, (_, i) => (i === k ? out.delta : 0));
+    const rhs = [];
+    for (let i = 1; i < n; i++) rhs.push(6 * EI * ((dl[i] - dl[i - 1]) / spans[i - 1] + (dl[i] - dl[i + 1]) / spans[i]));
+    const Ms = threeMoment(spans, rhs);
+    out.MsetMax = Math.max(out.MsetMax, ...Ms.map(Math.abs));
+    setCases.push([1.2, Ms]);
+  }
+  // ogrzanie i ochłodzenie góry pomostu (γ·ψ0 = 1,5·0,6 = 0,9 — w kombinacji z ruchem)
+  const tCases = [out.heat, -out.cool].map(dT => {
+    const kappa = out.alpha * dT / g.h;
+    const rhs = [];
+    for (let i = 1; i < n; i++) rhs.push(3 * EI * kappa * (spans[i - 1] + spans[i]));
+    const Ms = threeMoment(spans, rhs);
+    out.MTMax = Math.max(out.MTMax, ...Ms.map(Math.abs));
+    return [0.9, Ms];
+  });
+  // W każdej grupie bierzemy najgorszy przypadek, a grupy (osiadanie + temperatura) dodajemy.
+  // Momenty są liniowe między podporami; dodajemy tylko część niekorzystną.
+  const spanOfNode = i => U.spanOfEl[Math.min(i, Ne - 1)];
+  [setCases, tCases].forEach(group => {
+    const gp = new Float64Array(Nn), gn = new Float64Array(Nn), gv = new Float64Array(2 * Ne), gr = new Float64Array(n + 1);
+    group.forEach(([f, Ms]) => {
+      const V = spans.map((L, j) => (Ms[j + 1] - Ms[j]) / L);
+      for (let i = 0; i < Nn; i++) {
+        const j = spanOfNode(i), x0 = g.supports[j];
+        const M = f * (Ms[j] + (Ms[j + 1] - Ms[j]) * (U.xs[i] - x0) / spans[j]);
+        if (M > 0) gp[i] = Math.max(gp[i], M); else gn[i] = Math.min(gn[i], M);
+      }
+      for (let e = 0; e < Ne; e++) {
+        const v = Math.abs(f * V[U.spanOfEl[e]]);
+        gv[2 * e] = Math.max(gv[2 * e], v); gv[2 * e + 1] = Math.max(gv[2 * e + 1], v);
+      }
+      for (let s = 0; s <= n; s++) {
+        const R = f * ((s < n ? V[s] : 0) - (s > 0 ? V[s - 1] : 0));
+        if (R > 0) gr[s] = Math.max(gr[s], R);
+      }
+    });
+    for (let i = 0; i < Nn; i++) { out.Mpos[i] += gp[i]; out.Mneg[i] += gn[i]; }
+    for (let i = 0; i < 2 * Ne; i++) out.Vabs[i] += gv[i];
+    for (let s = 0; s <= n; s++) out.Rpos[s] += gr[s];
+  });
+  return out;
+}
+
+// ---------- Statyka całości: MES + obwiednie ----------
+// Cały most: obwiednia momentów do wykresu i reakcje. Dźwigar skrajny: udział z Courbona,
+// nośność, ugięcie od ruchu, częstotliwość drgań. Wynik pamiętamy dla ostatniego modelu.
+let lastKey = '', lastRes = null;
+export function envelope(m) {
+  const key = JSON.stringify({ ...m, prices: 0, name: 0 });
+  if (key === lastKey) return lastRes;
+  const g = geometry(m);
+  const Ld = loads(m);
+  const U = unitCases(g.spans);
+  // stałe: albo wszystko na belce ciągłej, albo (prefabrykaty) g1 na przęsłach swobodnych + g2 na ciągłej
+  const gC = Ld.phased ? Ld.g2 : Ld.gk, gS = Ld.phased ? Ld.g1 : 0;
+  const whole = envelopeFor(U, { g: gC, gS, q: Ld.qk, P: Ld.Pk, gamG: 1.35, gamQ: 1.35 });
+  const sec = girderSection(m);
+  // osiadanie i temperatura (belka ciągła, sztywność całego mostu) — dodajemy do obwiedni
+  const ind = indirectActions(m, U, sec.EI * g.n);
+  const addInd = (e, k) => {
+    for (let i = 0; i < e.Mmax.length; i++) { e.Mmax[i] += ind.Mpos[i] * k; e.Mmin[i] += ind.Mneg[i] * k; }
+    for (let i = 0; i < e.Vabs.length; i++) e.Vabs[i] += ind.Vabs[i] * k;
+    for (let i = 0; i < e.Rmax.length; i++) e.Rmax[i] += ind.Rpos[i] * k;
+  };
+  addInd(whole, 1);
+
+  // dźwigar skrajny — sprawdzamy oba brzegi (pas 1 przy lewym albo prawym krawężniku)
+  let G = null;
+  [1, -1].forEach(side => {
+    const sh = girderShare(m, side);
+    const e = envelopeFor(U, { g: gC / g.n, gS: gS / g.n, q: sh.qG, P: sh.PG, gamG: 1.35, gamQ: 1.35 });
+    addInd(e, 1 / g.n);
+    const r = { ...sh, MEdPos: Math.max(...e.Mmax), MEdNeg: Math.min(...e.Mmin), VEd: Math.max(...e.Vabs), ylive: e.ylive };
+    if (!G || r.MEdPos - r.MEdNeg > G.MEdPos - G.MEdNeg) G = r;
+  });
+  // ugięcie od ruchu (wartości charakterystyczne) w każdym przęśle
+  G.defl = g.spans.map((Ls, j) => {
+    let y = 0;
+    for (let i = 0; i < U.Nn; i++) {
+      const x = U.xs[i];
+      if (x > g.supports[j] && x < g.supports[j + 1]) y = Math.max(y, G.ylive[i] / sec.EI);
+    }
+    return { span: j, L: Ls, y, ratio: y > 0 ? Ls / y : Infinity };
+  });
+  G.cap = girderCapacity(m, G.MEdPos, G.MEdNeg, G.VEd);
+  const freq = firstFrequency(U, Ld.gk, sec.EI * g.n);
+
+  const MEdPos = Math.max(...whole.Mmax), MEdNeg = Math.min(...whole.Mmin);
+  lastRes = {
+    points: U.xs.map((X, i) => ({ X, max: whole.Mmax[i], min: whole.Mmin[i] })),
+    MEdPos, MEdNeg, Rmax: Array.from(whole.Rmax), loads: Ld, girder: G, section: sec, freq, indirect: ind,
+    perGirder: Math.max(G.MEdPos, -G.MEdNeg),
+  };
+  lastKey = key;
+  return lastRes;
+}
+
+// ---------- Kontrole ----------
+// level: 'ok' | 'warn' | 'err'. To są REGUŁY KCIUKA do wczesnej koncepcji, nie sprawdzenie normowe.
+export function checks(m) {
+  const g = geometry(m);
+  const out = [];
+  const add = (level, text) => out.push({ level, text });
+  const fmt = v => round(v, 2).toString().replace('.', ',');
+
+  const slender = g.maxSpan / g.h;
+  if (slender > g.t.range[1]) add('warn', `Smukłość L/h = ${fmt(slender)} — konstrukcja bardzo smukła (typowo ${g.t.range[0]}–${g.t.range[1]} dla tego typu). Zwiększ wysokość dźwigarów.`);
+  else if (slender < g.t.range[0]) add('warn', `Smukłość L/h = ${fmt(slender)} — dźwigary wyjątkowo wysokie (typowo ${g.t.range[0]}–${g.t.range[1]}).`);
+  else add('ok', `Smukłość L/h = ${fmt(slender)} w typowym zakresie ${g.t.range[0]}–${g.t.range[1]}.`);
+
+  if (g.maxSpan > g.t.maxSpan) add('err', `Przęsło ${fmt(g.maxSpan)} m przekracza typowy zasięg tego typu (~${g.t.maxSpan} m). Rozważ inny typ albo dodatkową podporę.`);
+
+  const ob = m.obstacle || { type: 'brak' };
+  if (ob.type !== 'brak') {
+    const isRoad = !!(OBSTACLES[ob.type] || {}).road;
+    const src = isRoad ? ` (§ 80 ust. 1 rozp. MI, Dz.U. 2022 poz. 1518: ${ob.type === 'droga_as' ? '5,00 m dla klasy A i S' : '4,50 m dla klas GP, G, Z, L, D'})` : ' (wartość przyjęta — sprawdź w operacie wodnoprawnym)';
+    if (g.underside < ob.clearance) add('err', `Prześwit pod mostem ${fmt(g.underside)} m < wymagane ${fmt(ob.clearance)} m${src}. Podnieś niweletę albo obniż konstrukcję.`);
+    else add('ok', `Prześwit ${fmt(g.underside)} m ≥ wymagane ${fmt(ob.clearance)} m${src}.`);
+    if (isRoad && ob.clearance < OBSTACLES[ob.type].clearance) add('warn', `Skrajnia zmniejszona do ${fmt(ob.clearance)} m — dopuszczalne tylko w przypadkach z § 80 ust. 2 (np. do 4,20 m za zgodą zarządcy drogi i organu zarządzającego ruchem).`);
+    const x0 = ob.center - ob.width / 2, x1 = ob.center + ob.width / 2;
+    g.supports.slice(1, -1).forEach((x, i) => {
+      if (x > x0 && x < x1) add(isRoad ? 'err' : 'warn',
+        isRoad ? `Podpora ${i + 1} (x = ${fmt(x)} m) stoi na drodze pod mostem.` : `Podpora ${i + 1} (x = ${fmt(x)} m) stoi w korycie — utrudnia przepływ wody.`);
+    });
+    if (x0 < 0 || x1 > g.L) add('err', 'Przeszkoda wychodzi poza przyczółki — wydłuż most albo przesuń przeszkodę.');
+  }
+  const lowPier = Math.min(...g.pierHeights, Infinity);
+  if (lowPier < 1.0) add('warn', `Podpora niższa niż 1 m (${fmt(lowPier)} m) — sprawdź, czy most nie powinien być przepustem lub nasypem.`);
+  if (g.minUnderside < 0.3) add('err', `Spód konstrukcji schodzi do ${fmt(g.minUnderside)} m nad terenem przy przyczółku — podnieś niweletę albo zmniejsz spadek.`);
+  if (Math.abs(g.grade) > 6 && (g.isFoot || g.walk > 0)) add('warn', `Spadek podłużny ${fmt(Math.abs(g.grade))}% — dla drogi dla pieszych max 6%; większy tylko bez pochylni, jeśli nie przekracza spadku jezdni, z poręczą i miejscem odpoczynku (§ 31 rozp. MI, Dz.U. 2022 poz. 1518).`);
+
+  if (g.spans.length >= 3) {
+    const r = g.spans[0] / g.spans[1], r2 = g.spans[g.spans.length - 1] / g.spans[g.spans.length - 2];
+    [r, r2].forEach((v, i) => {
+      if (v < 0.6 || v > 1.0) add('warn', `Przęsło skrajne ${i === 0 ? 'lewe' : 'prawe'} / sąsiednie = ${fmt(v)}. W belkach ciągłych typowo 0,7–0,85 — wtedy momenty są wyrównane.`);
+    });
+  }
+
+  if (!g.isFoot) {
+    // § 29 rozp. MI (Dz.U. 2022 poz. 1518): chodnik ≥ 1,80 m; w trudnych warunkach ≥ 1,00 m z mijankami
+    [['lewy', m.sidewalkL], ['prawy', m.sidewalkR]].forEach(([side, w]) => {
+      if (w > 0 && w < 1.0) add('err', `Chodnik ${side} ${fmt(w)} m — węższy niż 1,00 m, poniżej minimum nawet w trudnych warunkach (§ 29 ust. 2 rozp. MI, Dz.U. 2022 poz. 1518).`);
+      else if (w > 0 && w < 1.8) add('warn', `Chodnik ${side} ${fmt(w)} m — przepisy wymagają co najmniej 1,80 m; 1,00 m tylko w trudnych warunkach i z miejscami do wymijania (§ 29 rozp. MI, Dz.U. 2022 poz. 1518).`);
+    });
+  } else if (g.walk < 2.5) {
+    // § 42 ust. 4: droga dla pieszych i rowerów ≥ 3,00 m; na moście lub wiadukcie dopuszcza się ≥ 2,50 m
+    add('err', `Szerokość kładki ${fmt(g.walk)} m < 2,50 m — minimum dla drogi dla pieszych i rowerów na moście (§ 42 ust. 4 rozp. MI, Dz.U. 2022 poz. 1518). Dla samego ruchu pieszego obowiązuje min. 1,80 m (§ 29).`);
+  } else if (g.walk < 3.0) {
+    add('ok', `Szerokość kładki ${fmt(g.walk)} m — dla ruchu pieszo-rowerowego standardowo 3,00 m, na moście dopuszcza się 2,50 m (§ 42 ust. 4 rozp. MI, Dz.U. 2022 poz. 1518).`);
+  }
+
+  const spacing = (g.B - 2 * CAP_W) / g.n;
+  if (!g.isFoot && spacing > 4.0) add('warn', `Rozstaw dźwigarów ~${fmt(spacing)} m — duży, płyta pomostu będzie gruba. Dodaj dźwigar.`);
+
+  // --- Statyka dźwigara skrajnego ---
+  const env = envelope(m);
+  const G = env.girder;
+  const pct = u => Math.round(u * 100) + '%';
+  const lvl = u => (u > 1 ? 'err' : u > 0.85 ? 'warn' : 'ok');
+  add(lvl(G.cap.bend), `Zginanie dźwigara skrajnego: wykorzystanie ${pct(G.cap.bend)} — ${G.cap.bendText}.${G.cap.bend > 1 ? ' Zwiększ h albo liczbę dźwigarów.' : ''}`);
+  add(lvl(G.cap.shear), `Ścinanie dźwigara skrajnego: wykorzystanie ${pct(G.cap.shear)} — ${G.cap.shearText}.`);
+  const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
+  if (worst && Number.isFinite(worst.ratio)) {
+    const txt = `Ugięcie od ruchu w przęśle ${worst.span + 1}: ${fmt(worst.y * 1000)} mm = L/${Math.round(worst.ratio)}`;
+    if (worst.ratio < 500) add('warn', `${txt} — więcej niż orientacyjne L/500 (reguła kciuka; norma nie podaje jednej granicy dla mostów drogowych). Zwiększ h.`);
+    else add('ok', `${txt} (orientacyjnie ≤ L/500).`);
+  }
+  if (Number.isFinite(env.freq)) {
+    const f = fmt(env.freq);
+    if (g.isFoot && env.freq >= 1.6 && env.freq <= 2.4) add('err', `Częstotliwość drgań f₁ = ${f} Hz — w zakresie kroku pieszych (1,6–2,4 Hz). Kładka może się wyraźnie bujać — usztywnij ją.`);
+    else if (g.isFoot && env.freq < 5) add('warn', `Częstotliwość drgań f₁ = ${f} Hz < 5 Hz — wg PN-EN 1990 zał. A2 trzeba sprawdzić komfort pieszych.`);
+    else add('ok', `Częstotliwość drgań pionowych f₁ ≈ ${f} Hz.`);
+  }
+  return out;
+}
+
+// Punkt odniesienia: całe inwestycje mostowe w Polsce 2024–26 (z dojazdami, objazdem, rozbiórką),
+// wyliczone z kosztów i wymiarów opublikowanych obiektów — wartości przybliżone (sprawdzone 2026-12-18).
+export const BENCHMARK = {
+  road: { lo: 10000, hi: 20000, text: 'mosty drogowe w PL 2024–26: ok. 10–20 tys. zł/m² (cała inwestycja, m.in. Narew-Wizna ~18 tys., Piła DK10 ~13 tys.)' },
+  foot: { lo: 15000, hi: 25000, text: 'kładki w PL 2023–26: ok. 15–25 tys. zł/m² (np. Modlnica nad S52 ~21 tys.)' },
+};
+
+export function fmtPLN(v) {
+  return Math.round(v).toLocaleString('pl-PL') + ' zł';
+}

@@ -1,0 +1,202 @@
+// Test edytora w prawdziwej przeglądarce (Chromium bez okna).
+// Uruchom: bash tests/run_browser.sh  (sam startuje serwer na 127.0.0.1:8765)
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'fs';
+import os from 'os';
+
+const BASE = 'http://127.0.0.1:8765';
+const OUT = new URL('./screens/', import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+const exe = `${os.homedir()}/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome`;
+
+let fails = 0;
+const ok = (name, v, extra = '') => { console.log(`${v ? 'OK  ' : 'FAIL'} ${name} ${extra}`); if (!v) fails++; };
+
+const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: 1 });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+
+async function dragHandle(selector, dx, dy = 0) {
+  const box = await page.locator(selector).first().boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(x + dx * i / 8, y + dy * i / 8);
+  await page.mouse.up();
+}
+
+// ---------- Strona startowa ----------
+await page.goto(BASE + '/index.html');
+await page.waitForTimeout(500);
+const t0 = await page.textContent('#dTotal');
+ok('landing: koszt w demo', /zł/.test(t0), t0);
+const s0 = await page.textContent('#dSpans');
+await dragHandle('#demoElev [data-handle="pier"]', -60);
+const s1 = await page.textContent('#dSpans');
+const t1 = await page.textContent('#dTotal');
+ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
+ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
+ok('landing: 4 karty szablonów', (await page.locator('.tpl-card').count()) === 4);
+await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
+
+// ---------- Edytor ----------
+await page.goto(BASE + '/app.html');
+await page.evaluate(() => localStorage.clear());
+await page.goto(BASE + '/app.html');
+await page.waitForTimeout(1200);
+const cost = await page.textContent('#costTotal');
+ok('edytor: koszt policzony', /zł/.test(cost), cost);
+ok('edytor: kontrole są', (await page.locator('#checks li').count()) > 0);
+ok('edytor: tabela kosztów', (await page.locator('#boq tbody tr').count()) > 5);
+
+// 3D: czy canvas coś narysował (nie jest jednolity)
+if (errors.length) console.log('Błędy do tej pory:', errors);
+const uniq = await page.evaluate(() => {
+  const c = document.querySelector('#view3d canvas');
+  if (!c) return 0;
+  const tmp = document.createElement('canvas'); tmp.width = 60; tmp.height = 40;
+  const g = tmp.getContext('2d'); g.drawImage(c, 0, 0, 60, 40);
+  const d = g.getImageData(0, 0, 60, 40).data; const s = new Set();
+  for (let i = 0; i < d.length; i += 4) s.add(d[i] >> 3 << 10 | d[i + 1] >> 3 << 5 | d[i + 2] >> 3);
+  return s.size;
+});
+ok('edytor: 3D coś rysuje', uniq > 20, `(${uniq} kolorów)`);
+await page.screenshot({ path: OUT + 'app_start.png' });
+
+// przeciągnięcie podpory
+const before = await page.evaluate(() => window.__qm.model.spans.slice());
+await dragHandle('#elev [data-handle="pier"]', 80);
+const after = await page.evaluate(() => window.__qm.model.spans.slice());
+const sum = a => a.reduce((x, y) => x + y, 0);
+ok('edytor: podpora przesunięta', before[0] !== after[0], `${before} -> ${after}`);
+ok('edytor: długość mostu bez zmian', Math.abs(sum(before) - sum(after)) < 1e-6);
+ok('edytor: pokazano różnicę kosztu', ((await page.textContent('#costDelta')) || '').includes('zł'), await page.textContent('#costDelta'));
+await page.screenshot({ path: OUT + 'app_after_drag.png' });
+
+// niweleta w górę
+const dl0 = await page.evaluate(() => window.__qm.model.deckLevel);
+await dragHandle('#elev [data-handle="deck"]', 0, -40);
+const dl1 = await page.evaluate(() => window.__qm.model.deckLevel);
+ok('edytor: niweleta podniesiona', dl1 > dl0, `${dl0} -> ${dl1}`);
+
+// cofnij x2
+await page.click('#btnUndo'); await page.click('#btnUndo');
+const undone = await page.evaluate(() => window.__qm.model.spans.slice());
+ok('edytor: Cofnij przywraca przęsła', JSON.stringify(undone) === JSON.stringify(before), `${undone}`);
+
+// zmiana typu w formularzu
+await page.selectOption('[data-key="type"]', 'zespolony');
+await page.waitForTimeout(300);
+ok('edytor: typ zespolony -> stal konstrukcyjna w zestawieniu', (await page.textContent('#boq')).includes('Stal konstrukcyjna'));
+
+// własna cena
+await page.fill('[data-price="beton"]', '2500');
+await page.press('[data-price="beton"]', 'Enter');
+await page.waitForTimeout(200);
+ok('edytor: własna cena zapisana', await page.evaluate(() => window.__qm.model.prices.beton === 2500));
+
+// szablon kładki
+await page.click('#btnTemplates');
+await page.click('[data-tpl="kladka"]');
+await page.waitForTimeout(800);
+ok('edytor: szablon kładki', await page.evaluate(() => window.__qm.model.type === 'kladka'));
+ok('edytor: przy kładce ukryte pasy ruchu', !(await page.isVisible('[data-key="lanes"]')));
+await page.screenshot({ path: OUT + 'app_kladka.png' });
+
+// most przez rzekę + widok 3D
+await page.click('#btnTemplates');
+await page.click('[data-tpl="rzeka"]');
+await page.click('.seg-b[data-view="3d"]');
+await page.waitForTimeout(800);
+await page.screenshot({ path: OUT + 'app_rzeka_3d.png' });
+await page.click('.seg-b[data-view="plan"]');
+await page.waitForTimeout(300);
+await page.screenshot({ path: OUT + 'app_rzeka_plan.png' });
+await page.click('.seg-b[data-view="all"]');
+
+// link: projekt w adresie
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+await page.click('#btnShare');
+const url = page.url();
+const p2 = await ctx.newPage();
+await p2.goto(url);
+await p2.waitForTimeout(800);
+const same = await p2.evaluate(() => JSON.stringify(window.__qm.model));
+const orig = await page.evaluate(() => JSON.stringify(window.__qm.model));
+ok('edytor: link odtwarza ten sam projekt', same === orig);
+
+// zapis lokalny przetrwa odświeżenie
+await page.goto(BASE + '/app.html');
+await page.waitForTimeout(800);
+ok('edytor: projekt pamiętany po odświeżeniu', await page.evaluate(() => window.__qm.model.type === 'zespolony' && window.__qm.model.name === 'Most przez rzekę'));
+
+// CSV
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnCsv')]);
+const path = await dl.path();
+const csv = (await import('fs')).readFileSync(path, 'utf8');
+ok('edytor: CSV ma średniki i sumę', csv.includes(';') && csv.includes('Razem netto'), dl.suggestedFilename());
+
+// walidacja: za szeroki pas i za krótkie przęsło są przycinane
+await page.fill('[data-key="laneWidth"]', '50');
+await page.press('[data-key="laneWidth"]', 'Enter');
+await page.waitForTimeout(200);
+ok('walidacja: pas 50 m -> 5 m', await page.evaluate(() => window.__qm.model.laneWidth === 5), await page.inputValue('[data-key="laneWidth"]'));
+await page.fill('#spans input >> nth=0', '1');
+await page.press('#spans input >> nth=0', 'Enter');
+await page.waitForTimeout(200);
+ok('walidacja: przęsło 1 m -> 3 m', await page.evaluate(() => window.__qm.model.spans[0] === 3), await page.inputValue('#spans input >> nth=0'));
+
+// historia "cofnij" przetrwa odświeżenie
+await page.reload();
+await page.waitForTimeout(800);
+await page.click('#btnUndo');
+await page.waitForTimeout(200);
+ok('historia po odświeżeniu: Cofnij przywraca przęsło', await page.evaluate(() => window.__qm.model.spans[0] === 40), JSON.stringify(await page.evaluate(() => window.__qm.model.spans)));
+
+// zepsuty link nie wysypuje edytora
+const p3 = await ctx.newPage();
+await p3.goto(BASE + '/app.html#p=' + Buffer.from(JSON.stringify({ spans: ['x', -5, 1e9], lanes: 'abc', type: 'rakieta' })).toString('base64url'));
+await p3.waitForTimeout(800);
+ok('zepsuty link: model poprawiony', await p3.evaluate(() => { const m = window.__qm.model; return m.type === 'sprezony' && m.spans.length === 2 && m.spans[1] === 300 && m.lanes === 2; }),
+  JSON.stringify(await p3.evaluate(() => window.__qm.model.spans)));
+await p3.close();
+
+// raport PDF
+await page.evaluate(() => window.__qm_report());
+await page.emulateMedia({ media: 'print' });
+await page.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); // jak przy prawdziwym drukowaniu
+const img = await page.evaluate(() => { const i = document.querySelector('#report .r-3d'); return i ? [i.naturalWidth, i.naturalHeight] : null; });
+ok('raport: obraz 3D ma sensowny rozmiar także podczas drukowania', img && img[0] > 200 && img[1] > 100, JSON.stringify(img));
+await page.pdf({ path: OUT + 'raport.pdf', format: 'A4', printBackground: true });
+await page.emulateMedia({ media: 'screen' });
+const pdfBytes = (await import('fs')).readFileSync(OUT + 'raport.pdf');
+const pages = (pdfBytes.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+ok('raport PDF: powstał', pdfBytes.length > 20000, `${Math.round(pdfBytes.length / 1024)} kB, ${pages} str.`);
+ok('raport PDF: 2–4 strony', pages >= 2 && pages <= 4);
+
+// spadek podłużny: pole formularza i uchwyt lewego końca niwelety
+await page.fill('[data-key="grade"]', '3');
+await page.press('[data-key="grade"]', 'Enter');
+// czekamy na wynik (do 5 s), a nie stałą pauzę — przeliczenie bywa wolniejsze
+const gradeOk = await page.waitForFunction(() => window.__qm.model.grade === 3, null, { timeout: 5000 }).then(() => true, () => false);
+ok('spadek: 3% zapisane', gradeOk, String(await page.evaluate(() => window.__qm.model.grade)));
+const lev0 = await page.evaluate(() => window.__qm.model.deckLevel);
+await dragHandle('#elev [data-handle="deckL"]', 0, -30);
+const after2 = await page.evaluate(() => ({ d: window.__qm.model.deckLevel, g: window.__qm.model.grade }));
+ok('spadek: lewy uchwyt podnosi lewy koniec i zmniejsza spadek', after2.d > lev0 && after2.g < 3, JSON.stringify(after2));
+await page.screenshot({ path: OUT + 'app_spadek.png' });
+
+// wysoki zrzut — cały panel wyników (statyka, kontrole) bez przewijania
+await page.click('#btnTemplates');
+await page.click('[data-tpl="wiadukt"]');
+await page.setViewportSize({ width: 1500, height: 1900 });
+await page.waitForTimeout(800);
+await page.screenshot({ path: OUT + 'app_tall.png' });
+
+ok('brak błędów JS w konsoli', errors.length === 0, errors.join(' | '));
+await browser.close();
+console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY PRZEGLĄDARKI OK');
+process.exit(fails ? 1 : 0);
