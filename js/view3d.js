@@ -71,6 +71,9 @@ export function createView3D(container) {
 
   function fit(g) {
     const d = Math.max(30, g.L * 0.9);
+    // mgła i zasięg kamery rosną z mostem (inaczej długi most "znika" we mgle)
+    scene.fog.near = d * 1.5; scene.fog.far = d * 4;
+    camera.far = Math.max(2000, d * 6); camera.updateProjectionMatrix();
     camera.position.set(g.L / 2 - d * 0.55, g.underside + d * 0.35, d * 0.8);
     controls.target.set(g.L / 2, g.underside * 0.6, 0);
     controls.update();
@@ -98,6 +101,26 @@ function box(w, h, d, mat, x, y, z, parent) {
   return mesh;
 }
 
+// Pas terenu: wysokość zależy od x (profil), w poprzek mostu (z) płasko
+function terrainMesh(heightAt, x0, x1, step, width) {
+  const xs = [];
+  for (let x = x0; x < x1; x += step) xs.push(x);
+  xs.push(x1);
+  const pos = [], idx = [];
+  xs.forEach(x => { const y = heightAt(x); pos.push(x, y, -width / 2, x, y, width / 2); });
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = 2 * i, b = a + 1, c = a + 2, d = a + 3;
+    idx.push(a, b, c, b, d, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, MAT.grass);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 function disposeGroup(g) {
   g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
 }
@@ -109,8 +132,18 @@ export function buildBridge(m) {
   const ob = m.obstacle || { type: 'brak' };
   const ext = L + 120;
 
-  // Teren (z wycięciem na rzekę robimy po prostu dwa pasy + koryto)
-  if (ob.type === 'rzeka') {
+  const gr = g.groundAt;
+  if (g.terrain) {
+    // Teren z Geoportalu: siatka wzdłuż mostu (wysokości z profilu), poprzecznie płaska
+    grp.add(terrainMesh(gr, -60, L + 60, Math.max(0.5, (L + 120) / 300), 200));
+    if (ob.type === 'rzeka') {
+      const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
+      let zl = Infinity;
+      for (let x = a; x <= b; x += 0.5) zl = Math.min(zl, gr(x));
+      box(ob.width, 0.1, 200, MAT.water, ob.center, zl + 0.15, 0, grp);
+    }
+  } else if (ob.type === 'rzeka') {
+    // teren płaski (z wycięciem na rzekę robimy po prostu dwa pasy + koryto)
     const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
     box(a + 60, 0.2, 200, MAT.grass, (a - 60) / 2, -0.1, 0, grp);
     box(L + 60 - b, 0.2, 200, MAT.grass, (b + L + 60) / 2, -0.1, 0, grp);
@@ -120,31 +153,32 @@ export function buildBridge(m) {
     box(ext, 0.2, 200, MAT.grass, L / 2, -0.1, 0, grp);
   }
   if (ob.type === 'droga' || ob.type === 'droga_as') {
-    box(ob.width, 0.06, 200, MAT.road, ob.center, 0.03, 0, grp);
-    for (let z = -100; z < 100; z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, 0.04, z, grp);
+    const z0 = gr(ob.center);
+    box(ob.width, 0.06, 200, MAT.road, ob.center, z0 + 0.03, 0, grp);
+    for (let z = -100; z < 100; z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, z0 + 0.04, z, grp);
   }
 
-  // Przyczółki + nasypy (każdy koniec na swojej wysokości — spadek podłużny)
+  // Przyczółki + nasypy (każdy koniec na swojej wysokości — spadek podłużny i teren)
   [[-1.5, -1, 0], [L + 1.5, 1, L]].forEach(([x, s, xe]) => {
-    const sub = g.undersideAt(xe), lv = g.levelAt(xe);
-    box(3, sub + 1, B + 1, MAT.concrete, x, (sub + 1) / 2 - 1, 0, grp);
-    box(6, 1.5, B + 2, MAT.concreteDark, x, -1.75, 0, grp);
+    const z = gr(xe), bot = g.bottomAt(xe), lv = g.levelAt(xe), hh = Math.max(0.3, bot - z);
+    box(3, hh + 1, B + 1, MAT.concrete, x, z + (hh + 1) / 2 - 1, 0, grp);
+    box(6, 1.5, B + 2, MAT.concreteDark, x, z - 1.75, 0, grp);
     // skrzydła
-    [-1, 1].forEach(side => box(5, sub, 0.6, MAT.concrete, x + s * 2.5, sub / 2, side * (B / 2 + 0.2), grp));
-    // nasyp drogowy
-    const len = 40;
-    box(len, lv - SURFACING, B + 4, MAT.earth, x + s * (1.5 + len / 2), (lv - SURFACING) / 2, 0, grp);
+    [-1, 1].forEach(side => box(5, hh, 0.6, MAT.concrete, x + s * 2.5, z + hh / 2, side * (B / 2 + 0.2), grp));
+    // nasyp drogowy — od terenu za przyczółkiem do niwelety
+    const len = 40, zb = Math.min(z, gr(xe + s * 20));
+    box(len, Math.max(0.2, lv - SURFACING - zb), B + 4, MAT.earth, x + s * (1.5 + len / 2), zb + (lv - SURFACING - zb) / 2, 0, grp);
     box(len, SURFACING, B, MAT.asphalt, x + s * (1.5 + len / 2), lv - SURFACING / 2, 0, grp);
   });
 
-  // Podpory pośrednie
+  // Podpory pośrednie (stoją na terenie)
   g.supports.slice(1, -1).forEach((x, i) => {
-    const sub = g.pierHeights[i];
+    const z = gr(x), sub = Math.max(0.2, g.pierHeights[i]);
     const pierT = g.isFoot ? 0.6 : 1.0;
     const pierW = Math.max(1.0, B * (g.isFoot ? 0.5 : 0.6));
-    box(pierT, sub, pierW, MAT.concrete, x, sub / 2, 0, grp);
-    box(1.6, 0.8, B * 0.95, MAT.concreteDark, x, sub - 0.4, 0, grp);
-    box(4, 1.5, B * 0.8, MAT.concreteDark, x, -1.75, 0, grp);
+    box(pierT, sub, pierW, MAT.concrete, x, z + sub / 2, 0, grp);
+    box(1.6, 0.8, B * 0.95, MAT.concreteDark, x, z + sub - 0.4, 0, grp);
+    box(4, 1.5, B * 0.8, MAT.concreteDark, x, z - 1.75, 0, grp);
   });
 
   // Ustrój nośny budujemy poziomo z niweletą na wysokości 0, potem obracamy o kąt spadku i podnosimy.
@@ -158,7 +192,7 @@ export function buildBridge(m) {
   const usable = B - 2 * CAP_W;
   const slabTop = top - SURFACING, slabBot = slabTop - g.slab;
   const gh = slabBot - sub;
-  for (let i = 0; i < g.n; i++) {
+  for (let i = 0; i < (g.isSlab ? 0 : g.n); i++) {   // most płytowy: sama płyta
     const z = -usable / 2 + usable * (i + 0.5) / g.n;
     if (m.type === 'zelbet') box(L, gh, 0.5, MAT.girder, L / 2, sub + gh / 2, z, sup);
     else if (m.type === 'sprezony') {

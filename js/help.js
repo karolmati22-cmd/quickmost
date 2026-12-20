@@ -1,0 +1,79 @@
+// help.js — podpowiedzi „?” (proste wyjaśnienia pojęć) i krótki samouczek przy pierwszym wejściu.
+
+export const HELP = {
+  type: 'Z czego zbudowany jest most. Żelbet — beton ze stalowymi prętami, na krótkie przęsła. Płytowy — sama gruba płyta, najprostszy na 6–15 m. Belki strunobetonowe — gotowe belki z fabryki (sprężone stalowymi linami), szybki montaż. Stalowo-betonowy — stalowe belki i betonowa płyta, na duże rozpiętości. Kładka — lekki most dla pieszych i rowerów.',
+  spans: 'Przęsło to odcinek mostu między dwiema podporami. Więcej krótszych przęseł = niższe belki, ale więcej podpór (które np. nie mogą stać na drodze ani w nurcie).',
+  deckLevel: 'Niweleta to wysokość jezdni (góry nawierzchni) nad terenem — tu na lewym końcu mostu. Od niej odejmujemy grubość konstrukcji, żeby dostać prześwit pod mostem.',
+  grade: 'Spadek podłużny — o ile procent jezdnia wznosi się lub opada wzdłuż mostu. 2% = 2 m na każde 100 m. Dla pieszych przepisy dopuszczają zwykle do 6%.',
+  girderH: 'Wysokość dźwigara (głównej belki) razem z płytą. Im większa rozpiętość, tym wyższa belka. „Auto” dobiera ją z typowej smukłości, czyli stosunku rozpiętości do wysokości (L/h).',
+  girderCount: 'Ile belek nośnych leży obok siebie pod jezdnią. „Auto” dobiera typowy rozstaw dla wybranego typu mostu.',
+  slabThk: 'Grubość betonowej płyty, po której jeżdżą samochody. Typowo 0,20–0,25 m.',
+  lanes: 'Liczba pasów ruchu dla samochodów.',
+  laneWidth: 'Szerokość jednego pasa ruchu. Na drogach lokalnych zwykle 2,75–3,0 m, na ważniejszych 3,5 m.',
+  shoulder: 'Opaska — wąski pas przy krawężniku obok jezdni (zapas dla kierowcy).',
+  sidewalk: 'Chodnik na moście. Przepisy wymagają zwykle co najmniej 1,80 m.',
+  settlement: 'Osiadanie — o ile podpora może się obniżyć, gdy grunt pod nią się ugnie. W moście wieloprzęsłowym wywołuje to dodatkowe siły. Typowo przyjmuje się 10–20 mm.',
+  obstacle: 'Co jest pod mostem. Droga — trzeba zachować skrajnię (wolną wysokość dla pojazdów). Rzeka — zapas nad wodą. Przeszkodę możesz przesuwać na rysunku.',
+  clearance: 'Wymagany prześwit: nad drogą to skrajnia z przepisów (5,00 m nad autostradą i drogą ekspresową, 4,50 m nad innymi drogami), nad rzeką — zapas nad wodą z operatu wodnoprawnego.',
+  cost: 'Szacunek kosztu samego obiektu: ilości materiałów liczone z rysunku × ceny jednostkowe (orientacyjne — możesz wpisać własne) + 15% rezerwy. Bez dróg dojazdowych, objazdu, rozbiórki i projektu.',
+  checks: 'Automatyczne sprawdzenia: zielone — w porządku, żółte — warto się przyjrzeć, czerwone — problem do poprawienia. To reguły kciuka i uproszczone obliczenia, nie projekt budowlany.',
+  gk: 'Ciężar własny — ile waży sam most (beton, stal, nawierzchnia, bariery) na każdy metr długości. kN/m = kiloniuton na metr; 10 kN ≈ 1 tona.',
+  qk: 'Obciążenie ruchem rozłożone po moście według normy (tłok samochodów albo tłum pieszych), w kN na metr długości mostu.',
+  ts: 'Tandem TS — w normie para ciężkich osi (jak ciężarówka) ustawiana w najgorszym miejscu mostu. Na pierwszym pasie 2 × 300 kN, czyli ok. 60 ton.',
+  med: 'M_Ed — moment zginający, czyli jak mocno most jest „wyginany”. Przęsłowy (dodatni) rozciąga spód belki, podporowy (ujemny) — górę nad podporą. kNm = kiloniutonometr.',
+  reaction: 'Reakcja — siła, z jaką most naciska na podporę. Od niej zależy wielkość fundamentu.',
+  indirect: 'Oddziaływania pośrednie: osiadanie podpór i nierówne nagrzanie pomostu (słońce grzeje górę bardziej niż spód). W moście ciągłym wywołują dodatkowe momenty.',
+  eta: 'Udział η — jaka część obciążenia od ruchu trafia na najbardziej obciążoną (skrajną) belkę. Liczony metodą Courbona, która zakłada sztywny pomost.',
+  ved: 'V_Ed — siła tnąca, czyli jak mocno belka jest „ścinana”, największa przy podporach.',
+  util: 'Wykorzystanie nośności — ile procent wytrzymałości belki zużywa obciążenie. Do 85% zielone, 85–100% żółte, powyżej 100% czerwone (belka za słaba).',
+  defl: 'Ugięcie od ruchu — o ile most się ugina, gdy przejeżdżają pojazdy. L/1000 znaczy: ugięcie to jedna tysięczna rozpiętości. Orientacyjnie dobrze, gdy nie więcej niż L/500.',
+  freq: 'Częstotliwość drgań własnych — ile razy na sekundę most drga sam z siebie. Kładki o częstotliwości 1,6–2,4 Hz mogą się bujać od kroków pieszych.',
+  site: 'Lokalizacja: wskaż most na mapie, a QuickMost pobierze z Geoportalu prawdziwy profil terenu (z laserowego skanowania) i listę działek, przez które przechodzi most.',
+};
+
+const TOUR = [
+  ['Przeciągaj pomarańczowe kółka', 'Na rysunku mostu przesuwasz podpory, koniec mostu, wysokość jezdni i przeszkodę pod mostem. Koszt i obliczenia zmieniają się od razu.'],
+  ['Zacznij od szablonu albo lokalizacji', '„Szablony” wczytują gotowy most. „Lokalizacja” pozwala wskazać miejsce na mapie — teren i działki przyjdą z Geoportalu.'],
+  ['Parametry po lewej, wyniki po prawej', 'Z lewej typ mostu, przęsła, szerokości. Z prawej koszt, kontrole (zielone/żółte/czerwone) i statyka. Znaczek „?” wyjaśnia każde pojęcie.'],
+  ['Porównuj warianty', '„Warianty” zapisuje kilka wersji mostu i pokazuje je w tabeli obok siebie — od razu widać, która jest tańsza i bezpieczniejsza.'],
+  ['Zapisz i udostępnij', '„Raport PDF” do druku, „Kosztorys CSV” do Excela, „Link” z całym projektem w adresie. Ctrl+Z cofa zmianę.'],
+];
+
+export function setupHelp() {
+  const pop = document.createElement('div');
+  pop.className = 'help-pop';
+  pop.setAttribute('role', 'tooltip');
+  document.body.appendChild(pop);
+  let openFor = null;
+  const close = () => { pop.classList.remove('show'); openFor = null; };
+  document.addEventListener('click', e => {
+    const h = e.target.closest('.help');
+    if (!h) { if (!e.target.closest('.help-pop')) close(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (openFor === h) return close();
+    pop.textContent = HELP[h.dataset.help] || '';
+    pop.classList.add('show');
+    const r = h.getBoundingClientRect();
+    const w = Math.min(320, window.innerWidth - 20);
+    pop.style.width = w + 'px';
+    pop.style.left = Math.max(10, Math.min(window.innerWidth - w - 10, r.left - w / 2)) + 'px';
+    const below = r.bottom + 8, ph = pop.offsetHeight;
+    pop.style.top = (below + ph > window.innerHeight - 10 ? r.top - ph - 8 : below) + 'px';
+    openFor = h;
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+  // Samouczek
+  const dlg = document.querySelector('#tourDialog');
+  if (!dlg) return;
+  dlg.querySelector('.tour-steps').innerHTML = TOUR.map(([t, d], i) => `<li><b>${i + 1}. ${t}</b><span>${d}</span></li>`).join('');
+  const done = () => { try { localStorage.setItem('quickmost.tour', '1'); } catch (e) { /* */ } };
+  dlg.addEventListener('close', done);
+  document.querySelector('#btnHelp').addEventListener('click', () => dlg.showModal());
+  let seen = false;
+  try { seen = !!localStorage.getItem('quickmost.tour'); } catch (e) { /* */ }
+  if (!seen && !location.hash.startsWith('#p=') && !navigator.webdriver) dlg.showModal();
+}
+
+// mały znaczek „?” do wstawienia w HTML
+export const q = key => `<span class="help" data-help="${key}" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>`;

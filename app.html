@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Edytor — QuickMost</title>
 <link rel="icon" href="img/logo.svg">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
+<script src="vendor/leaflet/leaflet.js"></script>
 </head>
 <body class="app">
 <header class="topbar">
@@ -13,8 +15,11 @@
   <input id="projName" class="projname" aria-label="Nazwa projektu">
   <div class="tb-group">
     <button id="btnTemplates" class="btn">Szablony</button>
+    <button id="btnSite" class="btn" title="Teren i działki z Geoportalu">Lokalizacja</button>
+    <button id="btnVariants" class="btn" title="Zapisz i porównaj warianty">Warianty</button>
     <button id="btnUndo" class="btn icon" title="Cofnij (Ctrl+Z)">↶</button>
     <button id="btnRedo" class="btn icon" title="Ponów (Ctrl+Y)">↷</button>
+    <button id="btnHelp" class="btn icon" title="Jak zacząć">?</button>
   </div>
   <div class="tb-group seg" role="tablist" aria-label="Widok">
     <button class="seg-b" data-view="plan">Rysunek</button>
@@ -34,11 +39,12 @@
 <main class="editor view-all">
   <aside class="panel params" aria-label="Parametry mostu">
     <h2>Most</h2>
-    <label class="f">Typ konstrukcji
+    <div id="siteBadge" class="site-badge"></div>
+    <label class="f">Typ konstrukcji <span class="help" data-help="type" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
       <select data-key="type"></select>
     </label>
 
-    <h3>Przęsła <span class="hint">przeciągaj podpory na rysunku</span></h3>
+    <h3>Przęsła <span class="help" data-help="spans" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">przeciągaj podpory na rysunku</span></h3>
     <div id="spans" class="spans"></div>
     <div class="row2">
       <button id="addSpan" class="btn small">+ przęsło</button>
@@ -46,30 +52,30 @@
     </div>
 
     <h3>Wysokość</h3>
-    <label class="f">Niweleta na lewym przyczółku [m]<input type="number" step="0.1" min="1" data-key="deckLevel"></label>
-    <label class="f">Spadek podłużny [%] <span class="hint">+ w górę w prawo</span><input type="number" step="0.1" min="-8" max="8" data-key="grade"></label>
-    <label class="f">Wysokość dźwigarów h [m] <span class="hint" id="autoH"></span><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></label>
-    <label class="f">Liczba dźwigarów <span class="hint" id="autoN"></span><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></label>
-    <label class="f">Grubość płyty [m]<input type="number" step="0.01" min="0.15" data-key="slabThk"></label>
+    <label class="f">Niweleta na lewym przyczółku [m] <span class="help" data-help="deckLevel" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="1" data-key="deckLevel"></label>
+    <label class="f">Spadek podłużny [%] <span class="help" data-help="grade" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">+ w górę w prawo</span><input type="number" step="0.1" min="-8" max="8" data-key="grade"></label>
+    <label class="f">Wysokość dźwigarów h [m] <span class="help" data-help="girderH" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoH"></span><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></label>
+    <label class="f girders-only">Liczba dźwigarów <span class="help" data-help="girderCount" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoN"></span><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></label>
+    <label class="f girders-only">Grubość płyty [m] <span class="help" data-help="slabThk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.01" min="0.15" data-key="slabThk"></label>
 
     <h3>Przekrój</h3>
     <div class="road-only">
-      <label class="f">Liczba pasów ruchu<input type="number" step="1" min="0" max="6" data-key="lanes"></label>
-      <label class="f">Szerokość pasa [m]<input type="number" step="0.25" min="2.5" data-key="laneWidth"></label>
-      <label class="f">Opaska [m]<input type="number" step="0.25" min="0" data-key="shoulder"></label>
+      <label class="f">Liczba pasów ruchu <span class="help" data-help="lanes" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="1" min="0" max="6" data-key="lanes"></label>
+      <label class="f">Szerokość pasa [m] <span class="help" data-help="laneWidth" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="2.5" data-key="laneWidth"></label>
+      <label class="f">Opaska [m] <span class="help" data-help="shoulder" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="0" data-key="shoulder"></label>
     </div>
-    <label class="f"><span class="foot-swap">Chodnik lewy [m]</span><input type="number" step="0.25" min="0" data-key="sidewalkL"></label>
+    <label class="f"><span class="foot-swap">Chodnik lewy [m]</span> <span class="help" data-help="sidewalk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="0" data-key="sidewalkL"></label>
     <label class="f">Chodnik prawy [m]<input type="number" step="0.25" min="0" data-key="sidewalkR"></label>
 
     <h3>Oddziaływania</h3>
-    <label class="f">Osiadanie podpory [mm] <span class="hint">każda podpora osobno</span><input type="number" step="1" min="0" max="100" data-key="settlement"></label>
+    <label class="f">Osiadanie podpory [mm] <span class="help" data-help="settlement" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">każda podpora osobno</span><input type="number" step="1" min="0" max="100" data-key="settlement"></label>
 
-    <h3>Przeszkoda pod mostem</h3>
+    <h3>Przeszkoda pod mostem <span class="help" data-help="obstacle" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
     <label class="f">Rodzaj<select data-key="obstacle.type"></select></label>
     <div class="obst-only">
       <label class="f">Środek przeszkody x [m]<input type="number" step="0.5" data-key="obstacle.center"></label>
       <label class="f">Szerokość [m]<input type="number" step="0.5" min="1" data-key="obstacle.width"></label>
-      <label class="f">Wymagany prześwit [m]<input type="number" step="0.1" min="0" data-key="obstacle.clearance"></label>
+      <label class="f">Wymagany prześwit [m] <span class="help" data-help="clearance" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="0" data-key="obstacle.clearance"></label>
     </div>
   </aside>
 
@@ -96,7 +102,7 @@
 
   <aside class="panel results" aria-label="Wyniki">
     <div class="cost-big">
-      <div class="lbl-s">Szacunkowy koszt budowy</div>
+      <div class="lbl-s">Szacunkowy koszt budowy <span class="help inv" data-help="cost" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></div>
       <div id="costTotal" class="big">—</div>
       <div id="costPer" class="sub">—</div>
       <div id="costDelta" class="delta"></div>
@@ -104,8 +110,11 @@
     </div>
     <div class="kpis" id="kpis"></div>
 
-    <h3>Kontrole</h3>
+    <h3>Kontrole <span class="help" data-help="checks" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
     <ul id="checks" class="checks"></ul>
+
+    <h3>Z czego składa się koszt</h3>
+    <div id="costChart" class="cost-chart"></div>
 
     <h3>Statyka <span class="hint">belka ciągła</span></h3>
     <div id="statics" class="statics"></div>
@@ -120,6 +129,46 @@
   <h2>Zacznij od szablonu</h2>
   <div id="tplList" class="tpl-grid"></div>
   <form method="dialog"><button class="btn">Zamknij</button></form>
+</dialog>
+
+<dialog id="tourDialog" class="dialog">
+  <h2>Jak zacząć z QuickMost</h2>
+  <ol class="tour-steps"></ol>
+  <p class="hint">Ten opis otworzysz ponownie przyciskiem „?” u góry. Przy każdym pojęciu jest też mały znaczek „?” z wyjaśnieniem.</p>
+  <form method="dialog" class="site-actions end"><button class="btn primary">Zaczynam</button></form>
+</dialog>
+
+<dialog id="varDialog" class="dialog wide">
+  <h2>Warianty — porównanie</h2>
+  <div class="site-top">
+    <input id="varName" placeholder="Nazwa wariantu, np. „3 przęsła, belki strunobetonowe”" maxlength="60" aria-label="Nazwa wariantu">
+    <button id="varSave" class="btn primary">Zapisz bieżący jako wariant</button>
+  </div>
+  <p id="varEmpty" class="hint">Nie masz jeszcze zapisanych wariantów. Zapisz bieżący most, zmień go (np. typ albo liczbę przęseł) i zapisz znowu — tabela pokaże je obok siebie. Zielone pole = najlepsza wartość w wierszu.</p>
+  <div class="var-wrap"><table id="varTable" class="var-table"></table></div>
+  <div class="site-actions end"><form method="dialog"><button class="btn">Zamknij</button></form></div>
+</dialog>
+
+<dialog id="siteDialog" class="dialog wide">
+  <h2>Lokalizacja mostu — teren i działki z Geoportalu</h2>
+  <div class="site-top">
+    <input id="siteSearch" placeholder="Adres albo miejscowość, np. Kraków, Wawel 1" aria-label="Szukaj adresu">
+    <button id="siteSearchBtn" class="btn">Szukaj</button>
+  </div>
+  <div id="siteMap" class="site-map"></div>
+  <p id="siteStatus" class="site-status"></p>
+  <div class="site-actions">
+    <button id="siteReset" class="btn">Wskaż od nowa</button>
+    <button id="siteFetch" class="btn primary" disabled>Pobierz teren i działki</button>
+    <label class="chk"><input type="checkbox" id="siteFit" checked> dopasuj długość mostu do zaznaczonej</label>
+  </div>
+  <div id="siteResult"></div>
+  <div class="site-actions end">
+    <button id="siteClear" class="btn ghost">Usuń teren (płaski)</button>
+    <form method="dialog"><button class="btn">Zamknij</button></form>
+    <button id="siteApply" class="btn primary" disabled>Wstaw do projektu</button>
+  </div>
+  <p class="hint">Dane: GUGiK — ortofotomapa, numeryczny model terenu (NMT), Krajowa Integracja Ewidencji Gruntów i usługa lokalizacji działek (ULDK). Wysokości w m n.p.m.; dokładność NMT zwykle kilkanaście cm, nad wodą — poziom lustra wody w dniu nalotu. Działki informacyjnie — nie zastępują wypisu z ewidencji.</p>
 </dialog>
 
 <div id="toast" class="toast" role="status"></div>

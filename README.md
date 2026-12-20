@@ -43,6 +43,20 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - Walidacja pól (zakresy, liczba przęseł ≤ 15), zabezpieczenie przed zepsutym plikiem/linkiem,
   historia „cofnij” zapamiętana po odświeżeniu (30 kroków).
 
+- **Lokalizacja z Geoportalu** (przycisk „Lokalizacja”): mapa z ortofotomapą i działkami (WMS GUGiK), wyszukiwanie
+  adresu (UUG), wskazanie początku i końca mostu → profil terenu z NMT (GetHByPointList) i lista działek pod mostem
+  (ULDK). Teren trafia do elewacji, 3D, prześwitu, wysokości podpór i raportu (z mapą). Przeliczenie WGS84 → PL-1992
+  własne (Gauss-Krüger), sprawdzone z ULDK co do milimetra. Usługi GUGiK: darmowe, CORS `*` (sprawdzone 2026-12-20).
+- **Warianty** (przycisk „Warianty”): zapis do 8 wersji mostu i tabela porównawcza (koszt, zł/m², beton, stal,
+  wykorzystanie nośności, ugięcie, f₁, prześwit, kontrole); najlepsza wartość w wierszu na zielono. Warianty zapisują
+  się też w pliku projektu.
+- **Podpowiedzi „?”** przy parametrach i wynikach (proste wyjaśnienia pojęć) i samouczek przy pierwszym wejściu
+  (przycisk „?” u góry).
+- **Most płytowy żelbetowy** (płyta pełna, 6–18 m): pasmo 1 m, tandem rozłożony na b_eff ≈ 3 m + 0,3·L, ścinanie
+  płyty bez strzemion (V_Rd,c); gdy nie wystarcza — ostrzeżenie o potrzebie zbrojenia na ścinanie.
+- **Wykres „z czego składa się koszt”**: ustrój nośny, podpory, przyczółki, wyposażenie, rezerwa.
+- Siła tnąca sprawdzana w odległości d ≈ 0,9·h od osi podpory (jak pozwala EC2).
+
 ## Przepisy (sprawdzone 2026-12-18 w tekście aktu z API Sejmu)
 
 Rozporządzenie Ministra Infrastruktury z 24 czerwca 2022 r. w sprawie przepisów techniczno-budowlanych
@@ -83,13 +97,17 @@ rynkowe.** Wskaźniki zbrojenia i przekroje belek też są uproszczone — to na
 - `js/elevation.js`, `js/section.js`, `js/view3d.js` — rysunki i 3D.
 - `js/model.js` — szablony, zapis, link.
 - `vendor/three/` — lokalna kopia Three.js r170 (licencja MIT).
+- `vendor/leaflet/` — lokalna kopia Leaflet 1.9.4 (mapa, licencja BSD-2).
+- `js/geo.js` (Geoportal: NMT, ULDK, UUG, przeliczenie współrzędnych), `js/site.js` (okno mapy),
+  `js/variants.js`, `js/help.js`, `js/chart.js`.
 
 ## Testy
 
 ```
 bash tests/install.sh      # raz: playwright-core do testu w przeglądarce
 bash tests/run_tests.sh
-bash tests/run_browser.sh  # wymaga Chromium z Playwright w ~/.cache/ms-playwright
+bash tests/run_geo.sh --online   # przeliczenia współrzędnych + prawdziwe usługi Geoportalu
+bash tests/run_browser.sh  # wymaga Chromium z Playwright w ~/.cache/ms-playwright (łączy się też z Geoportalem)
 ```
 
 Pierwszy sprawdza statykę i koszty (wzory z tablic Winklera), drugi klika edytor w prawdziwej przeglądarce

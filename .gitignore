@@ -1,0 +1,10 @@
+# zależności i wyniki testów
+tests/node_modules/
+tests/package-lock.json
+tests/screens/
+# pliki robocze i prywatne (ścieżki lokalne, notatki, kopie przepisów)
+.claude_tmp/
+NOTATKI.md
+start.bat
+publish.ps1
+publish.sh

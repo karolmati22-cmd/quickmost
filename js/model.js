@@ -11,6 +11,14 @@ export const TEMPLATES = [
       obstacle: { type: 'rzeka', center: 16, width: 10, clearance: 1.0 }, prices: {} },
   },
   {
+    id: 'plytowy',
+    title: 'Most płytowy nad rowem',
+    desc: 'Płyta żelbetowa 10 m, najprostsza konstrukcja na krótkie przęsła; dwa pasy po 3 m, chodnik 2 m.',
+    model: { name: 'Most płytowy nad rowem', type: 'plytowy', spans: [10], deckLevel: 3.0, lanes: 2, laneWidth: 3.0, shoulder: 0.5,
+      sidewalkL: 2.0, sidewalkR: 0, slabThk: 0.22, girderCount: 0, girderH: 0,
+      obstacle: { type: 'rzeka', center: 5, width: 4, clearance: 1.0 }, prices: {} },
+  },
+  {
     id: 'gminny',
     title: 'Mały most na drodze gminnej',
     desc: 'Żelbet, jedno przęsło 12 m, dwa pasy po 3 m, chodnik 2 m z jednej strony.',
@@ -50,7 +58,7 @@ export function normalize(m) {
   const out = { ...d, ...m };
   for (const k in RANGES) out[k] = num(out[k], d[k], RANGES[k]);
   out.lanes = Math.round(out.lanes); out.girderCount = Math.round(out.girderCount);
-  if (!['zelbet', 'sprezony', 'zespolony', 'kladka'].includes(out.type)) out.type = d.type;
+  if (!['plytowy', 'zelbet', 'sprezony', 'zespolony', 'kladka'].includes(out.type)) out.type = d.type;
   out.name = String(out.name || d.name).slice(0, 80);
   const ob = { ...d.obstacle, ...(m.obstacle || {}) };
   out.obstacle = {
@@ -62,7 +70,24 @@ export function normalize(m) {
   Object.entries(m.prices || {}).forEach(([k, v]) => { if (Number.isFinite(Number(v))) out.prices[k] = Number(v); });
   const spans = (Array.isArray(m.spans) ? m.spans : []).map(Number).filter(Number.isFinite).map(v => Math.min(300, Math.max(3, v))).slice(0, 15);
   out.spans = spans.length ? spans : d.spans.slice();
+  // Teren z Geoportalu: [[x, dh], ...] rosnąco po x; inaczej teren płaski
+  const ter = Array.isArray(m.terrain) ? m.terrain.filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)).map(p => [Number(p[0]), Number(p[1])]) : [];
+  out.terrain = ter.length > 1 && ter.length <= 1000 && ter.every((p, i) => i === 0 || p[0] > ter[i - 1][0]) ? ter : null;
+  out.site = out.terrain ? cleanSite(m.site) : null;
   return out;
+}
+
+// Lokalizacja: punkty początku i końca mostu, wysokość odniesienia, działki (tylko proste pola tekstowe)
+function cleanSite(s) {
+  if (!s || typeof s !== 'object') return null;
+  const pt = p => (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)) ? { lat: Number(p.lat), lon: Number(p.lon) } : null);
+  const a = pt(s.a), b = pt(s.b);
+  if (!a || !b) return null;
+  const str = v => String(v == null ? '' : v).slice(0, 80);
+  const parcels = (Array.isArray(s.parcels) ? s.parcels : []).slice(0, 60).map(p => ({
+    id: str(p.id), nr: str(p.nr), obreb: str(p.obreb), gmina: str(p.gmina), pow: str(p.pow), woj: str(p.woj), from: Number(p.from) || 0,
+  }));
+  return { a, b, h0: Number(s.h0) || 0, length: Number(s.length) || 0, parcels, date: str(s.date), label: str(s.label) };
 }
 
 const KEY = 'quickmost.project';

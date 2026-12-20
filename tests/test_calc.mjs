@@ -102,6 +102,30 @@ const nodeAt = (U, x) => U.xs.reduce((bi, v, i) => (Math.abs(v - x) < Math.abs(U
   truthy('spadek pod górę: więcej betonu w podporach', qa > q0);
   truthy('spadek 7% z chodnikiem -> ostrzeżenie § 31', C.checks({ ...C.defaultModel(), grade: 7 }).some(c => c.text.includes('§ 31')));
 }
+// e5) teren z Geoportalu: dolina 4 m w środku -> podpora w dolinie wyższa, prześwit liczony od terenu
+{
+  const flat = C.defaultModel();
+  const md = { ...flat, terrain: [[-20, 0], [0, 0], [30, -4], [48, -4], [78, 0], [100, 0]] };
+  const g = C.geometry(md), g0 = C.geometry(flat);
+  near('teren: wysokość terenu w x = 39 (dolina)', g.groundAt(39), -4, 1e-9);
+  near('teren: prześwit nad drogą w dolinie +4 m', g.underside, g0.underside + 4, 1e-9);
+  truthy('teren: podpory w dolinie wyższe niż na płaskim', g.pierHeights.every((h, i) => h > g0.pierHeights[i]));
+  truthy('teren: więcej betonu w podporach', C.quantities(md).q.podpory_m3 > C.quantities(flat).q.podpory_m3);
+}
+// e6) most płytowy i podział kosztu
+{
+  const mp = { ...C.defaultModel(), type: 'plytowy', spans: [10], obstacle: { type: 'brak', center: 0, width: 0, clearance: 0 } };
+  const g = C.geometry(mp), k = C.costs(mp), env = C.envelope(mp);
+  near('płytowy: grubość auto = max(0,4; L/20 zaokr.) = 0,5', g.h, 0.5, 1e-9);
+  near('płytowy: brak belek', k.q.belki_m3 + k.q.prefabr_m3 + k.q.stal_konstr_kg, 0, 1e-9);
+  near('płytowy: beton płyty = h·B·L', k.q.plyta_m3, 0.5 * g.B * 10, 1e-9);
+  truthy('płytowy: pasmo 1 m — q = 9 kN/m, P = 300 kN / b_eff (3 + 0,3·L = 6 m) = 50 kN', Math.abs(env.girder.qG - 9) < 1e-9 && Math.abs(env.girder.PG - 50) < 1e-9);
+  truthy(`płytowy: nośność ${Math.round(env.girder.cap.bend * 100)}% / ${Math.round(env.girder.cap.shear * 100)}% skończona`, Number.isFinite(env.girder.cap.bend) && Number.isFinite(env.girder.cap.shear));
+  for (const mm of [C.defaultModel(), mp, { ...C.defaultModel(), type: 'zespolony' }]) {
+    const bd = C.costBreakdown(mm), tot = bd.parts.reduce((a, p) => a + p.value, 0);
+    near(`podział kosztu sumuje się do całości (${mm.type})`, tot, C.costs(mm).total, 1e-6);
+  }
+}
 // f) pasy umowne wg PN-EN 1991-2 tabl. 4.1
 near('pasy umowne: jezdnia 8 m -> 2 pasy', C.notionalLanes(8).nl, 2);
 near('pasy umowne: jezdnia 5,5 m -> 2 pasy po 2,75', C.notionalLanes(5.5).lw, 2.75);

@@ -4,8 +4,28 @@ import * as C from './calc.js';
 import { renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 
+import { costChartHTML } from './chart.js';
+import { siteMapUrls } from './site.js';
+
 const fmt = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Sekcja „Lokalizacja”: ortofotomapa z działkami (Geoportal, pobierana przy druku) i lista działek
+function siteSection(s) {
+  const u = siteMapUrls(s);
+  return `
+  <h2>Lokalizacja (Geoportal)</h2>
+  <div class="r-map">
+    <img src="${u.orto}" alt="Ortofotomapa" width="${u.w}" height="${u.h}">
+    <img src="${u.kieg}" alt="" width="${u.w}" height="${u.h}">
+    <svg viewBox="0 0 ${u.w} ${u.h}"><line x1="${u.A.x}" y1="${u.A.y}" x2="${u.B.x}" y2="${u.B.y}" stroke="#f08a3c" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="${u.A.x}" cy="${u.A.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/><circle cx="${u.B.x}" cy="${u.B.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/></svg>
+  </div>
+  <p class="r-small">Początek ${s.a.lat.toFixed(6)}, ${s.a.lon.toFixed(6)} · koniec ${s.b.lat.toFixed(6)}, ${s.b.lon.toFixed(6)} (WGS84) · długość ${fmt(s.length, 1)} m · teren z NMT, poziom 0 = ${fmt(s.h0, 2)} m n.p.m. · dane GUGiK pobrane ${esc(s.date)}.</p>
+  ${s.parcels.length ? `<table class="r-tab"><thead><tr><th>Działka</th><th>Obręb</th><th>Gmina</th><th>Identyfikator</th></tr></thead><tbody>
+    ${s.parcels.map(p => `<tr><td>${esc(p.nr)}</td><td>${esc(p.obreb)}</td><td>${esc(p.gmina)}</td><td>${esc(p.id)}</td></tr>`).join('')}</tbody></table>
+    <p class="r-small">Działki pod osią mostu (ULDK, informacyjnie — nie zastępuje wypisu z ewidencji gruntów).</p>` : ''}`;
+}
 
 export function buildReport(container, m, png3d) {
   const g = C.geometry(m);
@@ -17,6 +37,7 @@ export function buildReport(container, m, png3d) {
   const ob = m.obstacle;
   const today = new Date().toLocaleDateString('pl-PL');
   const row = (a, b) => `<tr><td>${a}</td><td class="num">${b}</td></tr>`;
+  const who = g.isSlab ? 'Pasmo płyty 1 m' : 'Dźwigar skrajny';
 
   container.innerHTML = `
   <header class="r-head">
@@ -33,11 +54,12 @@ export function buildReport(container, m, png3d) {
     ${row('Długość całkowita / szerokość', `${fmt(g.L, 2)} m / ${fmt(g.B, 2)} m`)}
     ${row('Powierzchnia pomostu', `${fmt(g.B * g.L, 0)} m²`)}
     ${row('Niweleta nad terenem (lewy / prawy koniec)', `${fmt(g.levelAt(0), 2)} / ${fmt(g.levelAt(g.L), 2)} m, spadek ${fmt(g.grade, 2)}%`)}
-    ${row('Dźwigary', `${g.n} szt., h = ${fmt(g.h, 2)} m${m.girderH ? '' : ' (auto)'}`)}
+    ${row(g.isSlab ? 'Płyta' : 'Dźwigary', g.isSlab ? `pełna, grubość ${fmt(g.h, 2)} m${m.girderH ? '' : ' (auto)'}` : `${g.n} szt., h = ${fmt(g.h, 2)} m${m.girderH ? '' : ' (auto)'}`)}
     ${row('Przekrój', g.isFoot ? `kładka, szerokość użytkowa ${fmt(g.walk, 2)} m` : `${m.lanes} × ${fmt(m.laneWidth, 2)} m, opaski ${fmt(m.shoulder, 2)} m, chodniki ${fmt(m.sidewalkL, 2)} / ${fmt(m.sidewalkR, 2)} m`)}
     ${row('Przeszkoda', ob.type === 'brak' ? 'brak' : `${C.OBSTACLES[ob.type].label}, szer. ${fmt(ob.width, 1)} m, wymagany prześwit ${fmt(ob.clearance, 2)} m`)}
     ${row('Prześwit pod mostem', `${fmt(g.underside, 2)} m`)}
   </table>
+  ${m.site ? siteSection(m.site) : ''}
 
   <h2>Elewacja i obwiednia momentów</h2>
   <svg class="r-elev drawing"></svg>
@@ -57,14 +79,14 @@ export function buildReport(container, m, png3d) {
     ${row('Cały most: M<sub>Ed</sub> przęsłowy / podporowy', `${fmt(env.MEdPos, 0)} / ${fmt(env.MEdNeg, 0)} kNm`)}
     ${row('Cały most: max reakcja podpory', `${fmt(Math.max(...env.Rmax), 0)} kN`)}
     ${g.spans.length > 1 ? row(`Osiadanie ${fmt(env.indirect.delta * 1000, 0)} mm / temperatura +${env.indirect.heat}/−${env.indirect.cool} K: moment`, `±${fmt(env.indirect.MsetMax, 0)} / ±${fmt(env.indirect.MTMax, 0)} kNm`) : ''}
-    ${row('Dźwigar skrajny: udział η (Courbon)', fmt(G.etaEdge, 3))}
-    ${row('Dźwigar skrajny: M<sub>Ed</sub> przęsłowy / podporowy', `${fmt(G.MEdPos, 0)} / ${fmt(G.MEdNeg, 0)} kNm`)}
-    ${row('Dźwigar skrajny: V<sub>Ed</sub>', `${fmt(G.VEd, 0)} kN`)}
+    ${G.etaEdge == null ? '' : row('Dźwigar skrajny: udział η (Courbon)', fmt(G.etaEdge, 3))}
+    ${row(`${who}: M<sub>Ed</sub> przęsłowy / podporowy`, `${fmt(G.MEdPos, 0)} / ${fmt(G.MEdNeg, 0)} kNm`)}
+    ${row(`${who}: V<sub>Ed</sub>`, `${fmt(G.VEd, 0)} kN`)}
     ${row('Wykorzystanie: zginanie / ścinanie', `${Math.round(G.cap.bend * 100)}% / ${Math.round(G.cap.shear * 100)}%`)}
     ${row('Ugięcie od ruchu (max)', worst && Number.isFinite(worst.ratio) ? `${fmt(worst.y * 1000, 0)} mm = L/${Math.round(worst.ratio)}` : '—')}
     ${row('Częstotliwość drgań f<sub>1</sub>', Number.isFinite(env.freq) ? `${fmt(env.freq, 2)} Hz` : '—')}
   </table>
-  <p class="r-small">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${esc(L.qNote)}. MES, kombinacja 1,35·g + 1,35·q, rozdział poprzeczny metodą Courbona. ${g.spans.length > 1 ? 'Uwzględniono osiadanie podpór (γ = 1,2) i różnicę temperatur (γ·ψ₀ = 0,9). ' : ''}Pominięto: skurcz i pełzanie, zmęczenie, naprężenia SLS.</p>
+  <p class="r-small">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${esc(L.qNote)}. MES, kombinacja 1,35·g + 1,35·q, ${g.isSlab ? 'płyta liczona pasmem 1 m.' : 'rozdział poprzeczny metodą Courbona.'} ${g.spans.length > 1 ? 'Uwzględniono osiadanie podpór (γ = 1,2) i różnicę temperatur (γ·ψ₀ = 0,9). ' : ''}Pominięto: skurcz i pełzanie, zmęczenie, naprężenia SLS.</p>
 
   <h2>Zestawienie i szacunek kosztów (netto)</h2>
   <table class="r-tab boq">
@@ -76,6 +98,8 @@ export function buildReport(container, m, png3d) {
     </tbody>
   </table>
   <p class="r-small">Ceny jednostkowe z robocizną to założenia orientacyjne${k.rows.some(r => r.custom) ? '; * = cena wpisana przez użytkownika' : ''}. Ilości ze wskaźników. Szacunek obejmuje sam obiekt; dla porównania ${(g.isFoot ? C.BENCHMARK.foot : C.BENCHMARK.road).text} — tam z dojazdami, objazdem i rozbiórką.</p>
+  <h2>Z czego składa się koszt</h2>
+  <div class="cost-chart r-chart">${costChartHTML(C.costBreakdown(m))}</div>
   `;
   renderElevation(container.querySelector('.r-elev'), m, env, { showMoments: true, interactive: false });
   renderSection(container.querySelector('.r-sect'), m);

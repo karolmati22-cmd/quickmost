@@ -1,11 +1,13 @@
 // calc.js — "silnik" QuickMost: geometria, obciążenia, statyka, ilości, koszty, kontrole.
 // Czyste funkcje bez DOM, żeby dało się je testować w Node (tests/test_calc.mjs).
 import { unitCases, envelopeFor, firstFrequency } from './fe.js';
+import { interp } from './geo.js';
 
 // ---------- Typy mostów ----------
 // ratio = typowa smukłość L/h (rozpiętość / wysokość dźwigara), range = rozsądny zakres,
 // maxSpan = orientacyjna górna granica rozpiętości dla tego typu, spacing = rozstaw dźwigarów.
 export const TYPES = {
+  plytowy:   { label: 'Żelbetowy płytowy (płyta pełna)', ratio: 20, range: [15, 28], maxSpan: 18, spacing: 1.0 },
   zelbet:    { label: 'Żelbetowy płytowo-belkowy',      ratio: 13, range: [10, 16], maxSpan: 25, spacing: 2.0 },
   sprezony:  { label: 'Belki strunobetonowe (prefabrykat)', ratio: 20, range: [16, 25], maxSpan: 40, spacing: 1.0 },
   zespolony: { label: 'Stalowo-betonowy zespolony',     ratio: 22, range: [18, 28], maxSpan: 80, spacing: 3.0 },
@@ -81,11 +83,13 @@ export function geometry(m) {
   const carriageway = isFoot ? 0 : m.lanes * m.laneWidth + (m.lanes > 0 ? 2 * m.shoulder : 0);
   const walk = m.sidewalkL + m.sidewalkR;
   const B = 2 * CAP_W + carriageway + walk;
-  const autoH = Math.max(0.6, Math.ceil((maxSpan / t.ratio) * 20) / 20);
+  const isSlab = m.type === 'plytowy';
+  const autoH = Math.max(isSlab ? 0.4 : 0.6, Math.ceil((maxSpan / t.ratio) * 20) / 20);
   const h = m.girderH > 0 ? m.girderH : autoH; // całkowita wysokość konstrukcji nośnej (z płytą)
-  const autoN = isFoot ? 2 : Math.max(2, Math.round(B / t.spacing));
-  const n = m.girderCount > 0 ? m.girderCount : autoN;
-  const slab = isFoot ? Math.min(m.slabThk, 0.18) : m.slabThk;
+  // most płytowy: zamiast dźwigarów liczymy pasma płyty o szerokości 1 m
+  const autoN = isFoot ? 2 : isSlab ? Math.max(2, Math.round(B - 2 * CAP_W)) : Math.max(2, Math.round(B / t.spacing));
+  const n = m.girderCount > 0 && !isSlab ? m.girderCount : autoN;
+  const slab = isSlab ? h : isFoot ? Math.min(m.slabThk, 0.18) : m.slabThk;
   const depth = h + SURFACING;                    // od niwelety do spodu dźwigara
   // położenia podpór (x od lewego przyczółka)
   const supports = [0];
@@ -93,7 +97,11 @@ export function geometry(m) {
   // Niweleta: deckLevel = wysokość na lewym przyczółku, grade = spadek podłużny w % (+ = w górę w prawo)
   const grade = Number(m.grade) || 0;
   const levelAt = x => m.deckLevel + (grade / 100) * x;
-  const undersideAt = x => levelAt(x) - depth;
+  // Teren: płaski (0) albo profil z Geoportalu [[x, dh], ...] względem terenu na lewym przyczółku
+  const terrain = Array.isArray(m.terrain) && m.terrain.length > 1 ? m.terrain : null;
+  const groundAt = x => (terrain ? interp(terrain, x) : 0);
+  const bottomAt = x => levelAt(x) - depth;                  // spód konstrukcji (względem terenu przy lewym przyczółku)
+  const undersideAt = x => bottomAt(x) - groundAt(x);        // prześwit nad terenem w punkcie x
   const pierHeights = supports.slice(1, -1).map(undersideAt);
   // prześwit liczony nad przeszkodą (najniższy punkt nad nią), a bez przeszkody — najniższy na moście
   const ob = m.obstacle || { type: 'brak' };
@@ -102,10 +110,16 @@ export function geometry(m) {
     cx0 = Math.min(L, Math.max(0, ob.center - ob.width / 2));
     cx1 = Math.min(L, Math.max(0, ob.center + ob.width / 2));
   }
-  const underside = Math.min(undersideAt(cx0), undersideAt(cx1));
+  // z terenem z Geoportalu najniższy prześwit może być w środku przeszkody — szukamy go co 0,5 m
+  let underside = Infinity, clrX = cx0;
+  const nS = Math.max(1, Math.ceil((cx1 - cx0) / 0.5));
+  for (let i = 0; i <= nS; i++) {
+    const x = cx0 + (cx1 - cx0) * i / nS, u = undersideAt(x);
+    if (u < underside) { underside = u; clrX = x; }
+  }
   const minUnderside = Math.min(undersideAt(0), undersideAt(L));
-  return { t, isFoot, spans, L, maxSpan, carriageway, walk, B, h, autoH, n, autoN, slab, depth, underside, minUnderside,
-    supports, grade, levelAt, undersideAt, pierHeights, clrX: undersideAt(cx0) <= undersideAt(cx1) ? cx0 : cx1 };
+  return { t, isFoot, isSlab, spans, L, maxSpan, carriageway, walk, B, h, autoH, n, autoN, slab, depth, underside, minUnderside,
+    supports, grade, levelAt, groundAt, bottomAt, undersideAt, terrain, pierHeights, clrX };
 }
 
 // Wymiary spawanego dwuteownika (blachownicy) rosną z wysokością dźwigara h — typowe proporcje:
@@ -151,8 +165,8 @@ export function quantities(m) {
   q.fund_podpor_m3 = nPiers * (g.B * 0.8 * 4.0 * 1.5);
 
   // Przyczółki: korpus + skrzydła + fundament (lewy i prawy mogą mieć inną wysokość)
-  q.przyczolki_m3 = [g.levelAt(0), g.levelAt(g.L)].reduce((a, lev) => {
-    const abH = Math.max(1.5, lev + 1.0);
+  q.przyczolki_m3 = [0, g.L].reduce((a, x) => {
+    const abH = Math.max(1.5, g.levelAt(x) - g.groundAt(x) + 1.0);
     const wing = 2 * Math.min(6, abH) * 0.6 * abH * 0.6;
     return a + g.B * 1.0 * abH + wing;
   }, 0);
@@ -164,7 +178,8 @@ export function quantities(m) {
     + q.prefabr_m3 * 60; // zbrojenie miękkie w prefabrykatach
 
   // Wyposażenie
-  q.lozyska_szt = g.n * (g.spans.length + 1);
+  // most płytowy: łożyska co ok. 3 m szerokości w każdej linii podpór
+  q.lozyska_szt = (g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n) * (g.spans.length + 1);
   q.dylatacje_m = 2 * g.B;
   q.izolacja_m2 = g.B * g.L;
   q.nawierzchnia_m2 = (g.carriageway + g.walk) * g.L;
@@ -195,6 +210,31 @@ export function costs(m) {
   const total = sub + reserve;
   const deckArea = g.B * g.L;
   return { rows, sub, reserve, total, deckArea, perM2: total / deckArea, g, q };
+}
+
+// ---------- Podział kosztu na części mostu (do wykresu) ----------
+// Beton i stal zbrojeniowa rozdzielamy na elementy według ich objętości i wskaźników zbrojenia.
+export function costBreakdown(m) {
+  const k = costs(m), q = k.q;
+  const P = key => (m.prices && m.prices[key] != null ? Number(m.prices[key]) : DEFAULT_PRICES[key].price);
+  const conc = v => v * P('beton');
+  const reb = kg => kg * P('stal_zbr');
+  const parts = [
+    { key: 'ustroj', label: 'Ustrój nośny (płyta, belki)', value:
+      conc(q.plyta_m3 + q.belki_m3) + reb(q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.prefabr_m3 * 60)
+      + q.prefabr_m3 * P('prefabr') + q.stal_spr_kg * P('stal_spr') + q.stal_konstr_kg * P('stal_konstr') },
+    { key: 'podpory', label: 'Podpory pośrednie', value:
+      conc(q.podpory_m3 + q.fund_podpor_m3) + reb(q.podpory_m3 * REBAR.podpory + q.fund_podpor_m3 * REBAR.fundamenty) },
+    { key: 'przyczolki', label: 'Przyczółki i roboty ziemne', value:
+      conc(q.przyczolki_m3 + q.fund_przycz_m3) + reb(q.przyczolki_m3 * REBAR.przyczolki + q.fund_przycz_m3 * REBAR.fundamenty)
+      + q.ziemne_m3 * P('ziemne') },
+    { key: 'wyposazenie', label: 'Wyposażenie (łożyska, dylatacje, nawierzchnia, bariery…)', value:
+      ['lozyska', 'dylatacje', 'izolacja', 'nawierzchnia', 'bariery', 'balustrady', 'odwodnienie']
+        .reduce((a, key) => a + (q[{ lozyska: 'lozyska_szt', dylatacje: 'dylatacje_m', izolacja: 'izolacja_m2', nawierzchnia: 'nawierzchnia_m2',
+          bariery: 'bariery_m', balustrady: 'balustrady_m', odwodnienie: 'odwodnienie_szt' }[key]] || 0) * P(key), 0) },
+    { key: 'rezerwa', label: 'Rezerwa 15%', value: k.reserve },
+  ];
+  return { parts, total: k.total };
 }
 
 // ---------- Obciążenia (PN-EN 1991-2, uproszczone) ----------
@@ -262,6 +302,16 @@ export function loads(m) {
 export function girderShare(m, side) {
   const g = geometry(m);
   const usable = g.B - 2 * CAP_W;
+  if (g.isSlab) {
+    // Most płytowy: liczymy pasmo płyty 1 m pod pasem nr 1. Obciążenie równomierne 9 kN/m².
+    // Oś tandemu (2 koła po 150 kN) płyta rozkłada w poprzek na szerokość współpracującą
+    // b_eff ≈ 3 m + 0,3·L (uproszczenie pracy płytowej), ale nie więcej niż szerokość płyty.
+    const lay = trafficLayout(m, side);
+    const qMax = Math.max(0, ...lay.strips.map(s => s.q));
+    const bEff = Math.min(usable, 3.0 + 0.3 * g.maxSpan);
+    const PG = lay.axles.length ? lay.axles[0].Q / bEff : 0;
+    return { qG: qMax, PG, etaEdge: null, zE: 0, strip: true, bEff };
+  }
   const zs = Array.from({ length: g.n }, (_, j) => -usable / 2 + usable * (j + 0.5) / g.n);
   const zE = side * Math.max(...zs.map(Math.abs));
   const sum2 = zs.reduce((a, z) => a + z * z, 0) || 1;
@@ -288,6 +338,11 @@ function rectProps(parts) { // parts: [b, h, y0 od spodu]
 export function girderSection(m) {
   const g = geometry(m);
   const s = (g.B - 2 * CAP_W) / g.n, t = g.slab, h = g.h;
+  if (g.isSlab) {
+    // pasmo płyty pełnej szerokości s (~1 m); beton zarysowany -> połowa sztywności
+    const p = rectProps([[s, h, 0]]);
+    return { kind: 'plyta', s, t: h, h, bw: s, E: 33e6, ...p, EI: 0.5 * 33e6 * p.I };
+  }
   if (m.type === 'zelbet') {
     const p = rectProps([[s, t, h - t], [0.5, h - t, 0]]);
     // beton zarysowany: do ugięć bierzemy połowę sztywności przekroju niezarysowanego (uproszczenie)
@@ -312,6 +367,29 @@ export function girderCapacity(m, Mp, Mn, V) {
   const sec = girderSection(m);
   const Mneg = Math.abs(Math.min(0, Mn));
   const f1 = v => round(v, 1).toString().replace('.', ',');
+  if (sec.kind === 'plyta') {
+    // pasmo płyty b = s: zbrojenie dołem / górą (max 2 warstwy Ø25 co 10 cm ≈ 98 cm²/m),
+    // ściskany beton, ścinanie bez strzemion (V_Rd,c,min wg EC2: 0,035·k^1,5·√fck)
+    const fcd = 20e3, fyd = 435e3, d = sec.h - 0.06, z = 0.9 * d, b = sec.s;
+    const AsP = Math.max(0, Mp) / (fyd * z) / b, AsN = Mneg / (fyd * z) / b;   // m²/m
+    const AsMax = 0.0098;
+    const uComp = Math.max(Mp, Mneg) / b / (0.295 * fcd * d * d);
+    const k = Math.min(2, 1 + Math.sqrt(0.2 / d));
+    // stopień zbrojenia: wymagany, ale nie mniej niż 0,5% (typowe zbrojenie dolne płyt mostowych)
+    const rho = Math.min(0.02, Math.max(0.005, Math.max(AsP, AsN) / d));
+    const vRd = Math.max(0.035 * k ** 1.5 * Math.sqrt(30), 0.12 * k * (100 * rho * 30) ** (1 / 3)) * 1e3; // kN/m²
+    const VRd = vRd * b * d;
+    const spacing = As => (As > 0 ? Math.max(5, Math.min(30, Math.floor(4.91e-4 / As * 100))) : 30); // Ø25 co … cm
+    // Gdy płyta bez strzemion nie wystarcza, projektant dodaje zbrojenie na ścinanie (strzemiona / pręty odgięte);
+    // wtedy granicą jest nośność ściskanego betonu V_Rd,max. Pokazujemy to jako ostrzeżenie (min. 86%).
+    const VRdMax = 0.5 * 0.6 * (1 - 30 / 250) * fcd * b * z;
+    const needLinks = V > VRd;
+    return { bend: Math.max(AsP / AsMax, AsN / AsMax, uComp), shear: needLinks ? Math.max(0.86, V / VRdMax) : V / VRd,
+      bendText: `dołem ${f1(AsP * 1e4)} cm²/m (np. Ø25 co ${spacing(AsP)} cm), górą ${f1(AsN * 1e4)} cm²/m`,
+      shearText: needLinks
+        ? `V_Ed = ${Math.round(V)} kN > V_Rd,c = ${Math.round(VRd)} kN — płyta potrzebuje zbrojenia na ścinanie przy podporach (albo grubsza płyta); z nim V_Rd,max ≈ ${Math.round(VRdMax)} kN`
+        : `V_Rd,c ≈ ${Math.round(VRd)} kN na pasmo ${f1(b)} m — płyta bez strzemion wystarcza (C30/37, zbrojenie ≥ 0,5%, V_Ed w odległości d od podpory)` };
+  }
   if (sec.kind === 'zelbet') {
     const fcd = 20e3, fyd = 435e3, d = sec.h - 0.08, z = 0.9 * d;
     const As = Math.max(0, Mp) / (fyd * z), bars = Math.ceil(As / 8.04e-4);
@@ -479,7 +557,16 @@ export function envelope(m) {
     const sh = girderShare(m, side);
     const e = envelopeFor(U, { g: gC / g.n, gS: gS / g.n, q: sh.qG, P: sh.PG, gamG: 1.35, gamQ: 1.35 });
     addInd(e, 1 / g.n);
-    const r = { ...sh, MEdPos: Math.max(...e.Mmax), MEdNeg: Math.min(...e.Mmin), VEd: Math.max(...e.Vabs), ylive: e.ylive };
+    // siłę tnącą bierzemy w odległości d ≈ 0,9·h od osi podpory (EC2 pozwala sprawdzać ścinanie w tym przekroju)
+    const dV = 0.9 * g.h;
+    let VEd = 0;
+    for (let el = 0; el < U.Ne; el++) {
+      [[U.xs[el], e.Vabs[2 * el]], [U.xs[el + 1], e.Vabs[2 * el + 1]]].forEach(([x, v]) => {
+        if (g.supports.every(s => Math.abs(x - s) >= dV - 1e-9) && v > VEd) VEd = v;
+      });
+    }
+    if (!VEd) VEd = Math.max(...e.Vabs); // bardzo krótkie przęsło — zostaw maksimum
+    const r = { ...sh, MEdPos: Math.max(...e.Mmax), MEdNeg: Math.min(...e.Mmin), VEd, ylive: e.ylive };
     if (!G || r.MEdPos - r.MEdNeg > G.MEdPos - G.MEdNeg) G = r;
   });
   // ugięcie od ruchu (wartości charakterystyczne) w każdym przęśle
@@ -566,8 +653,9 @@ export function checks(m) {
   const G = env.girder;
   const pct = u => Math.round(u * 100) + '%';
   const lvl = u => (u > 1 ? 'err' : u > 0.85 ? 'warn' : 'ok');
-  add(lvl(G.cap.bend), `Zginanie dźwigara skrajnego: wykorzystanie ${pct(G.cap.bend)} — ${G.cap.bendText}.${G.cap.bend > 1 ? ' Zwiększ h albo liczbę dźwigarów.' : ''}`);
-  add(lvl(G.cap.shear), `Ścinanie dźwigara skrajnego: wykorzystanie ${pct(G.cap.shear)} — ${G.cap.shearText}.`);
+  const who = g.isSlab ? 'pasma płyty' : 'dźwigara skrajnego';
+  add(lvl(G.cap.bend), `Zginanie ${who}: wykorzystanie ${pct(G.cap.bend)} — ${G.cap.bendText}.${G.cap.bend > 1 ? (g.isSlab ? ' Zwiększ grubość płyty.' : ' Zwiększ h albo liczbę dźwigarów.') : ''}`);
+  add(lvl(G.cap.shear), `Ścinanie ${who}: wykorzystanie ${pct(G.cap.shear)} — ${G.cap.shearText}.`);
   const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
   if (worst && Number.isFinite(worst.ratio)) {
     const txt = `Ugięcie od ruchu w przęśle ${worst.span + 1}: ${fmt(worst.y * 1000)} mm = L/${Math.round(worst.ratio)}`;

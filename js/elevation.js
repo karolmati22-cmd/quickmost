@@ -79,11 +79,15 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   const g = geometry(m);
   svg.innerHTML = '';
   const pad = 8;
-  const top = Math.max(g.levelAt(0), g.levelAt(g.L)) + 4;
+  const x0 = -pad, w = g.L + 2 * pad;
+  // zakres terenu na rysunku (z Geoportalu bywa nierówny: dolina, koryto, nasypy)
+  let gMin = 0, gMax = 0;
+  for (let x = x0; x <= x0 + w; x += Math.max(0.5, w / 300)) { const z = g.groundAt(x); gMin = Math.min(gMin, z); gMax = Math.max(gMax, z); }
+  const top = Math.max(g.levelAt(0), g.levelAt(g.L), gMax) + 4;
   const groundDepth = 6;
   const momH = showMoments && env ? 14 : 0;
-  const x0 = -pad, w = g.L + 2 * pad;
-  const yTop = -top, hView = top + groundDepth + momH;
+  const yBot = -gMin + groundDepth;                    // dół rysunku terenu (współrzędne SVG)
+  const yTop = -top, hView = top + yBot + momH;
   svg.setAttribute('viewBox', `${x0} ${yTop} ${w} ${hView}`);
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   // --u = ile metrów rysunku przypada na 1 piksel ekranu; dzięki temu napisy i uchwyty
@@ -94,23 +98,42 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   const world = el('g', { id: 'world' }, svg);
   const Y = y => -y; // y w górę -> y SVG w dół
 
-  // Teren i przeszkoda
+  // Teren (płaski albo profil z Geoportalu) i przeszkoda
   const ob = m.obstacle || { type: 'brak' };
-  el('rect', { x: x0, y: 0, width: w, height: groundDepth, class: 'ground' }, world);
+  const gr = g.groundAt;
+  if (g.terrain) {
+    const step = Math.max(0.5, w / 400);
+    const surf = [];
+    for (let x = x0; x <= x0 + w + 1e-9; x += step) surf.push(`${x},${Y(gr(x))}`);
+    surf.push(`${x0 + w},${Y(gr(x0 + w))}`);
+    el('path', { d: `M${x0},${yBot} L${surf.join(' L')} L${x0 + w},${yBot} Z`, class: 'ground' }, world);
+    el('path', { d: `M${surf.join(' L')}`, class: 'ground-line' }, world);
+  } else {
+    el('rect', { x: x0, y: 0, width: w, height: groundDepth, class: 'ground' }, world);
+  }
   if (ob.type === 'rzeka') {
     const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
-    el('path', { d: `M${a - 2},0 L${a + 1.5},2.5 L${b - 1.5},2.5 L${b + 2},0 Z`, class: 'river-bed' }, world);
-    el('path', { d: `M${a - 1.2},0.6 L${b + 1.2},0.6 L${b - 1.5},2.5 L${a + 1.5},2.5 Z`, class: 'water' }, world);
+    if (g.terrain) {
+      // z prawdziwym terenem koryto jest już w profilu (NMT nad wodą ≈ lustro wody) — zaznaczamy wodę
+      // niebieskim pasem na najniższym poziomie w obrębie przeszkody
+      let zl = Infinity;
+      for (let x = a; x <= b; x += 0.5) zl = Math.min(zl, gr(x));
+      el('rect', { x: a, y: Y(zl + 0.3), width: ob.width, height: 0.6, class: 'water' }, world);
+    } else {
+      el('path', { d: `M${a - 2},0 L${a + 1.5},2.5 L${b - 1.5},2.5 L${b + 2},0 Z`, class: 'river-bed' }, world);
+      el('path', { d: `M${a - 1.2},0.6 L${b + 1.2},0.6 L${b - 1.5},2.5 L${a + 1.5},2.5 Z`, class: 'water' }, world);
+    }
   } else if (ob.type === 'droga' || ob.type === 'droga_as') {
     const a = ob.center - ob.width / 2;
-    el('rect', { x: a, y: -0.05, width: ob.width, height: 0.35, class: 'road-under' }, world);
+    const z = gr(ob.center);
+    el('rect', { x: a, y: Y(z) - 0.05, width: ob.width, height: 0.35, class: 'road-under' }, world);
     // skrajnia (wymagany prześwit) jako przerywany prostokąt
-    el('rect', { x: a, y: Y(ob.clearance), width: ob.width, height: ob.clearance, class: 'clearance' }, world);
+    el('rect', { x: a, y: Y(z + ob.clearance), width: ob.width, height: ob.clearance, class: 'clearance' }, world);
     // napis w prawym dolnym rogu skrajni (linia prześwitu jest przy lewej krawędzi)
-    txt(world, a + ob.width - 0.4, Y(0.4), `skrajnia ${fmt(ob.clearance)} m`, 'lbl small muted end');
+    txt(world, a + ob.width - 0.4, Y(z + 0.4), `skrajnia ${fmt(ob.clearance)} m`, 'lbl small muted end');
   }
   if (ob.type !== 'brak' && interactive) {
-    handle(world, ob.center, 1.6, 'obstacle', 0, 'Przesuń przeszkodę');
+    handle(world, ob.center, gr(ob.center) + 1.6, 'obstacle', 0, 'Przesuń przeszkodę');
   }
 
   const lev = g.levelAt;                       // wysokość niwelety w punkcie x (spadek podłużny)
@@ -120,21 +143,21 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   // Przyczółki
   [[0, -1], [g.L, 1]].forEach(([x, s]) => {
     const xa = s < 0 ? x - 3 : x;
-    const under = g.undersideAt(x);
-    el('rect', { x: xa, y: Y(under), width: 3, height: under + 1, class: 'concrete' }, world);
-    el('rect', { x: s < 0 ? x - 4.5 : x - 1.5, y: 1, width: 6, height: 1.5, class: 'concrete dark' }, world);
-    // nasyp za przyczółkiem
-    const xe = s < 0 ? x - pad : x + pad;
-    el('path', { d: `M${s < 0 ? xa : xa + 3},${Y(under)} L${xe},${Y(under)} L${xe},0 L${s < 0 ? xa : xa + 3},0 Z`, class: 'embankment' }, world);
+    const bot = g.bottomAt(x), z = gr(x);
+    el('rect', { x: xa, y: Y(bot), width: 3, height: Math.max(0.3, bot - z + 1), class: 'concrete' }, world);
+    el('rect', { x: s < 0 ? x - 4.5 : x - 1.5, y: Y(z) + 1, width: 6, height: 1.5, class: 'concrete dark' }, world);
+    // nasyp za przyczółkiem (do terenu)
+    const xe = s < 0 ? x - pad : x + pad, xi = s < 0 ? xa : xa + 3;
+    el('path', { d: `M${xi},${Y(bot)} L${xe},${Y(bot)} L${xe},${Y(gr(xe))} L${xi},${Y(z)} Z`, class: 'embankment' }, world);
   });
 
-  // Podpory pośrednie (każda ma swoją wysokość)
+  // Podpory pośrednie (każda ma swoją wysokość, stoi na terenie)
   g.supports.slice(1, -1).forEach((x, i) => {
     const pierT = g.isFoot ? 0.6 : 1.0;
-    const ph = g.pierHeights[i];
-    el('rect', { x: x - pierT / 2, y: Y(ph), width: pierT, height: ph + 1, class: 'concrete' }, world);
-    el('rect', { x: x - 2, y: 1, width: 4, height: 1.5, class: 'concrete dark' }, world);
-    el('rect', { x: x - 0.9, y: Y(ph), width: 1.8, height: 0.6, class: 'concrete dark' }, world);
+    const bot = g.bottomAt(x), z = gr(x);
+    el('rect', { x: x - pierT / 2, y: Y(bot), width: pierT, height: Math.max(0.2, bot - z + 1), class: 'concrete' }, world);
+    el('rect', { x: x - 2, y: Y(z) + 1, width: 4, height: 1.5, class: 'concrete dark' }, world);
+    el('rect', { x: x - 0.9, y: Y(bot), width: 1.8, height: 0.6, class: 'concrete dark' }, world);
   });
 
   // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar
@@ -152,20 +175,20 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     el('line', { x1: a, y1: dimY, x2: b, y2: dimY, class: 'dim' }, world);
     el('line', { x1: a, y1: dimY - 0.5, x2: a, y2: dimY + 0.5, class: 'dim' }, world);
     el('line', { x1: b, y1: dimY - 0.5, x2: b, y2: dimY + 0.5, class: 'dim' }, world);
-    txt(world, (a + b) / 2, dimY - 0.5, `${fmt(s)} m`, 'lbl center dimtxt');
+    if (s / u > 48) txt(world, (a + b) / 2, dimY - 0.5, `${fmt(s)} m`, 'lbl center dimtxt'); // napis tylko, gdy się zmieści
   });
   if (g.grade) txt(world, g.supports[1] / 2, Y(lev(g.supports[1] / 2) - g.depth) + u * 14, `spadek ${fmt(g.grade)}%`, 'lbl small center muted');
 
   // Prześwit pod mostem — w najniższym punkcie nad przeszkodą
   const xc = ob.type !== 'brak' ? Math.min(g.L, Math.max(0, g.clrX + (g.clrX <= ob.center ? u * 30 : -u * 30))) : g.L / 2 + u * 30;
-  const uc = g.undersideAt(xc);
-  el('line', { x1: xc, y1: 0, x2: xc, y2: Y(uc), class: 'dim clr' }, world);
-  txt(world, xc + u * 6, Y(uc * 0.72), `prześwit ${fmt(g.underside)} m`, 'lbl small');
+  const uc = g.undersideAt(xc), zc = gr(xc);
+  el('line', { x1: xc, y1: Y(zc), x2: xc, y2: Y(zc + uc), class: 'dim clr' }, world);
+  txt(world, xc + u * 6, Y(zc + uc * 0.72), `prześwit ${fmt(g.underside)} m`, 'lbl small');
 
   // Uchwyty
   if (interactive) {
-    g.supports.slice(1, -1).forEach((x, i) => handle(world, x, g.pierHeights[i] / 2, 'pier', i, `Podpora ${i + 1}: przeciągnij`));
-    handle(world, g.L, g.undersideAt(g.L) + g.depth / 2, 'end', 0, 'Koniec mostu: przeciągnij');
+    g.supports.slice(1, -1).forEach((x, i) => handle(world, x, gr(x) + g.pierHeights[i] / 2, 'pier', i, `Podpora ${i + 1}: przeciągnij`));
+    handle(world, g.L, g.bottomAt(g.L) + g.depth / 2, 'end', 0, 'Koniec mostu: przeciągnij');
     handle(world, g.L + 4, lev(g.L), 'deck', 0, 'Niweleta (prawy koniec): przeciągnij w górę/dół', true);
     handle(world, -4, lev(0), 'deckL', 0, 'Niweleta (lewy koniec): przeciągnij w górę/dół', true);
     txt(world, g.L + 4, Y(lev(g.L) + 1.4), `+${fmt(lev(g.L))}`, 'lbl small center');
@@ -174,7 +197,7 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
 
   // Wykres momentów (obwiednia), dodatnie w dół — po stronie rozciąganej
   if (momH && env) {
-    const base = groundDepth + momH / 2;
+    const base = yBot + momH / 2;
     const maxAbs = Math.max(env.MEdPos, -env.MEdNeg, 1);
     const k = (momH / 2 - 1.5) / maxAbs;
     const pts = env.points;
@@ -188,7 +211,7 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     if (env.MEdNeg < -1) txt(world, pts[iMin].X, base + pts[iMin].min * k - u * 5, `${fmt(Math.round(env.MEdNeg))} kNm`, 'lbl small center mneg-t');
     // podpis na dole, po stronie przeciwnej do opisu momentu maksymalnego (żeby na siebie nie nachodziły)
     const right = pts[iMax].X < g.L / 2;
-    txt(world, right ? x0 + w - u * 8 : x0 + u * 8, groundDepth + momH - u * 6, 'Obwiednia momentów M_Ed (ULS)', 'lbl small muted' + (right ? ' end' : ''));
+    txt(world, right ? x0 + w - u * 8 : x0 + u * 8, yBot + momH - u * 6, 'Obwiednia momentów M_Ed (ULS)', 'lbl small muted' + (right ? ' end' : ''));
   }
 }
 

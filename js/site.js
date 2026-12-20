@@ -1,0 +1,191 @@
+// site.js — okno "Lokalizacja": mapa (ortofotomapa + działki z Geoportalu), wskazanie początku i końca mostu,
+// pobranie profilu terenu (NMT) i listy działek (ULDK), wstawienie ich do projektu.
+// Leaflet jest ładowany jako zwykły skrypt (globalne L) w app.html.
+import * as G from './geo.js';
+import * as C from './calc.js';
+
+const ORTO = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution';
+const KIEG = 'https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow';
+
+const $ = s => document.querySelector(s);
+const fmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('pl-PL');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function setupSite({ getModel, setModel, toast, onApplied }) {
+  const dlg = $('#siteDialog');
+  let map = null, pts = [], markers = [], line = null, fetched = null, busy = false;
+
+  function initMap() {
+    if (map) return;
+    map = L.map('siteMap', { zoomControl: true }).setView([52.1, 19.4], 6);
+    L.tileLayer.wms(ORTO, { layers: 'Raster', format: 'image/jpeg', maxZoom: 20, attribution: 'Ortofotomapa © GUGiK' }).addTo(map);
+    // działki pojawiają się dopiero przy dużym przybliżeniu (tak działa usługa KIEG)
+    L.tileLayer.wms(KIEG, { layers: 'dzialki,numery_dzialek', format: 'image/png', transparent: true, minZoom: 16, maxZoom: 20,
+      attribution: 'Działki © GUGiK (KIEG)' }).addTo(map);
+    map.on('click', e => addPoint(e.latlng.lat, e.latlng.lng));
+  }
+
+  function clearPoints() {
+    markers.forEach(mk => mk.remove()); markers = [];
+    if (line) { line.remove(); line = null; }
+    pts = []; fetched = null;
+    $('#siteResult').innerHTML = '';
+    $('#siteApply').disabled = true;
+  }
+
+  function addPoint(lat, lon) {
+    if (busy) return;
+    if (pts.length >= 2) clearPoints();
+    pts.push({ lat, lon });
+    const mk = L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#f08a3c', fillOpacity: 1 })
+      .bindTooltip(pts.length === 1 ? 'Początek (lewy przyczółek)' : 'Koniec (prawy przyczółek)', { permanent: true, direction: 'top', offset: [0, -8] })
+      .addTo(map);
+    markers.push(mk);
+    if (pts.length === 2) {
+      line = L.polyline(pts.map(p => [p.lat, p.lon]), { color: '#f08a3c', weight: 5 }).addTo(map);
+      if (!map.getBounds().contains(line.getBounds())) map.fitBounds(line.getBounds(), { padding: [60, 60], maxZoom: 18 });
+      const L2 = G.distance(pts[0], pts[1]);
+      status(`Długość mostu: ${fmt(L2)} m. Kliknij „Pobierz teren i działki”.`);
+      $('#siteFetch').disabled = L2 < 3 || L2 > 2000;
+      if (L2 > 2000) status('Odcinek dłuższy niż 2 km — wskaż krótszy.');
+    } else {
+      status('Teraz kliknij koniec mostu (prawy przyczółek).');
+      $('#siteFetch').disabled = true;
+    }
+  }
+
+  function status(t) { $('#siteStatus').textContent = t; }
+
+  async function doFetch() {
+    if (pts.length !== 2 || busy) return;
+    busy = true; $('#siteFetch').disabled = true;
+    try {
+      const L0 = G.distance(pts[0], pts[1]);
+      status('Pobieram wysokości terenu (NMT)…');
+      const { L: Lm, profile } = await G.fetchProfile(pts[0], pts[1], { step: L0 > 400 ? 2 : 1, ext: 20 });
+      status('Sprawdzam działki pod mostem (ULDK)…');
+      const parcels = await G.fetchParcels(pts[0], pts[1], { step: Math.max(5, Lm / 40), onProgress: (i, n) => status(`Sprawdzam działki pod mostem (ULDK)… ${i}/${n}`) });
+      fetched = { Lm, profile, parcels };
+      showResult();
+      status('Gotowe. Sprawdź profil i działki, potem „Wstaw do projektu”.');
+      $('#siteApply').disabled = false;
+    } catch (e) {
+      status('Nie udało się: ' + e.message);
+    } finally {
+      busy = false; $('#siteFetch').disabled = pts.length !== 2;
+    }
+  }
+
+  function showResult() {
+    const { Lm, profile, parcels } = fetched;
+    const hs = profile.map(p => p.h), hmin = Math.min(...hs), hmax = Math.max(...hs);
+    const s0 = profile[0].s, s1 = profile[profile.length - 1].s;
+    const W = 520, H = 120, sx = s => (s - s0) / (s1 - s0) * W, sy = h => H - 8 - (h - hmin) / Math.max(1, hmax - hmin) * (H - 24);
+    const path = profile.map((p, i) => `${i ? 'L' : 'M'}${sx(p.s).toFixed(1)},${sy(p.h).toFixed(1)}`).join(' ');
+    $('#siteResult').innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" class="site-prof">
+        <path d="${path} L${W},${H} L0,${H} Z" class="ground"/>
+        <path d="${path}" class="ground-line" style="stroke-width:1.5"/>
+        <line x1="${sx(0)}" x2="${sx(Lm)}" y1="10" y2="10" stroke="#f08a3c" stroke-width="3"/>
+        <text x="4" y="22" class="t">${fmt(hmax)} m n.p.m.</text><text x="4" y="${H - 12}" class="t">${fmt(hmin)} m n.p.m.</text>
+        <text x="${sx(Lm / 2)}" y="24" class="t" text-anchor="middle">most ${fmt(Lm)} m</text>
+      </svg>
+      <div class="site-parcels"><b>Działki pod mostem (${parcels.length}):</b>
+        ${parcels.length ? `<ul>${parcels.map(p => `<li>${esc(p.nr)} — obręb ${esc(p.obreb)}, ${esc(p.gmina)} <span class="hint">(${esc(p.id)})</span></li>`).join('')}</ul>` : '<p class="hint">Nie znaleziono działek (np. teren wód lub brak danych).</p>'}
+      </div>`;
+  }
+
+  function apply() {
+    if (!fetched) return;
+    const m = JSON.parse(JSON.stringify(getModel()));
+    const t = G.toTerrain(fetched.profile, fetched.Lm);
+    if ($('#siteFit').checked) {
+      m.spans = fitSpans(m.spans, fetched.Lm, (C.TYPES[m.type] || C.TYPES.zelbet).maxSpan);
+      const oldL = getModel().spans.reduce((a, b) => a + b, 0), k = fetched.Lm / oldL;
+      if (m.obstacle) { m.obstacle.center = Math.round(m.obstacle.center * k * 2) / 2; m.obstacle.width = Math.round(m.obstacle.width * k * 2) / 2; }
+    }
+    m.terrain = t.terrain;
+    m.site = { a: pts[0], b: pts[1], h0: t.h0, length: t.length, parcels: fetched.parcels, date: new Date().toISOString().slice(0, 10),
+      label: $('#siteSearch').value || '' };
+    setModel(m);
+    dlg.close();
+    toast(`Wstawiono teren z Geoportalu (${fetched.profile.length} punktów) i ${fetched.parcels.length} działek.`);
+    if (onApplied) onApplied(m);
+  }
+
+  async function search() {
+    const q = $('#siteSearch').value.trim();
+    if (!q) return;
+    initMap();
+    status('Szukam adresu…');
+    try {
+      const r = await G.geocode(q);
+      if (!r) return status('Nie znaleziono adresu — spróbuj np. „Kraków, Wawel 1” albo samą miejscowość.');
+      map.setView([r.lat, r.lon], 17);
+      status(`Znaleziono: ${r.label}. Kliknij na mapie początek mostu.`);
+    } catch (e) { status('Wyszukiwanie nie działa: ' + e.message); }
+  }
+
+  $('#btnSite').addEventListener('click', () => {
+    dlg.showModal();
+    initMap();
+    setTimeout(() => {
+      map.invalidateSize();
+      const m = getModel();
+      if (m.site && !pts.length) map.fitBounds([[m.site.a.lat, m.site.a.lon], [m.site.b.lat, m.site.b.lon]], { padding: [60, 60], maxZoom: 18 });
+    }, 50);
+    $('#siteClear').disabled = !getModel().terrain;
+    if (!pts.length) status('Wyszukaj miejsce albo przybliż mapę, potem kliknij początek mostu (lewy przyczółek).');
+  });
+  $('#siteSearchBtn').addEventListener('click', search);
+  $('#siteSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  $('#siteFetch').addEventListener('click', doFetch);
+  $('#siteApply').addEventListener('click', apply);
+  $('#siteReset').addEventListener('click', clearPoints);
+  $('#siteClear').addEventListener('click', () => {
+    const m = JSON.parse(JSON.stringify(getModel()));
+    m.terrain = null; m.site = null;
+    setModel(m); dlg.close(); toast('Usunięto teren — znów płaski.');
+  });
+  // do testów automatycznych: wstrzyknięcie punktów bez klikania w mapę
+  window.__qm_site = { addPoint, doFetch, apply, get fetched() { return fetched; } };
+}
+
+// Dopasowanie przęseł do nowej długości mostu L:
+// najpierw proporcjonalnie; jeśli któreś przęsło wyszłoby za długie dla typu mostu (albo > 300 m),
+// dobieramy nową liczbę przęseł ~0,8·maxSpan, skrajne nieco krótsze (0,8 sąsiedniego) — typowy układ belki ciągłej.
+export function fitSpans(spans, L, maxSpan) {
+  const oldL = spans.reduce((a, b) => a + b, 0);
+  let out = spans.map(s => s * L / oldL);
+  if (Math.max(...out) > Math.min(300, maxSpan * 1.2)) {
+    const target = Math.min(300, maxSpan * 0.8);
+    const n = Math.min(15, Math.max(1, Math.ceil(L / target)));
+    if (n <= 2) out = Array(n).fill(L / n);
+    else {
+      const inner = L / (n - 2 + 1.6);                      // 2 przęsła skrajne po 0,8 wewnętrznego
+      out = [0.8 * inner, ...Array(n - 2).fill(inner), 0.8 * inner];
+    }
+  }
+  out = out.map(s => Math.max(3, Math.round(s * 2) / 2));   // zaokrąglenie do 0,5 m
+  const diff = L - out.reduce((a, b) => a + b, 0);         // reszta na ostatnie przęsło
+  out[out.length - 1] = Math.max(3, Math.round((out[out.length - 1] + diff) * 100) / 100);
+  return out;
+}
+
+// Spherical Mercator (EPSG:3857) — do statycznej mapy w raporcie
+export function to3857(lat, lon) {
+  const R = 6378137;
+  return { x: R * lon * Math.PI / 180, y: R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) };
+}
+
+// Adresy obrazków mapy (ortofotomapa + działki) wokół mostu — do raportu
+export function siteMapUrls(site, w = 720, h = 300) {
+  const a = to3857(site.a.lat, site.a.lon), b = to3857(site.b.lat, site.b.lon);
+  const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+  const span = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y) * w / h, 60) * 1.6;  // zapas wokół mostu
+  const hw = span / 2, hh = hw * h / w;
+  const bbox = [cx - hw, cy - hh, cx + hw, cy + hh].map(v => v.toFixed(1)).join(',');
+  const q = (base, layers, fmtImg, extra = '') => `${base}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${layers}&STYLES=&CRS=EPSG:3857&BBOX=${bbox}&WIDTH=${w}&HEIGHT=${h}&FORMAT=${fmtImg}${extra}`;
+  const px = p => ({ x: (p.x - (cx - hw)) / (2 * hw) * w, y: ((cy + hh) - p.y) / (2 * hh) * h });
+  return { orto: q(ORTO, 'Raster', 'image/jpeg'), kieg: q(KIEG, 'dzialki,numery_dzialek', 'image/png', '&TRANSPARENT=true'), A: px(a), B: px(b), w, h };
+}

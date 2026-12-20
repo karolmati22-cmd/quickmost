@@ -2,6 +2,10 @@
 import * as C from './calc.js';
 import { TEMPLATES, clone, normalize, saveLocal, loadLocal, toHash, fromHash, download, saveHistory, loadHistory } from './model.js';
 import { buildReport } from './report.js';
+import { setupSite } from './site.js';
+import { setupVariants } from './variants.js';
+import { setupHelp, q as helpQ } from './help.js';
+import { costChartHTML } from './chart.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D } from './view3d.js';
@@ -88,6 +92,12 @@ function syncForm() {
   $('#autoH').textContent = `(auto ${fmt(g.autoH)})`;
   $('#autoN').textContent = `(auto ${g.autoN})`;
   document.body.classList.toggle('is-foot', g.isFoot);
+  document.body.classList.toggle('is-slab', g.isSlab);
+  // Lokalizacja z Geoportalu (jeśli wskazana)
+  const s = model.site;
+  $('#siteBadge').innerHTML = s
+    ? `📍 Teren z Geoportalu (NMT), poziom 0 = ${fmt(s.h0, 2)} m n.p.m.${s.parcels.length ? `, ${s.parcels.length} dział${s.parcels.length === 1 ? 'ka' : s.parcels.length < 5 ? 'ki' : 'ek'}` : ''} ${helpQ('site')}`
+    : '';
   document.body.classList.toggle('no-obst', model.obstacle.type === 'brak');
   // lista przęseł
   const box = $('#spans');
@@ -186,25 +196,28 @@ function renderResults(k, env, live) {
   const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
   const pct = u => Math.round(u * 100) + '%';
   const ucls = u => (u > 1 ? 'err' : u > 0.85 ? 'warn' : 'ok');
+  const H = helpQ;
   $('#statics').innerHTML = `
     <div class="st-sub">Cały most</div>
-    <div class="st-row"><span>Ciężar własny g<sub>k</sub></span><b>${fmt(L.gk, 1)} kN/m</b></div>
-    <div class="st-row"><span>Ruch: równomierne q<sub>k</sub></span><b>${fmt(L.qk, 1)} kN/m</b></div>
-    ${L.isFoot ? '' : `<div class="st-row"><span>Ruch: oś tandemów TS</span><b>${fmt(L.Pk, 0)} kN</b></div>`}
-    <div class="st-row"><span>M<sub>Ed</sub> przęsłowy (max)</span><b>${fmt(env.MEdPos, 0)} kNm</b></div>
+    <div class="st-row"><span>Ciężar własny g<sub>k</sub> ${H('gk')}</span><b>${fmt(L.gk, 1)} kN/m</b></div>
+    <div class="st-row"><span>Ruch: równomierne q<sub>k</sub> ${H('qk')}</span><b>${fmt(L.qk, 1)} kN/m</b></div>
+    ${L.isFoot ? '' : `<div class="st-row"><span>Ruch: oś tandemów TS ${H('ts')}</span><b>${fmt(L.Pk, 0)} kN</b></div>`}
+    <div class="st-row"><span>M<sub>Ed</sub> przęsłowy (max) ${H('med')}</span><b>${fmt(env.MEdPos, 0)} kNm</b></div>
     <div class="st-row"><span>M<sub>Ed</sub> podporowy (min)</span><b>${fmt(env.MEdNeg, 0)} kNm</b></div>
-    <div class="st-row"><span>Max reakcja podpory</span><b>${fmt(Math.max(...env.Rmax), 0)} kN</b></div>
+    <div class="st-row"><span>Max reakcja podpory ${H('reaction')}</span><b>${fmt(Math.max(...env.Rmax), 0)} kN</b></div>
     ${model.spans.length > 1 ? `
-    <div class="st-row"><span>Osiadanie ${fmt(env.indirect.delta * 1000, 0)} mm: moment</span><b>±${fmt(env.indirect.MsetMax, 0)} kNm</b></div>
+    <div class="st-row"><span>Osiadanie ${fmt(env.indirect.delta * 1000, 0)} mm: moment ${H('indirect')}</span><b>±${fmt(env.indirect.MsetMax, 0)} kNm</b></div>
     <div class="st-row"><span>Temperatura +${env.indirect.heat} / −${env.indirect.cool} K: moment</span><b>±${fmt(env.indirect.MTMax, 0)} kNm</b></div>` : ''}
-    <div class="st-sub">Dźwigar skrajny (najbardziej obciążony)</div>
-    <div class="st-row"><span>Udział η (Courbon)</span><b>${fmt(G.etaEdge, 2)}</b></div>
+    <div class="st-sub">${g.isSlab ? 'Pasmo płyty 1 m (pod najcięższym pasem)' : 'Dźwigar skrajny (najbardziej obciążony)'}</div>
+    ${G.etaEdge == null ? '' : `<div class="st-row"><span>Udział η (Courbon) ${H('eta')}</span><b>${fmt(G.etaEdge, 2)}</b></div>`}
     <div class="st-row"><span>M<sub>Ed</sub> przęsłowy / podporowy</span><b>${fmt(G.MEdPos, 0)} / ${fmt(G.MEdNeg, 0)} kNm</b></div>
-    <div class="st-row"><span>V<sub>Ed</sub></span><b>${fmt(G.VEd, 0)} kN</b></div>
-    <div class="st-row"><span>Nośność: zginanie / ścinanie</span><b><i class="u ${ucls(G.cap.bend)}">${pct(G.cap.bend)}</i> / <i class="u ${ucls(G.cap.shear)}">${pct(G.cap.shear)}</i></b></div>
-    <div class="st-row"><span>Ugięcie od ruchu (max)</span><b>${worst && Number.isFinite(worst.ratio) ? `${fmt(worst.y * 1000, 0)} mm = L/${Math.round(worst.ratio)}` : '—'}</b></div>
-    <div class="st-row"><span>Częstotliwość drgań f<sub>1</sub></span><b>${Number.isFinite(env.freq) ? fmt(env.freq, 2) + ' Hz' : '—'}</b></div>
-    <p class="hint">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${L.qNote}. Belka ciągła liczona MES, obciążenia ruchome ustawiane w najgorszych miejscach, kombinacja 1,35·g + 1,35·q. Rozdział na dźwigary metodą Courbona (sztywny pomost). ${model.spans.length > 1 ? 'Osiadanie (γ = 1,2, każda podpora osobno) i różnica temperatur góra–dół (PN-EN 1991-1-5, γ·ψ₀ = 0,9) dodane do obwiedni. ' : ''}Nośność bardzo uproszczona; bez skurczu, pełzania i zmęczenia.</p>`;
+    <div class="st-row"><span>V<sub>Ed</sub> ${H('ved')}</span><b>${fmt(G.VEd, 0)} kN</b></div>
+    <div class="st-row"><span>Nośność: zginanie / ścinanie ${H('util')}</span><b><i class="u ${ucls(G.cap.bend)}">${pct(G.cap.bend)}</i> / <i class="u ${ucls(G.cap.shear)}">${pct(G.cap.shear)}</i></b></div>
+    <div class="st-row"><span>Ugięcie od ruchu (max) ${H('defl')}</span><b>${worst && Number.isFinite(worst.ratio) ? `${fmt(worst.y * 1000, 0)} mm = L/${Math.round(worst.ratio)}` : '—'}</b></div>
+    <div class="st-row"><span>Częstotliwość drgań f<sub>1</sub> ${H('freq')}</span><b>${Number.isFinite(env.freq) ? fmt(env.freq, 2) + ' Hz' : '—'}</b></div>
+    <p class="hint">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${L.qNote}. Belka ciągła liczona MES, obciążenia ruchome ustawiane w najgorszych miejscach, kombinacja 1,35·g + 1,35·q. ${g.isSlab ? 'Płyta liczona pasmem 1 m; tandem rozłożony na szerokość pasa umownego (~3 m). ' : 'Rozdział na dźwigary metodą Courbona (sztywny pomost). '}${model.spans.length > 1 ? 'Osiadanie (γ = 1,2, każda podpora osobno) i różnica temperatur góra–dół (PN-EN 1991-1-5, γ·ψ₀ = 0,9) dodane do obwiedni. ' : ''}Nośność bardzo uproszczona; bez skurczu, pełzania i zmęczenia.</p>`;
+
+  $('#costChart').innerHTML = costChartHTML(C.costBreakdown(model));
 
   const rows = k.rows.map(r => `<tr>
       <td>${r.label}</td>
@@ -251,12 +264,19 @@ $('#btnTemplates').addEventListener('click', () => dlg.showModal());
 
 // ---------- Zapis / eksport ----------
 const safeName = () => (model.name || 'most').replace(/[^\p{L}\p{N}_-]+/gu, '_');
-$('#btnSave').addEventListener('click', () => download(`${safeName()}.quickmost.json`, JSON.stringify(model, null, 2)));
+// Plik projektu: { quickmost: 2, model, variants } (stary format = sam model — też się wczyta)
+$('#btnSave').addEventListener('click', () => download(`${safeName()}.quickmost.json`,
+  JSON.stringify({ quickmost: 2, model, variants: variants.list }, null, 2)));
 $('#fileIn').addEventListener('change', async e => {
   const f = e.target.files[0];
   if (!f) return;
-  try { const loaded = normalize(JSON.parse(await f.text())); prevTotal = null; setModel(loaded); v3d.resetCamera(model); toast('Wczytano projekt.'); }
-  catch (err) { toast('To nie jest plik projektu QuickMost.'); }
+  try {
+    const data = JSON.parse(await f.text());
+    const loaded = normalize(data && data.quickmost ? data.model : data);
+    if (data && Array.isArray(data.variants)) variants.list = data.variants;
+    prevTotal = null; setModel(loaded); v3d.resetCamera(model);
+    toast(`Wczytano projekt${data && data.variants && data.variants.length ? ` i ${data.variants.length} wariant(y)` : ''}.`);
+  } catch (err) { toast('To nie jest plik projektu QuickMost.'); }
   e.target.value = '';
 });
 $('#btnShare').addEventListener('click', async () => {
@@ -301,7 +321,10 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
 }
 
-// Start
+// Start: lokalizacja (Geoportal), warianty, podpowiedzi
+setupSite({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); }, toast, onApplied: m => v3d.resetCamera(m) });
+const variants = setupVariants({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast });
+setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
 if (location.hash === '#szablony') dlg.showModal();
 render();

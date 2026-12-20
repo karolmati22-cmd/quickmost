@@ -49,7 +49,7 @@ export function renderSection(svg, m) {
 
   // dźwigary
   const usable = B - 2 * CAP_W;
-  for (let i = 0; i < g.n; i++) {
+  for (let i = 0; i < (g.isSlab ? 0 : g.n); i++) {   // most płytowy: brak dźwigarów — cała płyta jest nośna
     const z = -usable / 2 + usable * (i + 0.5) / g.n;
     const hh = slabBot - girBot;
     if (m.type === 'zelbet') {
@@ -108,5 +108,5 @@ export function renderSection(svg, m) {
   const ht = el('text', { x: zx + 0.15, y: Y(girBot / 2), class: 'lbl tiny' }, w);
   ht.textContent = `h=${fmt(g.h)}`;
   const nt = el('text', { x: -B / 2, y: Y(1.7), class: 'lbl small muted' }, w);
-  nt.textContent = `${g.n} dźwigar${g.n === 1 ? '' : g.n < 5 ? 'e' : 'y'}, rozstaw ~${fmt(usable / g.n)} m`;
+  nt.textContent = g.isSlab ? `płyta pełna, grubość ${fmt(g.h)} m` : `${g.n} dźwigar${g.n === 1 ? '' : g.n < 5 ? 'e' : 'y'}, rozstaw ~${fmt(usable / g.n)} m`;
 }

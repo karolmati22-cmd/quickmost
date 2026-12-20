@@ -39,7 +39,7 @@ const s1 = await page.textContent('#dSpans');
 const t1 = await page.textContent('#dTotal');
 ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
 ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
-ok('landing: 4 karty szablonów', (await page.locator('.tpl-card').count()) === 4);
+ok('landing: 5 kart szablonów', (await page.locator('.tpl-card').count()) === 5);
 await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
 
 // ---------- Edytor ----------
@@ -188,6 +188,66 @@ await dragHandle('#elev [data-handle="deckL"]', 0, -30);
 const after2 = await page.evaluate(() => ({ d: window.__qm.model.deckLevel, g: window.__qm.model.grade }));
 ok('spadek: lewy uchwyt podnosi lewy koniec i zmniejsza spadek', after2.d > lev0 && after2.g < 3, JSON.stringify(after2));
 await page.screenshot({ path: OUT + 'app_spadek.png' });
+
+// podpowiedź „?”
+await page.click('.help[data-help="deckLevel"]');
+ok('podpowiedź: dymek z wyjaśnieniem niwelety', ((await page.textContent('.help-pop')) || '').includes('Niweleta') && await page.isVisible('.help-pop'));
+await page.keyboard.press('Escape');
+
+// wykres kosztów
+ok('wykres kosztów: 5 części', (await page.locator('#costChart li').count()) === 5);
+
+// most płytowy z szablonu
+await page.click('#btnTemplates');
+await page.click('[data-tpl="plytowy"]');
+await page.waitForTimeout(600);
+ok('szablon płytowy: typ i ukryte pola dźwigarów', await page.evaluate(() => window.__qm.model.type === 'plytowy') && !(await page.isVisible('[data-key="girderCount"]')));
+await page.screenshot({ path: OUT + 'app_plytowy.png' });
+
+// warianty: zapisz dwa i porównaj
+await page.click('#btnVariants');
+await page.fill('#varName', 'Płytowy 10 m');
+await page.click('#varSave');
+await page.click('#varDialog form button');
+await page.click('#btnTemplates');
+await page.click('[data-tpl="gminny"]');
+await page.waitForTimeout(500);
+await page.click('#btnVariants');
+await page.fill('#varName', 'Belkowy 12 m');
+await page.click('#varSave');
+const varCols = await page.locator('#varTable thead th').count();
+ok('warianty: tabela z bieżącym + 2 wariantami', varCols === 4, `kolumny: ${varCols}`);
+ok('warianty: zaznaczona najlepsza wartość', (await page.locator('#varTable td.best').count()) > 0);
+await page.screenshot({ path: OUT + 'app_warianty.png' });
+await page.click('[data-load]');
+await page.waitForTimeout(400);
+ok('warianty: wczytanie wariantu', await page.evaluate(() => window.__qm.model.type === 'plytowy'));
+
+// Lokalizacja z Geoportalu (prawdziwe usługi GUGiK): most Poniatowskiego w Warszawie
+await page.click('#btnTemplates');
+await page.click('[data-tpl="rzeka"]');
+await page.waitForTimeout(400);
+await page.click('#btnSite');
+await page.waitForTimeout(800);
+await page.evaluate(() => { window.__qm_site.addPoint(52.2318, 21.0400); window.__qm_site.addPoint(52.2335, 21.0520); });
+await page.click('#siteFetch');
+const geoOk = await page.waitForFunction(() => window.__qm_site.fetched, null, { timeout: 90000 }).then(() => true, () => false);
+ok('geoportal: profil i działki pobrane', geoOk, await page.textContent('#siteStatus'));
+await page.screenshot({ path: OUT + 'app_lokalizacja.png' });
+if (geoOk) {
+  await page.click('#siteApply');
+  await page.waitForTimeout(1200);
+  const st = await page.evaluate(() => ({ t: window.__qm.model.terrain && window.__qm.model.terrain.length, L: window.__qm.model.spans.reduce((a, b) => a + b, 0), p: window.__qm.model.site && window.__qm.model.site.parcels.length }));
+  const sp = await page.evaluate(() => window.__qm.model.spans);
+  ok('geoportal: teren wstawiony, długość ~841 m, działki zapisane', st.t > 100 && Math.abs(st.L - 841) < 2 && st.p > 0, JSON.stringify(st));
+  ok('geoportal: przęsła dobrane do typu (≤ 1,2 × 80 m)', Math.max(...sp) <= 96, JSON.stringify(sp));
+  await page.screenshot({ path: OUT + 'app_teren.png' });
+  await page.evaluate(() => window.__qm_report());
+  await page.emulateMedia({ media: 'print' });
+  await page.waitForTimeout(3000); // mapa z Geoportalu w raporcie
+  await page.pdf({ path: OUT + 'raport_teren.pdf', format: 'A4', printBackground: true });
+  await page.emulateMedia({ media: 'screen' });
+}
 
 // wysoki zrzut — cały panel wyników (statyka, kontrole) bez przewijania
 await page.click('#btnTemplates');
