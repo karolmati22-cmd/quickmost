@@ -9,7 +9,7 @@ import { costChartHTML } from './chart.js';
 import { bridgeDXF } from './dxf.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
-import { createView3D } from './view3d.js';
+import { createView3D, orthoState } from './view3d.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -356,4 +356,4 @@ setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
 if (location.hash === '#szablony') dlg.showModal();
 render();
-window.__qm = { get model() { return model; }, setModel }; // do testów automatycznych
+window.__qm = { get model() { return model; }, setModel, ortho: orthoState }; // do testów automatycznych

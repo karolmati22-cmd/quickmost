@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/addons/OrbitControls.js';
 import { geometry, CAP_W, SURFACING, steelDims } from './calc.js';
 import { bands } from './section.js';
+import { orthoFrame } from './site.js';
 
 const MAT = {
   concrete: new THREE.MeshStandardMaterial({ color: 0xc9c6bf, roughness: 0.9 }),
@@ -101,24 +102,50 @@ function box(w, h, d, mat, x, y, z, parent) {
   return mesh;
 }
 
-// Pas terenu: wysokość zależy od x (profil), w poprzek mostu (z) płasko
-function terrainMesh(heightAt, x0, x1, step, width) {
+// Pas terenu: wysokość zależy od x (profil), w poprzek mostu (z) płasko.
+// frame (opcjonalnie) = ortofotomapa z Geoportalu: wtedy teren dostaje teksturę zdjęcia lotniczego.
+function terrainMesh(heightAt, x0, x1, step, width, frame) {
   const xs = [];
   for (let x = x0; x < x1; x += step) xs.push(x);
   xs.push(x1);
-  const pos = [], idx = [];
-  xs.forEach(x => { const y = heightAt(x); pos.push(x, y, -width / 2, x, y, width / 2); });
+  const pos = [], idx = [], uv = [];
+  xs.forEach(x => {
+    const y = heightAt(x);
+    pos.push(x, y, -width / 2, x, y, width / 2);
+    if (frame) uv.push(...frame.uvAt(x, -width / 2), ...frame.uvAt(x, width / 2));
+  });
   for (let i = 0; i < xs.length - 1; i++) {
     const a = 2 * i, b = a + 1, c = a + 2, d = a + 3;
     idx.push(a, b, c, b, d, c);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  if (frame) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, MAT.grass);
+  const mesh = new THREE.Mesh(geo, frame ? orthoMaterial(frame.url) : MAT.grass);
   mesh.receiveShadow = true;
   return mesh;
+}
+
+// Tekstury ortofotomapy pamiętamy po adresie — przebudowa modelu (np. przy przeciąganiu) nie pobiera ich ponownie.
+const orthoCache = new Map();
+export const orthoState = { loaded: 0, failed: 0 };   // do testów
+function orthoMaterial(url) {
+  if (!orthoCache.has(url)) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8fae6b, roughness: 1 });   // zieleń, zanim przyjdzie zdjęcie
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(url, tex => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true;
+      orthoState.loaded++;
+    }, undefined, () => { orthoState.failed++; });
+    if (orthoCache.size > 6) orthoCache.clear();
+    orthoCache.set(url, mat);
+  }
+  return orthoCache.get(url);
 }
 
 function disposeGroup(g) {
@@ -127,16 +154,20 @@ function disposeGroup(g) {
 
 export function buildBridge(m) {
   const g = geometry(m);
-  const grp = new THREE.Group();
+  const outer = new THREE.Group();     // teren (nie ścinany przy skosie — zdjęcie lotnicze musi zostać prawdziwe)
+  const grp = new THREE.Group();       // most i przeszkoda (ścinane przy skosie)
+  outer.add(grp);
   const L = g.L, B = g.B;
   const ob = m.obstacle || { type: 'brak' };
   const ext = L + 120;
 
   const gr = g.groundAt;
+  const photo = g.terrain && m.site;   // teren z Geoportalu -> ortofotomapa jako tekstura
   if (g.terrain) {
     // Teren z Geoportalu: siatka wzdłuż mostu (wysokości z profilu), poprzecznie płaska
-    grp.add(terrainMesh(gr, -60, L + 60, Math.max(0.5, (L + 120) / 300), 200));
-    if (ob.type === 'rzeka') {
+    const frame = photo ? orthoFrame(m.site, -60, L + 60, 100) : null;
+    outer.add(terrainMesh(gr, -60, L + 60, Math.max(0.5, (L + 120) / 300), 200, frame));
+    if (ob.type === 'rzeka' && !photo) {
       const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
       let zl = Infinity;
       for (let x = a; x <= b; x += 0.5) zl = Math.min(zl, gr(x));
@@ -152,7 +183,7 @@ export function buildBridge(m) {
   } else {
     box(ext, 0.2, 200, MAT.grass, L / 2, -0.1, 0, grp);
   }
-  if (ob.type === 'droga' || ob.type === 'droga_as') {
+  if ((ob.type === 'droga' || ob.type === 'droga_as') && !photo) {   // na zdjęciu lotniczym droga już jest
     const z0 = gr(ob.center);
     box(ob.width, 0.06, 200, MAT.road, ob.center, z0 + 0.03, 0, grp);
     for (let z = -100; z < 100; z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, z0 + 0.04, z, grp);
@@ -246,5 +277,5 @@ export function buildBridge(m) {
     grp.matrixAutoUpdate = false;
     grp.matrix.set(1, 0, t, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
   }
-  return grp;
+  return outer;
 }

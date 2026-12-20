@@ -250,6 +250,12 @@ if (geoOk) {
   const obw = await page.evaluate(() => window.__qm.model.obstacle);
   ok('geoportal: Wisła wykryta jako przeszkoda „rzeka”', obw.type === 'rzeka' && obw.width > 100, JSON.stringify(obw));
   ok('geoportal: elewacja z przewyższeniem pionowym', Number(await page.evaluate(() => document.querySelector('#elev').dataset.kv)) > 1);
+  const orthoOk = await page.waitForFunction(() => window.__qm.ortho.loaded > 0, null, { timeout: 30000 }).then(() => true, () => false);
+  ok('geoportal: ortofotomapa wczytana jako tekstura terenu 3D', orthoOk, JSON.stringify(await page.evaluate(() => window.__qm.ortho)));
+  await page.click('.seg-b[data-view="3d"]');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: OUT + 'app_teren_3d.png' });
+  await page.click('.seg-b[data-view="all"]');
   await page.screenshot({ path: OUT + 'app_teren.png' });
   await page.evaluate(() => window.__qm_report());
   await page.emulateMedia({ media: 'print' });

@@ -65,6 +65,9 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   QM_PRZESZKODA, QM_WYMIARY, QM_OPIS; format R12 (czyta każdy CAD), polskie litery jako \U+XXXX.
   Sprawdzone biblioteką ezdxf (0 błędów audytu).
 - **„Moje ceny”**: zapamiętanie własnych cen jednostkowych w przeglądarce i wstawianie ich do innych projektów.
+- **Ortofotomapa na terenie 3D**: przy lokalizacji z Geoportalu teren w modelu 3D dostaje teksturę zdjęcia lotniczego
+  (WMS ORTO, EPSG:3857, odwzorowanie (x,z) → mapa liniowe, więc bez zniekształceń). Teren nie jest ścinany przy skosie.
+- **Podgląd linku** (Open Graph): `img/og.png` 1200×630 i opisy w `index.html` / `app.html`.
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
   na średnich ekranach pasek przycisków przewija się zamiast chować przyciski.

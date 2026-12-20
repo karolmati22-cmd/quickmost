@@ -190,6 +190,28 @@ export function to3857(lat, lon) {
   return { x: R * lon * Math.PI / 180, y: R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) };
 }
 
+// Ortofotomapa jako tekstura terenu w 3D. Model ma oś x wzdłuż mostu (od początku a), oś z w prawo.
+// Liczymy prostokąt (EPSG:3857) obejmujący pas terenu x∈[x0,x1], z∈[-halfW,halfW] i funkcję uv(x,z) dla wierzchołków.
+// Odwzorowanie (x,z) -> 3857 jest liniowe (obrót + skala), więc tekstura na trójkątach nie jest zniekształcona.
+export function orthoFrame(site, x0, x1, halfW, maxPx = 2048) {
+  const A = to3857(site.a.lat, site.a.lon), Bm = to3857(site.b.lat, site.b.lon);
+  const dx = Bm.x - A.x, dy = Bm.y - A.y, len3857 = Math.hypot(dx, dy);
+  const Ltrue = G.distance(site.a, site.b) || 1;
+  const k = len3857 / Ltrue;                         // metry Mercatora na metr rzeczywisty (~1/cos φ)
+  const ux = dx / len3857, uy = dy / len3857;        // kierunek mostu
+  const rx = uy, ry = -ux;                           // w prawo od kierunku mostu (patrząc od a do b)
+  const P = (x, z) => ({ X: A.x + (x * ux + z * rx) * k, Y: A.y + (x * uy + z * ry) * k });
+  const corners = [P(x0, -halfW), P(x0, halfW), P(x1, -halfW), P(x1, halfW)];
+  const minX = Math.min(...corners.map(c => c.X)), maxX = Math.max(...corners.map(c => c.X));
+  const minY = Math.min(...corners.map(c => c.Y)), maxY = Math.max(...corners.map(c => c.Y));
+  const w = maxX - minX, h = maxY - minY;
+  const sc = maxPx / Math.max(w, h);
+  const W = Math.max(64, Math.round(w * sc)), H = Math.max(64, Math.round(h * sc));
+  const url = `${ORTO}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Raster&STYLES=&CRS=EPSG:3857&BBOX=${[minX, minY, maxX, maxY].map(v => v.toFixed(1)).join(',')}&WIDTH=${W}&HEIGHT=${H}&FORMAT=image/jpeg`;
+  const uvAt = (x, z) => { const p = P(x, z); return [(p.X - minX) / w, (p.Y - minY) / h]; };
+  return { url, uvAt };
+}
+
 // Adresy obrazków mapy (ortofotomapa + działki) wokół mostu — do raportu
 export function siteMapUrls(site, w = 720, h = 300) {
   const a = to3857(site.a.lat, site.a.lon), b = to3857(site.b.lat, site.b.lon);
