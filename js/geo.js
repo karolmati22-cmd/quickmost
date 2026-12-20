@@ -132,15 +132,25 @@ export function gridPoints(a, b, { x0, x1, nx, z0, z1, nz }) {
 export async function fetchGrid(a, b, spec, h0, onProgress) {
   const pts = gridPoints(a, b, spec);
   const h = new Array(pts.length);
-  for (let i = 0; i < pts.length; i += 250) {
-    const chunk = pts.slice(i, i + 250);
-    const list = chunk.map(p => `${p.N.toFixed(2)} ${p.E.toFixed(2)}`).join(',');
-    const txt = await getText(`${NMT}?request=GetHByPointList&list=${encodeURIComponent(list)}`);
-    const hs = txt.trim().split(',').map(t => Number(t.trim().split(/\s+/)[2]));
-    if (hs.length !== chunk.length || hs.some(v => !Number.isFinite(v))) throw new Error('NMT zwrócił niepełną siatkę terenu.');
-    hs.forEach((v, k) => { h[i + k] = Math.round((v - h0) * 10) / 10; });
-    if (onProgress) onProgress(Math.min(i + 250, pts.length), pts.length);
+  // paczki po 250 punktów, 4 zapytania naraz (siatka ma do 10 000 punktów)
+  const starts = [];
+  for (let i = 0; i < pts.length; i += 250) starts.push(i);
+  let done = 0, next = 0;
+  async function worker() {
+    while (next < starts.length) {
+      const i = starts[next++];
+      const chunk = pts.slice(i, i + 250);
+      const list = chunk.map(p => `${p.N.toFixed(2)} ${p.E.toFixed(2)}`).join(',');
+      const url = `${NMT}?request=GetHByPointList&list=${encodeURIComponent(list)}`;
+      const txt = await getText(url).catch(() => getText(url));   // jedna ponowna próba
+      const hs = txt.trim().split(',').map(t => Number(t.trim().split(/\s+/)[2]));
+      if (hs.length !== chunk.length || hs.some(v => !Number.isFinite(v))) throw new Error('NMT zwrócił niepełną siatkę terenu.');
+      hs.forEach((v, k) => { h[i + k] = Math.round((v - h0) * 10) / 10; });
+      done += chunk.length;
+      if (onProgress) onProgress(done, pts.length);
+    }
   }
+  await Promise.all([worker(), worker(), worker(), worker()]);
   return { ...spec, h };
 }
 

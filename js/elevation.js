@@ -141,7 +141,9 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
       // tylko w zasięgu wody (między wałami / w granicach zalewu z mapy)
       for (let x = x0; x <= x0 + w + 1e-9; x += step) { const z = gr(x); if (z < wl && x >= g.water.from && x <= g.water.to) seg.push([x, z]); else flush(); }
       flush();
-      el('line', { x1: x0, y1: Y(wl), x2: x0 + w, y2: Y(wl), class: 'water-line' }, world);
+      // linia lustra wody tylko w zasięgu wody (nie przez cały rysunek)
+      const wa = Math.max(x0, g.water.from), wb = Math.min(x0 + w, g.water.to);
+      if (wb > wa) el('line', { x1: wa, y1: Y(wl), x2: wb, y2: Y(wl), class: 'water-line' }, world);
       if (best) txt(world, (best[0][0] + best[best.length - 1][0]) / 2, Y(wl) - u * 4, `woda ${g.water.label}: ${fmt(g.water.abs)} m n.p.m.`, 'lbl small center water-t');
     } else if (g.terrain) {
       // z prawdziwym terenem koryto jest już w profilu (NMT nad wodą ≈ lustro wody) — zaznaczamy wodę

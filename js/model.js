@@ -96,7 +96,7 @@ function cleanSite(s) {
   const gd = s.grid;
   if (gd && Array.isArray(gd.h) && [gd.x0, gd.x1, gd.z0, gd.z1].every(v => Number.isFinite(Number(v)))) {
     const nx = Math.round(Number(gd.nx)), nz = Math.round(Number(gd.nz));
-    if (nx >= 2 && nz >= 2 && nx * nz === gd.h.length && gd.h.length <= 6000 && gd.h.every(v => Number.isFinite(Number(v)))) {
+    if (nx >= 2 && nz >= 2 && nx * nz === gd.h.length && gd.h.length <= 10000 && gd.h.every(v => Number.isFinite(Number(v)))) {
       grid = { x0: Number(gd.x0), x1: Number(gd.x1), nx, z0: Number(gd.z0), z1: Number(gd.z1), nz, h: gd.h.map(Number) };
     }
   }

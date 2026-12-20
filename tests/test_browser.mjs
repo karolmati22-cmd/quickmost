@@ -269,6 +269,7 @@ if (geoOk) {
   await page.click('[data-draw="plan"]');
   await page.waitForTimeout(4000);   // ortofotomapa i działki z Geoportalu
   ok('rzut z góry na ortofotomapie (2 warstwy z Geoportalu)', (await page.locator('#plan image').count()) === 2);
+  ok('rzut z góry: elewacja naprawdę schowana (nie oba rysunki naraz)', !(await page.isVisible('#elev')));
   await page.screenshot({ path: OUT + 'app_rzut_geo.png' });
   await page.click('[data-draw="elev"]');
   await page.screenshot({ path: OUT + 'app_teren.png' });

@@ -84,6 +84,7 @@ body.no-obst .obst-only { display: none; }
 
 /* rysunki SVG (jednostki = metry) */
 .drawing text { font-family: inherit; }
+.drawing[hidden] { display: none; }   /* bez tego display:block z .drawing wygrywa z atrybutem hidden */
 /* --u ustawia JS (skala rysunku); 1px w SVG = 1 m */
 .lbl { font-size: calc(var(--u, 0.1) * 13px); fill: var(--ink); }
 .lbl.small { font-size: calc(var(--u, 0.1) * 11px); }

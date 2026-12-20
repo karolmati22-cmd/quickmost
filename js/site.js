@@ -65,8 +65,11 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       const { L: Lm, profile } = await G.fetchProfile(pts[0], pts[1], { step: L0 > 400 ? 2 : 1, ext: 20 });
       // siatka terenu wokół mostu (prawdziwy kształt doliny w 3D)
       const h0 = G.interp(profile.map(p => [p.s, p.h]), 0);
-      const nx = Math.max(40, Math.min(140, Math.round((Lm + 120) / 6)));
-      const grid = await G.fetchGrid(pts[0], pts[1], { x0: -60, x1: Lm + 60, nx, z0: -100, z1: 100, nz: 31 }, h0,
+      // gęstość: krótki most — punkt co ~2 m (widać wąskie koryto), długi — co ~6 m; razem ≤ 10 000 punktów
+      const X = Lm + 120, W = Math.max(60, Math.min(150, 0.5 * Lm + 40));
+      const nx = Math.max(40, Math.min(160, Math.round(X / 2) + 1));
+      const nz = Math.max(31, Math.min(61, Math.round(2 * W / 2.5) + 1)) | 1;   // nieparzyste: wiersz z = 0 leży na osi mostu
+      const grid = await G.fetchGrid(pts[0], pts[1], { x0: -60, x1: Lm + 60, nx, z0: -W, z1: W, nz }, h0,
         (i, n) => status(`Pobieram siatkę terenu wokół mostu (NMT)… ${i}/${n} punktów`));
       status('Sprawdzam działki pod mostem (ULDK)…');
       const parcels = await G.fetchParcels(pts[0], pts[1], { step: Math.max(5, Lm / 40), onProgress: (i, n) => status(`Sprawdzam działki pod mostem (ULDK)… ${i}/${n}`) });

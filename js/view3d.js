@@ -16,6 +16,7 @@ const MAT = {
   rail: new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.5, metalness: 0.5 }),
   grass: new THREE.MeshStandardMaterial({ color: 0x8fae6b, roughness: 1 }),
   earth: new THREE.MeshStandardMaterial({ color: 0xa48e6e, roughness: 1 }),
+  earthSide: new THREE.MeshStandardMaterial({ color: 0x8a7155, roughness: 1, side: THREE.DoubleSide }),
   water: new THREE.MeshStandardMaterial({ color: 0x4a90c2, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }),
   waterSurface: new THREE.MeshStandardMaterial({ color: 0x2f6fa8, roughness: 0.15, metalness: 0.15, transparent: true, opacity: 0.72,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
@@ -157,6 +158,58 @@ function gridMesh(sg, frame, profileAt) {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, orthoMaterial(frame.url));
   mesh.receiveShadow = true;
+  // Boki bryły terenu (jak makieta): od krawędzi siatki w dół do wspólnej podstawy.
+  // Bez nich teren to cienka „kartka” i z boku nie widać rzeźby doliny.
+  const ys = [];
+  for (let k = 1; k < pos.length; k += 3) ys.push(pos[k]);
+  const base = Math.min(...ys) - 4;
+  const vtx = (i, j) => { const k = 3 * (j * nx + i); return [pos[k], pos[k + 1], pos[k + 2]]; };
+  const edges = [
+    Array.from({ length: nx }, (_, i) => vtx(i, 0)),
+    Array.from({ length: nx }, (_, i) => vtx(i, nz - 1)),
+    Array.from({ length: nz }, (_, j) => vtx(0, j)),
+    Array.from({ length: nz }, (_, j) => vtx(nx - 1, j)),
+  ];
+  const sp = [], si = [];
+  edges.forEach(line => {
+    const o = sp.length / 3;
+    line.forEach(([x, y, z]) => sp.push(x, y, z, x, base, z));
+    for (let i = 0; i < line.length - 1; i++) { const a = o + 2 * i; si.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  });
+  const sg2 = new THREE.BufferGeometry();
+  sg2.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  sg2.setIndex(si);
+  sg2.computeVertexNormals();
+  const skirt = new THREE.Mesh(sg2, MAT.earthSide);
+  const grp = new THREE.Group();
+  grp.add(mesh, skirt);
+  return grp;
+}
+
+// Nasyp dojazdowy: od xs w kierunku s (−1 w lewo, +1 w prawo) na długości len; korona na wysokości top,
+// pół-szerokość korony hw, skarpy 1:1,5 do terenu gr(x). Przekroje co 1 m połączone w bryłę.
+function embankment(gr, xs, s, len, top, hw) {
+  const pos = [], idx = [];
+  const n = Math.max(2, Math.round(len));
+  for (let i = 0; i <= n; i++) {
+    const x = xs + s * len * i / n;
+    const ground = gr(x) - 0.3;                         // lekko pod terenem, żeby nie było szpary
+    const h = Math.max(0, top - ground), bw = hw + 1.5 * h;
+    // 4 punkty przekroju: lewy dół, lewa korona, prawa korona, prawy dół
+    pos.push(x, ground, -bw, x, top, -hw, x, top, hw, x, ground, bw);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = 4 * i, b = a + 4;
+    for (let k = 0; k < 3; k++) idx.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);
+  }
+  // czoło nasypu przy przyczółku (zamknięcie przekroju)
+  idx.push(0, 1, 2, 0, 2, 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, MAT.earthSide);
+  mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -248,8 +301,9 @@ export function buildBridge(m) {
     // skrzydła
     [-1, 1].forEach(side => box(5, hh, 0.6, MAT.concrete, x + s * 2.5, z + hh / 2, side * (B / 2 + 0.2), grp));
     // nasyp drogowy — od terenu za przyczółkiem do niwelety
-    const len = 40, zb = Math.min(z, gr(xe + s * 20));
-    box(len, Math.max(0.2, lv - SURFACING - zb), B + 4, MAT.earth, x + s * (1.5 + len / 2), zb + (lv - SURFACING - zb) / 2, 0, grp);
+    // kształt jak prawdziwy nasyp: korona B+4, skarpy 1:1,5 schodzące do terenu (nie pionowy klocek)
+    const len = 40;
+    grp.add(embankment(gr, x + s * 1.5, s, len, lv - SURFACING, B / 2 + 2));
     box(len, SURFACING, B, MAT.asphalt, x + s * (1.5 + len / 2), lv - SURFACING / 2, 0, grp);
   });
 

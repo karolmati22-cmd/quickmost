@@ -161,8 +161,9 @@ let drawMode = 'elev';
 $$('[data-draw]').forEach(b => b.addEventListener('click', () => {
   drawMode = b.dataset.draw;
   $$('[data-draw]').forEach(x => x.classList.toggle('active', x === b));
-  $('#elev').hidden = drawMode !== 'elev';
-  $('#plan').hidden = drawMode !== 'plan';
+  // <svg> nie ma właściwości .hidden (ma ją tylko HTML) — ustawiamy sam atrybut
+  $('#elev').toggleAttribute('hidden', drawMode !== 'elev');
+  $('#plan').toggleAttribute('hidden', drawMode !== 'plan');
   $('.card.elev').classList.toggle('plan-mode', drawMode === 'plan');
   render();
 }));
