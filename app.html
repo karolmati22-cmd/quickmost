@@ -89,6 +89,10 @@
       <label class="f">Środek przeszkody x [m]<input type="number" step="0.5" data-key="obstacle.center"></label>
       <label class="f">Szerokość [m]<input type="number" step="0.5" min="1" data-key="obstacle.width"></label>
       <label class="f">Wymagany prześwit [m] <span class="help" data-help="clearance" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="0" data-key="obstacle.clearance"></label>
+      <div class="water-only">
+        <label class="f">Poziom wody <span class="help" data-help="water" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="waterAbs"></span><select data-key="water.mode"></select></label>
+        <label class="f water-manual">Rzędna wody [m n.p.m.]<input type="number" step="0.01" data-key="water.manual"></label>
+      </div>
     </div>
   </aside>
 
@@ -177,6 +181,7 @@
     <button id="siteReset" class="btn">Wskaż od nowa</button>
     <button id="siteFetch" class="btn primary" disabled>Pobierz teren i działki</button>
     <label class="chk"><input type="checkbox" id="siteFit" checked> dopasuj długość mostu do zaznaczonej</label>
+    <label class="chk"><input type="checkbox" id="siteFlood" checked> sprawdź strefy powodziowe (Wody Polskie)</label>
   </div>
   <div id="siteResult"></div>
   <div class="site-actions end">

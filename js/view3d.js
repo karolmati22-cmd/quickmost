@@ -17,6 +17,8 @@ const MAT = {
   grass: new THREE.MeshStandardMaterial({ color: 0x8fae6b, roughness: 1 }),
   earth: new THREE.MeshStandardMaterial({ color: 0xa48e6e, roughness: 1 }),
   water: new THREE.MeshStandardMaterial({ color: 0x4a90c2, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }),
+  waterSurface: new THREE.MeshStandardMaterial({ color: 0x2f6fa8, roughness: 0.15, metalness: 0.15, transparent: true, opacity: 0.72,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   road: new THREE.MeshStandardMaterial({ color: 0x4a4c50, roughness: 1 }),
   mark: new THREE.MeshBasicMaterial({ color: 0xffffff }),
 };
@@ -128,6 +130,36 @@ function terrainMesh(heightAt, x0, x1, step, width, frame) {
   return mesh;
 }
 
+// Siatka terenu z NMT: wierzchołki (x, h, z) z site.grid; wiersz z = 0 (oś mostu) bierzemy z dokładniejszego profilu,
+// żeby podpory stały dokładnie na terenie. frame = ortofotomapa (tekstura).
+function gridMesh(sg, frame, profileAt) {
+  const { x0, x1, nx, z0, z1, nz, h } = sg;
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j < nz; j++) {
+    const z = z0 + (z1 - z0) * j / (nz - 1);
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + (x1 - x0) * i / (nx - 1);
+      const y = Math.abs(z) < 1e-6 ? profileAt(x) : h[j * nx + i];
+      pos.push(x, y, z);
+      uv.push(...frame.uvAt(x, z));
+    }
+  }
+  for (let j = 0; j < nz - 1; j++) {
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      idx.push(a, c, b, c, d, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, orthoMaterial(frame.url));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 // Tekstury ortofotomapy pamiętamy po adresie — przebudowa modelu (np. przy przeciąganiu) nie pobiera ich ponownie.
 const orthoCache = new Map();
 export const orthoState = { loaded: 0, failed: 0 };   // do testów
@@ -164,9 +196,28 @@ export function buildBridge(m) {
   const gr = g.groundAt;
   const photo = g.terrain && m.site;   // teren z Geoportalu -> ortofotomapa jako tekstura
   if (g.terrain) {
-    // Teren z Geoportalu: siatka wzdłuż mostu (wysokości z profilu), poprzecznie płaska
-    const frame = photo ? orthoFrame(m.site, -60, L + 60, 100) : null;
-    outer.add(terrainMesh(gr, -60, L + 60, Math.max(0.5, (L + 120) / 300), 200, frame));
+    const sg = m.site && m.site.grid;
+    if (sg) {
+      // Prawdziwa siatka terenu z NMT wokół mostu (dolina, skarpy, koryto) + ortofotomapa
+      const frame = orthoFrame(m.site, sg.x0, sg.x1, Math.max(Math.abs(sg.z0), Math.abs(sg.z1)));
+      outer.add(gridMesh(sg, frame, gr));
+    } else {
+      // Starszy projekt (tylko profil wzdłuż osi): pas terenu wyciągnięty w poprzek
+      const frame = photo ? orthoFrame(m.site, -60, L + 60, 100) : null;
+      outer.add(terrainMesh(gr, -60, L + 60, Math.max(0.5, (L + 120) / 300), 200, frame));
+    }
+    // Woda jako osobna powierzchnia na wybranym poziomie (średni / Q10% / Q1% / Q0,2% / własny).
+    // Teren wyższy niż woda sam ją przykrywa, więc widać dokładnie zalaną część doliny.
+    if (g.water) {
+      // w poprzek cały pas terenu, wzdłuż — tylko zasięg wody (za wałami teren bywa niżej, ale nie jest zalewany)
+      const gx0 = sg ? sg.x0 : -60, gx1 = sg ? sg.x1 : L + 60, zw = sg ? Math.max(Math.abs(sg.z0), Math.abs(sg.z1)) : 100;
+      const x0 = Math.max(gx0, g.water.from), x1 = Math.min(gx1, g.water.to);
+      const wmesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, 2 * zw), MAT.waterSurface);
+      wmesh.rotation.x = -Math.PI / 2;
+      wmesh.position.set((x0 + x1) / 2, g.waterRel, 0);
+      wmesh.receiveShadow = true;
+      outer.add(wmesh);
+    }
     if (ob.type === 'rzeka' && !photo) {
       const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
       let zl = Infinity;

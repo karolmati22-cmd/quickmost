@@ -126,7 +126,24 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   }
   if (ob.type === 'rzeka') {
     const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
-    if (g.terrain) {
+    if (g.terrain && g.water) {
+      // woda = wszystko pomiędzy terenem a wybranym poziomem wody (średni z NMT albo powódź Q10/Q1/Q0,2%)
+      const wl = g.waterRel, step = Math.max(0.25, w / 600);
+      let seg = [], best = null;
+      const flush = () => {
+        if (seg.length > 1) {
+          const d = `M${seg.map(([x, z]) => `${x},${Y(z)}`).join(' L')} L${seg[seg.length - 1][0]},${Y(wl)} L${seg[0][0]},${Y(wl)} Z`;
+          el('path', { d, class: 'water' }, world);
+          if (!best || seg.length > best.length) best = seg;
+        }
+        seg = [];
+      };
+      // tylko w zasięgu wody (między wałami / w granicach zalewu z mapy)
+      for (let x = x0; x <= x0 + w + 1e-9; x += step) { const z = gr(x); if (z < wl && x >= g.water.from && x <= g.water.to) seg.push([x, z]); else flush(); }
+      flush();
+      el('line', { x1: x0, y1: Y(wl), x2: x0 + w, y2: Y(wl), class: 'water-line' }, world);
+      if (best) txt(world, (best[0][0] + best[best.length - 1][0]) / 2, Y(wl) - u * 4, `woda ${g.water.label}: ${fmt(g.water.abs)} m n.p.m.`, 'lbl small center water-t');
+    } else if (g.terrain) {
       // z prawdziwym terenem koryto jest już w profilu (NMT nad wodą ≈ lustro wody) — zaznaczamy wodę
       // niebieskim pasem na najniższym poziomie w obrębie przeszkody
       let zl = Infinity;
@@ -194,7 +211,8 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
 
   // Prześwit pod mostem — w najniższym punkcie nad przeszkodą
   const xc = ob.type !== 'brak' ? Math.min(g.L, Math.max(0, g.clrX + (g.clrX <= ob.center ? u * 30 : -u * 30))) : g.L / 2 + u * 30;
-  const uc = g.undersideAt(xc), zc = gr(xc);
+  // nad rzeką z poziomem wody prześwit mierzymy od lustra wody, inaczej od terenu
+  const zc = g.water && ob.type === 'rzeka' ? Math.max(gr(xc), g.waterRel) : gr(xc), uc = g.bottomAt(xc) - zc;
   el('line', { x1: xc, y1: Y(zc), x2: xc, y2: Y(zc + uc), class: 'dim clr' }, world);
   txt(world, xc + u * 6, Y(zc + uc * 0.72), `prześwit ${fmt(g.underside)} m`, 'lbl small');
 

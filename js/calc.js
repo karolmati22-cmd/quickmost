@@ -59,6 +59,7 @@ export function defaultModel() {
     grade: 0,            // spadek podłużny niwelety, % (+ = rośnie w prawo)
     settlement: 10,      // osiadanie podpory do obliczeń statycznych, mm
     skew: 0,             // kąt skosu podpór względem prostopadłej do osi mostu, ° (0 = most prosty)
+    water: { mode: 'nmt', manual: 0 },   // poziom wody pod mostem (używany przy terenie z Geoportalu)
     lanes: 2,
     laneWidth: 3.5,
     shoulder: 0.5,       // opaska przy krawężniku, m
@@ -114,16 +115,51 @@ export function geometry(m) {
     cx0 = Math.min(L, Math.max(0, ob.center - ob.width / 2));
     cx1 = Math.min(L, Math.max(0, ob.center + ob.width / 2));
   }
+  // Poziom wody (względem poziomu 0 = teren przy lewym przyczółku) — tylko dla rzeki z terenem z Geoportalu
+  const water = waterLevel(m, groundAt, cx0, cx1, L);
+  const waterRel = water ? water.rel : null;
+  // nad rzeką prześwit mierzymy od wyższego z: terenu albo lustra wody wybranego scenariusza
+  // (woda liczy się tylko w swoim zasięgu: między wałami / w granicach zalewu z mapy)
+  const wetAt = x => water && x >= water.from && x <= water.to;
+  const clearAt = x => bottomAt(x) - (ob.type === 'rzeka' && wetAt(x) ? Math.max(groundAt(x), waterRel) : groundAt(x));
   // z terenem z Geoportalu najniższy prześwit może być w środku przeszkody — szukamy go co 0,5 m
   let underside = Infinity, clrX = cx0;
   const nS = Math.max(1, Math.ceil((cx1 - cx0) / 0.5));
   for (let i = 0; i <= nS; i++) {
-    const x = cx0 + (cx1 - cx0) * i / nS, u = undersideAt(x);
+    const x = cx0 + (cx1 - cx0) * i / nS, u = clearAt(x);
     if (u < underside) { underside = u; clrX = x; }
   }
   const minUnderside = Math.min(undersideAt(0), undersideAt(L));
   return { t, isFoot, isSlab, spans, L, maxSpan, carriageway, walk, B, Bs, skew, h, autoH, n, autoN, slab, depth, underside, minUnderside,
-    supports, grade, levelAt, groundAt, bottomAt, undersideAt, terrain, pierHeights, clrX };
+    supports, grade, levelAt, groundAt, bottomAt, undersideAt, terrain, pierHeights, clrX, water, waterRel };
+}
+
+// Poziom wody pod mostem. Zwraca { rel (względem poziomu 0), abs (m n.p.m.), label } albo null.
+export const WATER_MODES = {
+  nmt: 'średni — lustro wody z NMT (dzień nalotu)',
+  q10: 'Q10% — raz na 10 lat (mapa zagrożenia powodziowego)',
+  q1: 'Q1% — raz na 100 lat (mapa zagrożenia powodziowego)',
+  q02: 'Q0,2% — raz na 500 lat (mapa zagrożenia powodziowego)',
+  manual: 'własna rzędna [m n.p.m.]',
+};
+// from/to = zasięg wody wzdłuż osi mostu (x): średni — koryto (przeszkoda), Q% — granice zalewu z mapy Wód Polskich
+// (tereny za wałami, choć niżej, nie są zalewane), własny — cały odcinek.
+function waterLevel(m, groundAt, cx0, cx1, L) {
+  const ob = m.obstacle || {};
+  if (ob.type !== 'rzeka' || !m.site || !Array.isArray(m.terrain)) return null;
+  const h0 = m.site.h0 || 0, w = m.water || { mode: 'nmt' };
+  let minG = Infinity;
+  for (let x = cx0; x <= cx1; x += 0.5) minG = Math.min(minG, groundAt(x));
+  if (!Number.isFinite(minG)) return null;
+  const nmt = { rel: minG + 0.05, abs: h0 + minG + 0.05, mode: 'nmt', label: 'średni (NMT)', from: cx0, to: cx1 };
+  if (w.mode === 'manual' && Number.isFinite(w.manual) && w.manual > 0) return { rel: w.manual - h0, abs: w.manual, mode: 'manual', label: 'własny', from: -Infinity, to: Infinity };
+  const lv = m.site.flood && m.site.flood.levels && m.site.flood.levels[w.mode];
+  if (lv && Number.isFinite(lv.level)) {
+    const name = { q10: 'Q10%', q1: 'Q1%', q02: 'Q0,2%' }[w.mode];
+    return { rel: Math.max(lv.level - h0, nmt.rel), abs: Math.max(lv.level, nmt.abs), mode: w.mode, label: name, info: lv,
+      from: lv.beyondStart ? -Infinity : Math.min(lv.from, cx0), to: lv.beyondEnd ? Infinity : Math.max(lv.to, cx1) };
+  }
+  return nmt;
 }
 
 // Wymiary spawanego dwuteownika (blachownicy) rosną z wysokością dźwigara h — typowe proporcje:
@@ -614,7 +650,15 @@ export function checks(m) {
   const ob = m.obstacle || { type: 'brak' };
   if (ob.type !== 'brak') {
     const isRoad = !!(OBSTACLES[ob.type] || {}).road;
-    const src = isRoad ? ` (§ 80 ust. 1 rozp. MI, Dz.U. 2022 poz. 1518: ${ob.type === 'droga_as' ? '5,00 m dla klasy A i S' : '4,50 m dla klas GP, G, Z, L, D'})` : ' (wartość przyjęta — sprawdź w operacie wodnoprawnym)';
+    const src = isRoad ? ` (§ 80 ust. 1 rozp. MI, Dz.U. 2022 poz. 1518: ${ob.type === 'droga_as' ? '5,00 m dla klasy A i S' : '4,50 m dla klas GP, G, Z, L, D'})`
+      : g.water ? ` nad wodą ${g.water.label} = ${fmt(g.water.abs)} m n.p.m. (wymagany zapas przyjęty — sprawdź w operacie wodnoprawnym)`
+      : ' (wartość przyjęta — sprawdź w operacie wodnoprawnym)';
+    // woda wyżej niż teren przy przyczółku = zalew sięga przyczółków / nasypów
+    if (g.water && g.water.mode !== 'nmt') {
+      // zalew sięga przyczółka, gdy przyczółek jest w zasięgu wody i teren przy nim jest niżej niż woda
+      const wetL = g.water.from <= 0.5 && g.waterRel > g.groundAt(0), wetR = g.water.to >= g.L - 0.5 && g.waterRel > g.groundAt(g.L);
+      if (wetL || wetR) add('warn', `Woda ${g.water.label} (${fmt(g.water.abs)} m n.p.m.) sięga ${wetL && wetR ? 'obu przyczółków' : wetL ? 'lewego przyczółka' : 'prawego przyczółka'} — zalew jest szerszy niż most. Rozważ dłuższy most, przepusty w nasypie albo umocnienia.`);
+    }
     if (g.underside < ob.clearance) add('err', `Prześwit pod mostem ${fmt(g.underside)} m < wymagane ${fmt(ob.clearance)} m${src}. Podnieś niweletę albo obniż konstrukcję.`);
     else add('ok', `Prześwit ${fmt(g.underside)} m ≥ wymagane ${fmt(ob.clearance)} m${src}.`);
     if (isRoad && ob.clearance < OBSTACLES[ob.type].clearance) add('warn', `Skrajnia zmniejszona do ${fmt(ob.clearance)} m — dopuszczalne tylko w przypadkach z § 80 ust. 2 (np. do 4,20 m za zgodą zarządcy drogi i organu zarządzającego ruchem).`);

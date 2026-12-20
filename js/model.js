@@ -74,6 +74,10 @@ export function normalize(m) {
   const ter = Array.isArray(m.terrain) ? m.terrain.filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)).map(p => [Number(p[0]), Number(p[1])]) : [];
   out.terrain = ter.length > 1 && ter.length <= 1000 && ter.every((p, i) => i === 0 || p[0] > ter[i - 1][0]) ? ter : null;
   out.site = out.terrain ? cleanSite(m.site) : null;
+  // Poziom wody: nmt (lustro wody z dnia nalotu), q10 / q1 / q02 (mapy zagrożenia powodziowego), manual (własna rzędna m n.p.m.)
+  const w = m.water || {};
+  out.water = { mode: ['nmt', 'q10', 'q1', 'q02', 'manual'].includes(w.mode) ? w.mode : 'nmt',
+    manual: Number.isFinite(Number(w.manual)) ? Number(w.manual) : 0 };
   return out;
 }
 
@@ -87,7 +91,27 @@ function cleanSite(s) {
   const parcels = (Array.isArray(s.parcels) ? s.parcels : []).slice(0, 60).map(p => ({
     id: str(p.id), nr: str(p.nr), obreb: str(p.obreb), gmina: str(p.gmina), pow: str(p.pow), woj: str(p.woj), from: Number(p.from) || 0,
   }));
-  return { a, b, h0: Number(s.h0) || 0, length: Number(s.length) || 0, parcels, date: str(s.date), label: str(s.label) };
+  // siatka terenu: wymiary + wysokości (względem h0), do 6000 punktów
+  let grid = null;
+  const gd = s.grid;
+  if (gd && Array.isArray(gd.h) && [gd.x0, gd.x1, gd.z0, gd.z1].every(v => Number.isFinite(Number(v)))) {
+    const nx = Math.round(Number(gd.nx)), nz = Math.round(Number(gd.nz));
+    if (nx >= 2 && nz >= 2 && nx * nz === gd.h.length && gd.h.length <= 6000 && gd.h.every(v => Number.isFinite(Number(v)))) {
+      grid = { x0: Number(gd.x0), x1: Number(gd.x1), nx, z0: Number(gd.z0), z1: Number(gd.z1), nz, h: gd.h.map(Number) };
+    }
+  }
+  // strefy powodziowe: poziomy wody (m n.p.m.) dla scenariuszy q10 / q1 / q02
+  let flood = null;
+  if (s.flood && s.flood.levels) {
+    const lv = {};
+    ['q10', 'q1', 'q02'].forEach(k => {
+      const v = s.flood.levels[k];
+      lv[k] = v && Number.isFinite(Number(v.level)) ? { level: Number(v.level), from: Number(v.from) || 0, to: Number(v.to) || 0,
+        beyondStart: !!v.beyondStart, beyondEnd: !!v.beyondEnd } : null;
+    });
+    flood = { levels: lv, date: str(s.flood.date), failed: Number(s.flood.failed) || 0 };
+  }
+  return { a, b, h0: Number(s.h0) || 0, length: Number(s.length) || 0, parcels, date: str(s.date), label: str(s.label), grid, flood };
 }
 
 const KEY = 'quickmost.project';

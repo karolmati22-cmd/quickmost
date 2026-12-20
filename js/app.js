@@ -46,6 +46,8 @@ const typeSel = $('[data-key="type"]');
 Object.entries(C.TYPES).forEach(([k, t]) => typeSel.add(new Option(t.label, k)));
 const obSel = $('[data-key="obstacle.type"]');
 Object.entries(C.OBSTACLES).forEach(([k, t]) => obSel.add(new Option(t.label, k)));
+const waterSel = $('[data-key="water.mode"]');
+Object.entries(C.WATER_MODES).forEach(([k, t]) => waterSel.add(new Option(t, k)));
 
 // Dozwolone zakresy pól: [min, max, opis]. 0 w polach "auto" znaczy "dobierz automatycznie".
 const LIMITS = {
@@ -53,7 +55,7 @@ const LIMITS = {
   slabThk: [0.15, 0.5, 'Grubość płyty'], lanes: [0, 6, 'Liczba pasów'], laneWidth: [2.5, 5, 'Szerokość pasa'],
   shoulder: [0, 3, 'Opaska'], sidewalkL: [0, 6, 'Chodnik lewy'], sidewalkR: [0, 6, 'Chodnik prawy'],
   'obstacle.center': [-500, 2000, 'Środek przeszkody'], 'obstacle.width': [1, 500, 'Szerokość przeszkody'],
-  'obstacle.clearance': [0, 20, 'Wymagany prześwit'], grade: [-8, 8, 'Spadek podłużny'], settlement: [0, 100, 'Osiadanie podpory'], skew: [0, 45, 'Kąt skosu'],
+  'obstacle.clearance': [0, 20, 'Wymagany prześwit'], grade: [-8, 8, 'Spadek podłużny'], settlement: [0, 100, 'Osiadanie podpory'], skew: [0, 45, 'Kąt skosu'], 'water.manual': [-100, 3000, 'Rzędna wody'],
 };
 const AUTO = new Set(['girderH', 'girderCount']);
 function clampField(key, v) {
@@ -94,6 +96,12 @@ function syncForm() {
   $('#autoN').textContent = `(auto ${g.autoN})`;
   document.body.classList.toggle('is-foot', g.isFoot);
   document.body.classList.toggle('is-slab', g.isSlab);
+  // poziom wody: tylko dla rzeki z terenem z Geoportalu; scenariusze bez danych z mapy — wyszarzone
+  document.body.classList.toggle('has-water', !!g.water);
+  document.body.classList.toggle('water-manual', !!g.water && model.water.mode === 'manual');
+  const lv = model.site && model.site.flood && model.site.flood.levels;
+  [...waterSel.options].forEach(o => { if (o.value.startsWith('q')) o.disabled = !(lv && lv[o.value]); });
+  $('#waterAbs').textContent = g.water ? `(${fmt(g.water.abs)} m n.p.m.)` : '';
   // Lokalizacja z Geoportalu (jeśli wskazana)
   const s = model.site;
   $('#siteBadge').innerHTML = s

@@ -63,9 +63,20 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       const L0 = G.distance(pts[0], pts[1]);
       status('Pobieram wysokości terenu (NMT)…');
       const { L: Lm, profile } = await G.fetchProfile(pts[0], pts[1], { step: L0 > 400 ? 2 : 1, ext: 20 });
+      // siatka terenu wokół mostu (prawdziwy kształt doliny w 3D)
+      const h0 = G.interp(profile.map(p => [p.s, p.h]), 0);
+      const nx = Math.max(40, Math.min(140, Math.round((Lm + 120) / 6)));
+      const grid = await G.fetchGrid(pts[0], pts[1], { x0: -60, x1: Lm + 60, nx, z0: -100, z1: 100, nz: 31 }, h0,
+        (i, n) => status(`Pobieram siatkę terenu wokół mostu (NMT)… ${i}/${n} punktów`));
       status('Sprawdzam działki pod mostem (ULDK)…');
       const parcels = await G.fetchParcels(pts[0], pts[1], { step: Math.max(5, Lm / 40), onProgress: (i, n) => status(`Sprawdzam działki pod mostem (ULDK)… ${i}/${n}`) });
-      fetched = { Lm, profile, parcels };
+      let flood = null;
+      if ($('#siteFlood').checked) {
+        status('Sprawdzam strefy zagrożenia powodziowego (mapy Wód Polskich)… to może potrwać do minuty');
+        flood = await G.fetchFlood(pts[0], pts[1], profile, { onProgress: (i, n) => status(`Sprawdzam strefy powodziowe (Wody Polskie, ISOK)… ${i}/${n}`) })
+          .catch(() => null);
+      }
+      fetched = { Lm, profile, parcels, grid, flood };
       showResult();
       status(parcels.failed
         ? `Gotowe, ale ${parcels.failed} punktów nie udało się sprawdzić (usługa działek odpowiadała zbyt wolno) — lista działek może być niepełna. Możesz pobrać ponownie.`
@@ -96,6 +107,7 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       </svg>
       <label class="chk site-water"><input type="checkbox" id="siteWater" ${water ? 'checked' : 'disabled'}>
         ${water ? `wykryto wodę: ok. ${fmt(water.width)} m szerokości, ${fmt(water.center)} m od początku — ustaw jako przeszkodę „rzeka”` : 'nie wykryto wody pod mostem (przeszkodę ustawisz ręcznie)'}</label>
+      ${floodHTML(fetched.flood)}
       <div class="site-parcels"><b>Działki pod mostem (${parcels.length}):</b>
         ${parcels.length ? `<ul>${parcels.map(p => `<li>${esc(p.nr)} — obręb ${esc(p.obreb)}, ${esc(p.gmina)} <span class="hint">(${esc(p.id)})</span></li>`).join('')}</ul>` : '<p class="hint">Nie znaleziono działek (np. teren wód lub brak danych).</p>'}
       </div>`;
@@ -117,8 +129,13 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       m.obstacle = { type: 'rzeka', center: water.center, width: water.width, clearance: keep };
     }
     m.terrain = t.terrain;
-    m.site = { a: pts[0], b: pts[1], h0: t.h0, length: t.length, parcels: fetched.parcels, date: new Date().toISOString().slice(0, 10),
-      label: $('#siteSearch').value || '' };
+    const today = new Date().toISOString().slice(0, 10);
+    m.site = { a: pts[0], b: pts[1], h0: t.h0, length: t.length, parcels: fetched.parcels, date: today,
+      label: $('#siteSearch').value || '', grid: fetched.grid,
+      flood: fetched.flood ? { levels: fetched.flood.levels, date: today, failed: fetched.flood.failed } : null };
+    // domyślnie woda stuletnia (Q1%), jeśli mapa powodziowa ją ma — typowy scenariusz do projektowania mostów
+    const lv = fetched.flood && fetched.flood.levels;
+    m.water = { mode: lv && lv.q1 ? 'q1' : lv && lv.q10 ? 'q10' : 'nmt', manual: (m.water && m.water.manual) || 0 };
     setModel(m);
     dlg.close();
     toast(`Wstawiono teren z Geoportalu (${fetched.profile.length} punktów) i ${fetched.parcels.length} działek.`);
@@ -161,6 +178,17 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
   });
   // do testów automatycznych: wstrzyknięcie punktów bez klikania w mapę
   window.__qm_site = { addPoint, doFetch, apply, get fetched() { return fetched; } };
+}
+
+// Opis wyników map powodziowych w oknie lokalizacji
+function floodHTML(flood) {
+  if (!flood) return `<p class="hint">Strefy powodziowe: nie sprawdzono (zaznacz opcję i pobierz ponownie) albo usługa Wód Polskich nie odpowiedziała.</p>`;
+  const rows = G.FLOOD_SCEN.map(sc => {
+    const v = flood.levels[sc.key];
+    return `<li><b>${sc.label}</b>: ${v ? `woda ok. <b>${fmt(v.level, 2)} m n.p.m.</b>${v.beyondStart || v.beyondEnd ? ' — zalew sięga poza most' : ''}` : 'brak zalewu w tym miejscu'}</li>`;
+  }).join('');
+  return `<div class="site-flood"><b>Strefy zagrożenia powodziowego (mapy Wód Polskich, ISOK):</b><ul>${rows}</ul>
+    <p class="hint">Poziom wody szacowany z zasięgu zalewu i wysokości terenu (NMT) — orientacyjnie, dokładne rzędne podaje operat hydrologiczny.${flood.failed ? ` ${flood.failed} punktów nie odpowiedziało.` : ''}</p></div>`;
 }
 
 // Dopasowanie przęseł do nowej długości mostu L:

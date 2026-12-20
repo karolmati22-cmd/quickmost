@@ -21,6 +21,11 @@ function siteSection(s) {
     <svg viewBox="0 0 ${u.w} ${u.h}"><line x1="${u.A.x}" y1="${u.A.y}" x2="${u.B.x}" y2="${u.B.y}" stroke="#f08a3c" stroke-width="5" stroke-linecap="round"/>
       <circle cx="${u.A.x}" cy="${u.A.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/><circle cx="${u.B.x}" cy="${u.B.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/></svg>
   </div>
+  ${s.flood ? `<table class="r-tab two">${[['q10', 'Q10% (raz na 10 lat)'], ['q1', 'Q1% (raz na 100 lat)'], ['q02', 'Q0,2% (raz na 500 lat)']].map(([k, lab]) => {
+    const v = s.flood.levels[k];
+    return `<tr><td>Woda powodziowa ${lab}</td><td class="num">${v ? `ok. ${fmt(v.level, 2)} m n.p.m.${v.beyondStart || v.beyondEnd ? ' (zalew poza mostem)' : ''}` : 'brak zalewu'}</td></tr>`;
+  }).join('')}</table>
+  <p class="r-small">Zasięg zalewu: mapy zagrożenia powodziowego Wód Polskich (ISOK, usługa INSPIRE NZ.Fluvial); poziom wody oszacowany z wysokości terenu (NMT) na granicy zalewu — orientacyjnie, rzędne do projektu z operatu hydrologicznego.</p>` : ''}
   <p class="r-small">Początek ${s.a.lat.toFixed(6)}, ${s.a.lon.toFixed(6)} · koniec ${s.b.lat.toFixed(6)}, ${s.b.lon.toFixed(6)} (WGS84) · długość ${fmt(s.length, 1)} m · teren z NMT, poziom 0 = ${fmt(s.h0, 2)} m n.p.m. · dane GUGiK pobrane ${esc(s.date)}.</p>
   ${s.parcels.length ? `<table class="r-tab"><thead><tr><th>Działka</th><th>Obręb</th><th>Gmina</th><th>Identyfikator</th></tr></thead><tbody>
     ${s.parcels.map(p => `<tr><td>${esc(p.nr)}</td><td>${esc(p.obreb)}</td><td>${esc(p.gmina)}</td><td>${esc(p.id)}</td></tr>`).join('')}</tbody></table>
@@ -58,7 +63,7 @@ export function buildReport(container, m, png3d) {
     ${row(g.isSlab ? 'Płyta' : 'Dźwigary', g.isSlab ? `pełna, grubość ${fmt(g.h, 2)} m${m.girderH ? '' : ' (auto)'}` : `${g.n} szt., h = ${fmt(g.h, 2)} m${m.girderH ? '' : ' (auto)'}`)}
     ${row('Przekrój', g.isFoot ? `kładka, szerokość użytkowa ${fmt(g.walk, 2)} m` : `${m.lanes} × ${fmt(m.laneWidth, 2)} m, opaski ${fmt(m.shoulder, 2)} m, chodniki ${fmt(m.sidewalkL, 2)} / ${fmt(m.sidewalkR, 2)} m`)}
     ${row('Przeszkoda', ob.type === 'brak' ? 'brak' : `${C.OBSTACLES[ob.type].label}, szer. ${fmt(ob.width, 1)} m, wymagany prześwit ${fmt(ob.clearance, 2)} m`)}
-    ${row('Prześwit pod mostem', `${fmt(g.underside, 2)} m`)}
+    ${row('Prześwit pod mostem', `${fmt(g.underside, 2)} m${g.water ? ` nad wodą ${g.water.label} (${fmt(g.water.abs, 2)} m n.p.m.)` : ''}`)}
   </table>
   ${m.site ? siteSection(m.site) : ''}
 

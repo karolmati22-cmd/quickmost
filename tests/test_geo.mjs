@@ -48,6 +48,19 @@ near('profil: interpolacja', G.interp(t.terrain, 5), -2.5, 1e-9);
   if (G.detectWater(flat, 60) !== null) fails++;
 }
 
+// poziom powodzi z zasięgu: teren 100 m n.p.m. na brzegach, dolina 95; Q1% zalewa od 10 do 50 m
+{
+  const profile = []; for (let s = -10; s <= 70; s += 1) profile.push({ s, h: s < 15 ? 100 - Math.max(0, s - 5) * 0.5 : s <= 40 ? 95 : Math.min(100, 95 + (s - 40) * 0.5) });
+  const samples = []; for (let s = -10; s <= 70; s += 5) samples.push({ s, probs: s >= 10 && s <= 50 ? [0.1, 0.01] : s >= 5 && s <= 55 ? [0.01] : [] });
+  const lv = G.floodLevels(samples, profile);
+  near('powódź Q1%: poziom = najwyższy teren w zasięgu (s = 5 lub 55 m)', lv.q1.level, Math.max(G.interp(profile.map(p => [p.s, p.h]), 5), G.interp(profile.map(p => [p.s, p.h]), 55)), 1e-9);
+  console.log(`${lv.q02 === null ? 'OK  ' : 'FAIL'} powódź: brak scenariusza Q0,2% -> null`);
+  if (lv.q02 !== null) fails++;
+  const gp = G.gridPoints({ lat: 52, lon: 21 }, { lat: 52, lon: 21.001 }, { x0: 0, x1: 68.6, nx: 2, z0: 0, z1: 10, nz: 2 });
+  const A = G.toPL1992(52, 21);
+  near('siatka: punkt (x=0, z=10) leży 10 m na prawo, czyli na południe przy moście na wschód', A.x - gp[2].N, 10, 0.01);
+}
+
 if (process.argv.includes('--online')) {
   // Dokładny test przeliczenia: ten sam wierzchołek działki pobrany z ULDK w EPSG:4326 i w EPSG:2180
   const u = 'https://uldk.gugik.gov.pl/?request=GetParcelById&id=146510_8.0607.3/3&result=geom_wkt&srid=';

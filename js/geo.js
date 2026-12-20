@@ -110,6 +110,103 @@ export async function fetchParcels(a, b, { step = 5, onProgress } = {}) {
   return list;
 }
 
+// ---------- Siatka terenu (NMT) wokół mostu ----------
+// Oś x wzdłuż mostu (od początku a), oś z w prawo (patrząc od a do b). Punkty liczymy wprost w PL-1992,
+// więc nie trzeba przeliczać z powrotem na GPS. h w siatce = wysokość względem h0 (teren przy lewym przyczółku).
+export function gridPoints(a, b, { x0, x1, nx, z0, z1, nz }) {
+  const A = toPL1992(a.lat, a.lon), Bp = toPL1992(b.lat, b.lon);
+  const dE = Bp.y - A.y, dN = Bp.x - A.x, len = Math.hypot(dE, dN) || 1;
+  const uE = dE / len, uN = dN / len;           // kierunek mostu (wschód, północ)
+  const rE = uN, rN = -uE;                      // w prawo od kierunku mostu
+  const pts = [];
+  for (let j = 0; j < nz; j++) {
+    const z = z0 + (z1 - z0) * j / (nz - 1);
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + (x1 - x0) * i / (nx - 1);
+      pts.push({ N: A.x + x * uN + z * rN, E: A.y + x * uE + z * rE });
+    }
+  }
+  return pts;
+}
+
+export async function fetchGrid(a, b, spec, h0, onProgress) {
+  const pts = gridPoints(a, b, spec);
+  const h = new Array(pts.length);
+  for (let i = 0; i < pts.length; i += 250) {
+    const chunk = pts.slice(i, i + 250);
+    const list = chunk.map(p => `${p.N.toFixed(2)} ${p.E.toFixed(2)}`).join(',');
+    const txt = await getText(`${NMT}?request=GetHByPointList&list=${encodeURIComponent(list)}`);
+    const hs = txt.trim().split(',').map(t => Number(t.trim().split(/\s+/)[2]));
+    if (hs.length !== chunk.length || hs.some(v => !Number.isFinite(v))) throw new Error('NMT zwrócił niepełną siatkę terenu.');
+    hs.forEach((v, k) => { h[i + k] = Math.round((v - h0) * 10) / 10; });
+    if (onProgress) onProgress(Math.min(i + 250, pts.length), pts.length);
+  }
+  return { ...spec, h };
+}
+
+// ---------- Strefy zagrożenia powodziowego (mapy Wód Polskich, ISOK, usługa INSPIRE) ----------
+// Dla punktu zwraca listę prawdopodobieństw scenariuszy, które go zalewają, np. [0.1, 0.01, 0.002].
+const MZP = 'https://wody.isok.gov.pl/wss/INSPIRE/INSPIRE_NZ_HY_MZPMRP_WMS';
+export async function floodAt(lat, lon) {
+  const R = 6378137, x = R * lon * Math.PI / 180, y = R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), d = 5;
+  const url = `${MZP}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=NZ.Fluvial&QUERY_LAYERS=NZ.Fluvial&STYLES=` +
+    `&CRS=EPSG:3857&BBOX=${x - d},${y - d},${x + d},${y + d}&WIDTH=11&HEIGHT=11&I=5&J=5&INFO_FORMAT=text/plain&FEATURE_COUNT=10`;
+  const txt = await getTextTimeout(url, 30000).catch(() => getTextTimeout(url, 40000));
+  return [...txt.matchAll(/loo_ql_probabilityofoccurrence\s*=\s*([0-9.]+)/g)].map(m => Number(m[1]));
+}
+
+export const FLOOD_SCEN = [
+  { key: 'q10', p: 0.1, label: 'Q10% (raz na 10 lat)' },
+  { key: 'q1', p: 0.01, label: 'Q1% (raz na 100 lat)' },
+  { key: 'q02', p: 0.002, label: 'Q0,2% (raz na 500 lat)' },
+];
+
+// Szacunek poziomu wody dla scenariusza: zalew kończy się tam, gdzie teren wychodzi ponad wodę,
+// więc poziom wody ≈ najwyższy teren wewnątrz zasięgu zalewu (z profilu NMT). To dolne oszacowanie,
+// dokładność rośnie z gęstością punktów — granice zalewu dosiadamy metodą połowienia.
+export function floodLevels(samples, profile) {
+  const prof = profile.map(p => [p.s, p.h]);
+  const out = {};
+  FLOOD_SCEN.forEach(sc => {
+    const wet = samples.filter(s => s.probs.some(p => Math.abs(p - sc.p) < 1e-9));
+    if (!wet.length) { out[sc.key] = null; return; }
+    const level = Math.max(...wet.map(s => interp(prof, s.s)));
+    const sMin = Math.min(...samples.map(s => s.s)), sMax = Math.max(...samples.map(s => s.s));
+    const wetS = wet.map(s => s.s);
+    out[sc.key] = { level: Math.round(level * 100) / 100, from: Math.min(...wetS), to: Math.max(...wetS),
+      beyondStart: Math.min(...wetS) <= sMin + 1e-6, beyondEnd: Math.max(...wetS) >= sMax - 1e-6 };
+  });
+  return out;
+}
+
+export async function fetchFlood(a, b, profile, { n = 24, ext = 20, onProgress } = {}) {
+  const L = distance(a, b);
+  const pos = s => ({ lat: a.lat + (b.lat - a.lat) * s / L, lon: a.lon + (b.lon - a.lon) * s / L });
+  const samples = [];
+  let failed = 0, done = 0, total = n + 1;
+  const query = async s => {
+    const p = pos(s);
+    const probs = await floodAt(p.lat, p.lon).catch(() => { failed++; return null; });
+    done++; if (onProgress) onProgress(done, total);
+    if (probs) samples.push({ s, probs });
+  };
+  // 1) punkty co (L + 2·ext)/n, po 6 naraz
+  const ss = Array.from({ length: n + 1 }, (_, i) => -ext + (L + 2 * ext) * i / n);
+  for (let i = 0; i < ss.length; i += 6) await Promise.all(ss.slice(i, i + 6).map(query));
+  // 2) dwa kroki połowienia na granicach zasięgu (tam, gdzie zestaw scenariuszy się zmienia)
+  for (let pass = 0; pass < 2; pass++) {
+    samples.sort((p, q) => p.s - q.s);
+    const mids = [];
+    for (let i = 0; i < samples.length - 1; i++) {
+      if (samples[i].probs.join() !== samples[i + 1].probs.join()) mids.push((samples[i].s + samples[i + 1].s) / 2);
+    }
+    total += mids.length;
+    for (let i = 0; i < mids.length; i += 6) await Promise.all(mids.slice(i, i + 6).map(query));
+  }
+  samples.sort((p, q) => p.s - q.s);
+  return { samples, levels: floodLevels(samples, profile), failed };
+}
+
 // Wyszukiwanie adresu (UUG) -> {lat, lon, label} albo null
 export async function geocode(text) {
   const r = await fetch(`${UUG}?request=GetAddress&address=${encodeURIComponent(text)}&srid=4326`);

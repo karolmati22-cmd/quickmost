@@ -67,6 +67,14 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - **„Moje ceny”**: zapamiętanie własnych cen jednostkowych w przeglądarce i wstawianie ich do innych projektów.
 - **Ortofotomapa na terenie 3D**: przy lokalizacji z Geoportalu teren w modelu 3D dostaje teksturę zdjęcia lotniczego
   (WMS ORTO, EPSG:3857, odwzorowanie (x,z) → mapa liniowe, więc bez zniekształceń). Teren nie jest ścinany przy skosie.
+- **Siatka terenu 3D z NMT** wokół mostu (pas ±100 m, do 140 × 31 punktów) zamiast profilu „wyciągniętego” w poprzek;
+  oś mostu z dokładniejszego profilu 1 m.
+- **Woda i powódź**: woda jako osobna, półprzezroczysta powierzchnia (3D) i wypełnienie (elewacja) na wybranym poziomie:
+  średni (lustro z NMT), Q10% / Q1% / Q0,2% albo własna rzędna. Zasięg zalewu z map zagrożenia powodziowego
+  Wód Polskich (ISOK, usługa INSPIRE `INSPIRE_NZ_HY_MZPMRP_WMS`, warstwa NZ.Fluvial, GetFeatureInfo — CORS `*`,
+  sprawdzone 2026-12-20); poziom wody = najwyższy teren (NMT) w zasięgu zalewu, granice dosiadane połowieniem.
+  Woda tylko w zasięgu zalewu (tereny za wałami nie są zalewane). Prześwit liczony nad wodą; ostrzeżenie, gdy zalew
+  sięga przyczółka. Orientacyjnie — rzędne do projektu z operatu hydrologicznego.
 - **Podgląd linku** (Open Graph): `img/og.png` 1200×630 i opisy w `index.html` / `app.html`.
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;

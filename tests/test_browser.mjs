@@ -17,7 +17,13 @@ const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, d
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+// błędy ładowania z zewnętrznych usług (Geoportal, Wody Polskie bywają przeciążone — aplikacja ponawia) nie są błędami aplikacji
+page.on('console', m => {
+  if (m.type() !== 'error') return;
+  const url = (m.location() && m.location().url) || '';
+  if (/Failed to load resource/.test(m.text()) && !url.startsWith(BASE)) return;
+  errors.push('console: ' + m.text() + (url ? ` [${url.slice(0, 80)}]` : ''));
+});
 
 async function dragHandle(selector, dx, dy = 0) {
   // rysunek bywa właśnie przerysowywany (np. po zmianie rozmiaru) — wtedy element znika na chwilę; ponów
@@ -250,6 +256,10 @@ if (geoOk) {
   const obw = await page.evaluate(() => window.__qm.model.obstacle);
   ok('geoportal: Wisła wykryta jako przeszkoda „rzeka”', obw.type === 'rzeka' && obw.width > 100, JSON.stringify(obw));
   ok('geoportal: elewacja z przewyższeniem pionowym', Number(await page.evaluate(() => document.querySelector('#elev').dataset.kv)) > 1);
+  const wst = await page.evaluate(() => ({ grid: !!(window.__qm.model.site.grid && window.__qm.model.site.grid.h.length), flood: window.__qm.model.site.flood, mode: window.__qm.model.water.mode }));
+  ok('geoportal: siatka terenu wokół mostu pobrana', wst.grid);
+  ok('geoportal: strefy powodziowe (Q1%) i woda ustawiona na Q1%', wst.flood && wst.flood.levels.q1 && wst.mode === 'q1', JSON.stringify(wst.flood && wst.flood.levels));
+  ok('geoportal: poziom wody widoczny w formularzu i na rysunku', await page.isVisible('[data-key="water.mode"]') && (await page.locator('#elev .water-t').count()) > 0);
   const orthoOk = await page.waitForFunction(() => window.__qm.ortho.loaded > 0, null, { timeout: 30000 }).then(() => true, () => false);
   ok('geoportal: ortofotomapa wczytana jako tekstura terenu 3D', orthoOk, JSON.stringify(await page.evaluate(() => window.__qm.ortho)));
   await page.click('.seg-b[data-view="3d"]');

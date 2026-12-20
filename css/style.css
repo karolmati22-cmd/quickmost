@@ -96,7 +96,9 @@ body.no-obst .obst-only { display: none; }
 .ground-line { fill: none; stroke: #8a7d63; stroke-width: calc(var(--u, 0.1) * 1.5px); }
 .embankment { fill: #d9ccb4; }
 .river-bed { fill: #c9b48f; }
-.water { fill: #7fb6de; }
+.water { fill: #7fb6dec0; }
+.water-line { stroke: #3a7dbd; stroke-width: calc(var(--u, 0.1) * 1.2px); stroke-dasharray: calc(var(--u, 0.1) * 6px) calc(var(--u, 0.1) * 4px); }
+.water-t { fill: #2a6aa8; font-weight: 600; }
 .road-under { fill: #55585c; }
 .clearance { fill: #f08a3c14; stroke: var(--accent); stroke-dasharray: .5 .3; stroke-width: .08; }
 .concrete { fill: #cfcac1; stroke: #8f8a80; stroke-width: .05; }
@@ -252,6 +254,9 @@ body.no-obst .obst-only { display: none; }
 .site-badge { font-size: 12px; background: #3a7dbd14; color: var(--navy); border-radius: 8px; padding: 0; margin-bottom: 8px; line-height: 1.4; }
 .site-badge:not(:empty) { padding: 7px 9px; }
 body.is-slab .girders-only { display: none; }
+body:not(.has-water) .water-only, body:not(.water-manual) .water-manual { display: none; }
+.site-flood { font-size: 12.5px; margin: 8px 0; background: #3a7dbd12; border-radius: 8px; padding: 8px 10px; }
+.site-flood ul { margin: 4px 0; padding-left: 18px; }
 .cost-chart { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; font-size: 12px; }
 .cost-chart svg { width: 120px; height: 120px; }
 .cost-chart ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }

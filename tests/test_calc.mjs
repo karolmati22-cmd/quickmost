@@ -136,6 +136,22 @@ const nodeAt = (U, x) => U.xs.reduce((bi, v, i) => (Math.abs(v - x) < Math.abs(U
   truthy('skos 30°: więcej betonu w podporach', q.podpory_m3 > q0.podpory_m3);
   truthy('skos 30°: ostrzeżenie', C.checks(md).some(c => c.level === 'warn' && c.text.startsWith('Skos 30')));
 }
+// e8) poziom wody: Q1% z mapy powodziowej podnosi wodę -> mniejszy prześwit; sięga przyczółków -> ostrzeżenie
+{
+  const base = { ...C.defaultModel(), obstacle: { type: 'rzeka', center: 39, width: 30, clearance: 1.0 },
+    terrain: [[-20, 0], [0, 0], [20, -5], [58, -5], [78, 0], [100, 0]],
+    site: { a: { lat: 52, lon: 21 }, b: { lat: 52, lon: 21.001 }, h0: 100, parcels: [], flood: { levels: { q1: { level: 101, from: -20, to: 98 },
+      q10: { level: 101, from: 25, to: 55 } } } } };
+  truthy('woda Q10% między wałami (25–55 m) -> przyczółki nie zalane', !C.checks({ ...base, water: { mode: 'q10' } }).some(c => c.text.includes('przyczółk')));
+  const gN = C.geometry({ ...base, water: { mode: 'nmt' } });
+  const gQ = C.geometry({ ...base, water: { mode: 'q1' } });
+  near('woda NMT: lustro tuż nad dnem doliny (-5 + 0,05)', gN.waterRel, -4.95, 1e-9);
+  near('woda Q1%: 101 m n.p.m. = +1 m względem poziomu 0', gQ.waterRel, 1, 1e-9);
+  near('prześwit nad Q1% = spód konstrukcji - 1 m', gQ.underside, gQ.bottomAt(gQ.clrX) - 1, 1e-9);
+  truthy('Q1% wyżej niż przyczółki -> ostrzeżenie o zalewie', C.checks({ ...base, water: { mode: 'q1' } }).some(c => c.text.includes('obu przyczółków')));
+  const gM = C.geometry({ ...base, water: { mode: 'manual', manual: 98 } });
+  near('woda własna 98 m n.p.m. = -2 m', gM.waterRel, -2, 1e-9);
+}
 // f) pasy umowne wg PN-EN 1991-2 tabl. 4.1
 near('pasy umowne: jezdnia 8 m -> 2 pasy', C.notionalLanes(8).nl, 2);
 near('pasy umowne: jezdnia 5,5 m -> 2 pasy po 2,75', C.notionalLanes(5.5).lw, 2.75);
