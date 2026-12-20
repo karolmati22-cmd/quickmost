@@ -142,6 +142,8 @@ const nodeAt = (U, x) => U.xs.reduce((bi, v, i) => (Math.abs(v - x) < Math.abs(U
     terrain: [[-20, 0], [0, 0], [20, -5], [58, -5], [78, 0], [100, 0]],
     site: { a: { lat: 52, lon: 21 }, b: { lat: 52, lon: 21.001 }, h0: 100, parcels: [], flood: { levels: { q1: { level: 101, from: -20, to: 98 },
       q10: { level: 101, from: 25, to: 55 } } } } };
+  truthy('podpory w zasięgu wody -> ostrzeżenie z § 106 (150 lat)', C.checks({ ...base, water: { mode: 'q1' } }).some(c => c.text.includes('§ 106')));
+  truthy('zapas nad wodą: komunikat mówi, że rozporządzenie go nie określa', C.checks({ ...base, water: { mode: 'q1' } }).some(c => c.text.includes('go nie określa')));
   truthy('woda Q10% między wałami (25–55 m) -> przyczółki nie zalane', !C.checks({ ...base, water: { mode: 'q10' } }).some(c => c.text.includes('przyczółk')));
   const gN = C.geometry({ ...base, water: { mode: 'nmt' } });
   const gQ = C.geometry({ ...base, water: { mode: 'q1' } });

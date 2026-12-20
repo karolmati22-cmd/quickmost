@@ -651,8 +651,9 @@ export function checks(m) {
   if (ob.type !== 'brak') {
     const isRoad = !!(OBSTACLES[ob.type] || {}).road;
     const src = isRoad ? ` (§ 80 ust. 1 rozp. MI, Dz.U. 2022 poz. 1518: ${ob.type === 'droga_as' ? '5,00 m dla klasy A i S' : '4,50 m dla klas GP, G, Z, L, D'})`
-      : g.water ? ` nad wodą ${g.water.label} = ${fmt(g.water.abs)} m n.p.m. (wymagany zapas przyjęty — sprawdź w operacie wodnoprawnym)`
-      : ' (wartość przyjęta — sprawdź w operacie wodnoprawnym)';
+      // rozp. Dz.U. 2022 poz. 1518 nie podaje liczbowego zapasu nad wodą (sprawdzone w tekście 2026-12-20)
+      : g.water ? ` nad wodą ${g.water.label} = ${fmt(g.water.abs)} m n.p.m. (zapas przyjęty — rozporządzenie Dz.U. 2022 poz. 1518 go nie określa; ustal w operacie wodnoprawnym / z Wodami Polskimi)`
+      : ' (wartość przyjęta — rozporządzenie Dz.U. 2022 poz. 1518 jej nie określa; ustal w operacie wodnoprawnym)';
     // woda wyżej niż teren przy przyczółku = zalew sięga przyczółków / nasypów
     if (g.water && g.water.mode !== 'nmt') {
       // zalew sięga przyczółka, gdy przyczółek jest w zasięgu wody i teren przy nim jest niżej niż woda
@@ -667,6 +668,11 @@ export function checks(m) {
       if (x > x0 && x < x1) add(isRoad ? 'err' : 'warn',
         isRoad ? `Podpora ${i + 1} (x = ${fmt(x)} m) stoi na drodze pod mostem.` : `Podpora ${i + 1} (x = ${fmt(x)} m) stoi w korycie — utrudnia przepływ wody.`);
     });
+    // podpory w zasięgu wody (koryto + teren zalewowy wybranego scenariusza)
+    if (g.water) {
+      const wet = g.supports.slice(1, -1).filter(x => x >= g.water.from && x <= g.water.to).length;
+      if (wet > 0) add('warn', `W zasięgu wody ${g.water.label} stoi ${wet} ${wet === 1 ? 'podpora' : wet < 5 ? 'podpory' : 'podpór'} — fundament i podpora w wodzie lub na terenie zalewowym: okres użytkowania ≥ 150 lat (§ 106 ust. 1 pkt 1 lit. a rozp. MI, Dz.U. 2022 poz. 1518); uwzględnij rozmycie dna i krę.`);
+    }
     if (x0 < 0 || x1 > g.L) add('err', 'Przeszkoda wychodzi poza przyczółki — wydłuż most albo przesuń przeszkodę.');
   }
   // Skos — reguły kciuka (bez konkretnego przepisu): do ~20° wpływ niewielki, powyżej rośnie znacząco
