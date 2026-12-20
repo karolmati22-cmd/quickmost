@@ -22,7 +22,34 @@ const MAT = {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   road: new THREE.MeshStandardMaterial({ color: 0x4a4c50, roughness: 1 }),
   mark: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  terrainColors: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
 };
+
+// Jak pokazać teren z Geoportalu: 'kolory' (łąka / skarpy / brzeg wg wysokości i nachylenia) albo 'zdjecie' (ortofotomapa).
+let terrainStyle = localStorage.getItem('qm-terrain') === 'zdjecie' ? 'zdjecie' : 'kolory';
+export function getTerrainStyle() { return terrainStyle; }
+
+// Proste kolory terenu: każdy wierzchołek dostaje barwę zależną od wysokości nad wodą i od nachylenia.
+// Kolory Three.js są liniowe, a podajemy je w sRGB — stąd setHex(…, SRGBColorSpace).
+const C = hex => new THREE.Color().setHex(hex, THREE.SRGBColorSpace);
+const COL = { bed: C(0x7a6a48), shore: C(0xc2ad7e), meadow: C(0x7fb35a), high: C(0x4f8a3c), slope: C(0x9c7a50) };
+function colorize(geo, waterY) {
+  const p = geo.attributes.position, n = geo.attributes.normal;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < p.count; i++) { lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)); }
+  const ref = waterY ?? lo;                     // od czego liczymy „wysoko”
+  const col = [], c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), up = n.getY(i);       // up = 1 płasko, mniej = stromo
+    const t = Math.min(1, Math.max(0, (y - ref) / Math.max(1, hi - ref)));
+    c.copy(COL.meadow).lerp(COL.high, t);       // niżej jasna łąka, wyżej ciemniejsza zieleń
+    const steep = Math.min(1, Math.max(0, (0.93 - up) / 0.25));
+    c.lerp(COL.slope, steep * 0.85);            // strome skarpy brązowe (goła ziemia)
+    if (waterY != null && y < waterY + 0.4) c.copy(y < waterY - 0.2 ? COL.bed : COL.shore);  // dno i pas brzegu
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+}
 
 export function createView3D(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -92,6 +119,7 @@ export function createView3D(container) {
 
   return {
     update,
+    setTerrainStyle: (style, m) => { terrainStyle = style; localStorage.setItem('qm-terrain', style); update(m); },
     resetCamera: m => fit(geometry(m)),
     toPNG: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
   };
@@ -107,7 +135,7 @@ function box(w, h, d, mat, x, y, z, parent) {
 
 // Pas terenu: wysokość zależy od x (profil), w poprzek mostu (z) płasko.
 // frame (opcjonalnie) = ortofotomapa z Geoportalu: wtedy teren dostaje teksturę zdjęcia lotniczego.
-function terrainMesh(heightAt, x0, x1, step, width, frame) {
+function terrainMesh(heightAt, x0, x1, step, width, frame, waterY) {
   const xs = [];
   for (let x = x0; x < x1; x += step) xs.push(x);
   xs.push(x1);
@@ -126,14 +154,17 @@ function terrainMesh(heightAt, x0, x1, step, width, frame) {
   if (frame) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, frame ? orthoMaterial(frame.url) : MAT.grass);
+  let mat = MAT.grass;
+  if (frame && terrainStyle === 'zdjecie') mat = orthoMaterial(frame.url);
+  else if (frame) { colorize(geo, waterY); mat = MAT.terrainColors; }
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   return mesh;
 }
 
 // Siatka terenu z NMT: wierzchołki (x, h, z) z site.grid; wiersz z = 0 (oś mostu) bierzemy z dokładniejszego profilu,
 // żeby podpory stały dokładnie na terenie. frame = ortofotomapa (tekstura).
-function gridMesh(sg, frame, profileAt) {
+function gridMesh(sg, frame, profileAt, waterY) {
   const { x0, x1, nx, z0, z1, nz, h } = sg;
   const pos = [], uv = [], idx = [];
   for (let j = 0; j < nz; j++) {
@@ -156,7 +187,10 @@ function gridMesh(sg, frame, profileAt) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, orthoMaterial(frame.url));
+  let mat;
+  if (terrainStyle === 'zdjecie') mat = orthoMaterial(frame.url);
+  else { colorize(geo, waterY); mat = MAT.terrainColors; }
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   // Boki bryły terenu (jak makieta): od krawędzi siatki w dół do wspólnej podstawy.
   // Bez nich teren to cienka „kartka” i z boku nie widać rzeźby doliny.
@@ -224,7 +258,8 @@ function orthoMaterial(url) {
     loader.load(url, tex => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
-      mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true;
+      // zdjęcie lekko przyciemnione: przy pełnej bieli słońce + niebo „przepalają” je prawie do białego
+      mat.map = tex; mat.color.set(0xb4b4b4); mat.needsUpdate = true;
       orthoState.loaded++;
     }, undefined, () => { orthoState.failed++; });
     if (orthoCache.size > 6) orthoCache.clear();
@@ -253,11 +288,11 @@ export function buildBridge(m) {
     if (sg) {
       // Prawdziwa siatka terenu z NMT wokół mostu (dolina, skarpy, koryto) + ortofotomapa
       const frame = orthoFrame(m.site, sg.x0, sg.x1, Math.max(Math.abs(sg.z0), Math.abs(sg.z1)));
-      outer.add(gridMesh(sg, frame, gr));
+      outer.add(gridMesh(sg, frame, gr, g.water ? g.waterRel : null));
     } else {
       // Starszy projekt (tylko profil wzdłuż osi): pas terenu wyciągnięty w poprzek
       const frame = photo ? orthoFrame(m.site, -60, L + 60, 100) : null;
-      outer.add(terrainMesh(gr, -60, L + 60, Math.max(0.5, (L + 120) / 300), 200, frame));
+      outer.add(terrainMesh(gr, -60, L + 60, Math.max(0.5, (L + 120) / 300), 200, frame, g.water ? g.waterRel : null));
     }
     // Woda jako osobna powierzchnia na wybranym poziomie (średni / Q10% / Q1% / Q0,2% / własny).
     // Teren wyższy niż woda sam ją przykrywa, więc widać dokładnie zalaną część doliny.

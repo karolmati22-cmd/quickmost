@@ -260,11 +260,17 @@ if (geoOk) {
   ok('geoportal: siatka terenu wokół mostu pobrana', wst.grid);
   ok('geoportal: strefy powodziowe (Q1%) i woda ustawiona na Q1%', wst.flood && wst.flood.levels.q1 && wst.mode === 'q1', JSON.stringify(wst.flood && wst.flood.levels));
   ok('geoportal: poziom wody widoczny w formularzu i na rysunku', await page.isVisible('[data-key="water.mode"]') && (await page.locator('#elev .water-t').count()) > 0);
-  const orthoOk = await page.waitForFunction(() => window.__qm.ortho.loaded > 0, null, { timeout: 30000 }).then(() => true, () => false);
-  ok('geoportal: ortofotomapa wczytana jako tekstura terenu 3D', orthoOk, JSON.stringify(await page.evaluate(() => window.__qm.ortho)));
   await page.click('.seg-b[data-view="3d"]');
   await page.waitForTimeout(1500);
+  ok('3D: przełącznik terenu Kolory/Zdjęcie widoczny, domyślnie Kolory',
+    await page.isVisible('#terrainSeg') && await page.getAttribute('[data-terrain="kolory"]', 'class').then(c => c.includes('active')));
+  await page.screenshot({ path: OUT + 'app_teren_3d_kolory.png' });
+  await page.click('[data-terrain="zdjecie"]');
+  const orthoOk = await page.waitForFunction(() => window.__qm.ortho.loaded > 0, null, { timeout: 30000 }).then(() => true, () => false);
+  ok('geoportal: ortofotomapa wczytana jako tekstura terenu 3D (tryb Zdjęcie)', orthoOk, JSON.stringify(await page.evaluate(() => window.__qm.ortho)));
+  await page.waitForTimeout(800);
   await page.screenshot({ path: OUT + 'app_teren_3d.png' });
+  await page.click('[data-terrain="kolory"]');
   await page.click('.seg-b[data-view="all"]');
   await page.click('[data-draw="plan"]');
   await page.waitForTimeout(4000);   // ortofotomapa i działki z Geoportalu

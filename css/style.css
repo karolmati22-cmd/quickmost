@@ -269,6 +269,9 @@ body:not(.has-water) .water-only, body:not(.water-manual) .water-manual { displa
 .mini-seg { display: inline-flex; background: var(--bg); border-radius: 7px; padding: 2px; gap: 2px; }
 .mini-b { font: inherit; font-size: 12px; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: 3px 9px; border-radius: 5px; cursor: pointer; }
 .mini-b.active { background: #fff; color: var(--navy); box-shadow: 0 1px 2px #0002; }
+.card-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.card-tools .btn { margin-left: 0; }
+.card-tools [hidden] { display: none; }
 .card.plan-mode .elev-only, .card.plan-mode .hint { display: none; }
 .plan-grass { fill: #b9cf9c; }
 .plan-road { fill: #6b6e73; }

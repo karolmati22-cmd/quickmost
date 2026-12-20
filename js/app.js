@@ -10,7 +10,7 @@ import { bridgeDXF } from './dxf.js';
 import { renderPlan } from './plan.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
-import { createView3D, orthoState } from './view3d.js';
+import { createView3D, orthoState, getTerrainStyle } from './view3d.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -151,6 +151,10 @@ const v3d = createView3D($('#view3d'));
 setupElevation(elev, () => model, (m, o) => setModel(m, { commit: !!o.commit, live: !!o.live }));
 $('#showMoments').addEventListener('change', () => render());
 $('#btnCam').addEventListener('click', () => v3d.resetCamera(model));
+// Teren z Geoportalu w 3D: proste kolory (domyślnie) albo zdjęcie lotnicze; wybór pamięta przeglądarka
+const markTerrain = () => $$('[data-terrain]').forEach(x => x.classList.toggle('active', x.dataset.terrain === getTerrainStyle()));
+markTerrain();
+$$('[data-terrain]').forEach(b => b.addEventListener('click', () => { v3d.setTerrainStyle(b.dataset.terrain, model); markTerrain(); }));
 $$('.seg-b').forEach(b => b.addEventListener('click', () => {
   $$('.seg-b').forEach(x => x.classList.toggle('active', x === b));
   $('.editor').className = 'editor view-' + b.dataset.view;
@@ -189,6 +193,7 @@ function render(live = false) {
   // 3D przebudowujemy najwyżej raz na klatkę (przy przeciąganiu jest dużo zdarzeń)
   cancelAnimationFrame(raf3d);
   raf3d = requestAnimationFrame(() => v3d.update(model));
+  $('#terrainSeg').hidden = !(model.site && model.terrain);
   syncForm();
   renderResults(k, env, live);
   $('#btnUndo').disabled = hIdx === 0;
