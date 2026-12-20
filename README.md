@@ -56,6 +56,11 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   płyty bez strzemion (V_Rd,c); gdy nie wystarcza — ostrzeżenie o potrzebie zbrojenia na ścinanie.
 - **Wykres „z czego składa się koszt”**: ustrój nośny, podpory, przyczółki, wyposażenie, rezerwa.
 - Siła tnąca sprawdzana w odległości d ≈ 0,9·h od osi podpory (jak pozwala EC2).
+- Wykrywanie wody z profilu NMT (najdłuższy płaski, najniższy odcinek ≥ 1,5 m poniżej przyczółków) → przeszkoda
+  „rzeka” ustawiana automatycznie (można odznaczyć).
+- Przewyższenie pionowe elewacji (×1,5–6) dla długich, niskich mostów — opisane na rysunku.
+- Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
+  na średnich ekranach pasek przycisków przewija się zamiast chować przyciski.
 
 ## Przepisy (sprawdzone 2026-12-18 w tekście aktu z API Sejmu)
 

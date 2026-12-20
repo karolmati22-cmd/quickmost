@@ -111,6 +111,30 @@ export function toTerrain(profile, L) {
   return { h0: Math.round(h0 * 100) / 100, terrain: pts, length: Math.round(L * 100) / 100 };
 }
 
+// Wykrycie wody pod mostem z profilu NMT: nad wodą NMT pokazuje (prawie) płaskie lustro wody,
+// więc szukamy najdłuższego ciągłego odcinka w obrębie mostu, gdzie teren jest najwyżej 0,3 m nad minimum
+// i jest wyraźnie (≥ 1,5 m) niżej niż teren przy przyczółkach. Zwraca {center, width} albo null.
+export function detectWater(profile, L) {
+  const inBridge = profile.filter(p => p.s >= 0 && p.s <= L);
+  if (inBridge.length < 5) return null;
+  const hmin = Math.min(...inBridge.map(p => p.h));
+  const ends = Math.min(interp(profile.map(p => [p.s, p.h]), 0), interp(profile.map(p => [p.s, p.h]), L));
+  if (ends - hmin < 1.5) return null;                       // brak wyraźnego obniżenia — raczej nie rzeka
+  let best = null, start = null;
+  inBridge.forEach((p, i) => {
+    const low = p.h <= hmin + 0.3;
+    if (low && start === null) start = p.s;
+    const last = i === inBridge.length - 1;
+    if (start !== null && (!low || last)) {
+      const end = low ? p.s : inBridge[i - 1].s;
+      if (!best || end - start > best.end - best.start) best = { start, end };
+      start = null;
+    }
+  });
+  if (!best || best.end - best.start < 3) return null;      // za wąskie na rzekę
+  return { center: Math.round((best.start + best.end) / 2 * 2) / 2, width: Math.round((best.end - best.start) * 2) / 2 };
+}
+
 export function interp(pts, x) {
   if (!pts || !pts.length) return 0;
   if (x <= pts[0][0]) return pts[0][1];

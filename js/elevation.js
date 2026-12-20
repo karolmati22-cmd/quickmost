@@ -72,7 +72,13 @@ function toModel(svg, ev) {
   const pt = svg.createSVGPoint();
   pt.x = ev.clientX; pt.y = ev.clientY;
   const p = pt.matrixTransform(svg.querySelector('#world').getScreenCTM().inverse());
-  return { x: p.x, y: -p.y };
+  return { x: p.x, y: -p.y / (Number(svg.dataset.kv) || 1) };   // z przewyższeniem: wysokość w metrach
+}
+
+// Przewyższenie pionowe: długi, niski most byłby na rysunku płaską kreską — wtedy wysokości rysujemy ×kv.
+export function verticalExaggeration(w, hModel) {
+  const r = w / Math.max(1, hModel);
+  return r > 10 ? Math.min(6, Math.round(r / 10 * 2) / 2) : 1;
 }
 
 export function renderElevation(svg, m, env, { showMoments = true, interactive = true } = {}) {
@@ -85,18 +91,25 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   for (let x = x0; x <= x0 + w; x += Math.max(0.5, w / 300)) { const z = g.groundAt(x); gMin = Math.min(gMin, z); gMax = Math.max(gMax, z); }
   const top = Math.max(g.levelAt(0), g.levelAt(g.L), gMax) + 4;
   const groundDepth = 6;
-  const momH = showMoments && env ? 14 : 0;
-  const yBot = -gMin + groundDepth;                    // dół rysunku terenu (współrzędne SVG)
-  const yTop = -top, hView = top + yBot + momH;
+  const kv = verticalExaggeration(w, top - (gMin - groundDepth));
+  kvCur = kv;
+  svg.dataset.kv = kv;
+  const Y = y => -y * kv;                              // y w górę (metry) -> y SVG w dół, z przewyższeniem
+  const H = v => v * kv;                               // wysokość w metrach -> jednostki SVG
+  const momH = showMoments && env ? H(14) : 0;
+  const yBot = Y(gMin - groundDepth);                  // dół rysunku terenu (współrzędne SVG)
+  const yTop = Y(top), hView = yBot - yTop + momH;
   svg.setAttribute('viewBox', `${x0} ${yTop} ${w} ${hView}`);
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  // --u = ile metrów rysunku przypada na 1 piksel ekranu; dzięki temu napisy i uchwyty
+  // --u = ile jednostek rysunku przypada na 1 piksel ekranu; dzięki temu napisy i uchwyty
   // mają stałą wielkość na ekranie niezależnie od długości mostu i rozmiaru okna
   const u = metresPerPx(svg, w, hView);
   svg.style.setProperty('--u', u.toFixed(4));
-  hScale = u * 14;
+  // na ekranie dotykowym uchwyty większe (łatwiej trafić palcem)
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  hScale = u * (coarse ? 20 : 14);
   const world = el('g', { id: 'world' }, svg);
-  const Y = y => -y; // y w górę -> y SVG w dół
+  if (kv > 1) txt(world, x0 + u * 8, yBot - u * 6, `przewyższenie pionowe ×${String(kv).replace('.', ',')}`, 'lbl small muted');
 
   // Teren (płaski albo profil z Geoportalu) i przeszkoda
   const ob = m.obstacle || { type: 'brak' };
@@ -109,7 +122,7 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     el('path', { d: `M${x0},${yBot} L${surf.join(' L')} L${x0 + w},${yBot} Z`, class: 'ground' }, world);
     el('path', { d: `M${surf.join(' L')}`, class: 'ground-line' }, world);
   } else {
-    el('rect', { x: x0, y: 0, width: w, height: groundDepth, class: 'ground' }, world);
+    el('rect', { x: x0, y: 0, width: w, height: H(groundDepth), class: 'ground' }, world);
   }
   if (ob.type === 'rzeka') {
     const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
@@ -118,17 +131,17 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
       // niebieskim pasem na najniższym poziomie w obrębie przeszkody
       let zl = Infinity;
       for (let x = a; x <= b; x += 0.5) zl = Math.min(zl, gr(x));
-      el('rect', { x: a, y: Y(zl + 0.3), width: ob.width, height: 0.6, class: 'water' }, world);
+      el('rect', { x: a, y: Y(zl + 0.3), width: ob.width, height: H(0.6), class: 'water' }, world);
     } else {
-      el('path', { d: `M${a - 2},0 L${a + 1.5},2.5 L${b - 1.5},2.5 L${b + 2},0 Z`, class: 'river-bed' }, world);
-      el('path', { d: `M${a - 1.2},0.6 L${b + 1.2},0.6 L${b - 1.5},2.5 L${a + 1.5},2.5 Z`, class: 'water' }, world);
+      el('path', { d: `M${a - 2},0 L${a + 1.5},${H(2.5)} L${b - 1.5},${H(2.5)} L${b + 2},0 Z`, class: 'river-bed' }, world);
+      el('path', { d: `M${a - 1.2},${H(0.6)} L${b + 1.2},${H(0.6)} L${b - 1.5},${H(2.5)} L${a + 1.5},${H(2.5)} Z`, class: 'water' }, world);
     }
   } else if (ob.type === 'droga' || ob.type === 'droga_as') {
     const a = ob.center - ob.width / 2;
     const z = gr(ob.center);
-    el('rect', { x: a, y: Y(z) - 0.05, width: ob.width, height: 0.35, class: 'road-under' }, world);
+    el('rect', { x: a, y: Y(z) - H(0.05), width: ob.width, height: H(0.35), class: 'road-under' }, world);
     // skrajnia (wymagany prześwit) jako przerywany prostokąt
-    el('rect', { x: a, y: Y(z + ob.clearance), width: ob.width, height: ob.clearance, class: 'clearance' }, world);
+    el('rect', { x: a, y: Y(z + ob.clearance), width: ob.width, height: H(ob.clearance), class: 'clearance' }, world);
     // napis w prawym dolnym rogu skrajni (linia prześwitu jest przy lewej krawędzi)
     txt(world, a + ob.width - 0.4, Y(z + 0.4), `skrajnia ${fmt(ob.clearance)} m`, 'lbl small muted end');
   }
@@ -144,8 +157,8 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   [[0, -1], [g.L, 1]].forEach(([x, s]) => {
     const xa = s < 0 ? x - 3 : x;
     const bot = g.bottomAt(x), z = gr(x);
-    el('rect', { x: xa, y: Y(bot), width: 3, height: Math.max(0.3, bot - z + 1), class: 'concrete' }, world);
-    el('rect', { x: s < 0 ? x - 4.5 : x - 1.5, y: Y(z) + 1, width: 6, height: 1.5, class: 'concrete dark' }, world);
+    el('rect', { x: xa, y: Y(bot), width: 3, height: H(Math.max(0.3, bot - z + 1)), class: 'concrete' }, world);
+    el('rect', { x: s < 0 ? x - 4.5 : x - 1.5, y: Y(z - 1), width: 6, height: H(1.5), class: 'concrete dark' }, world);
     // nasyp za przyczółkiem (do terenu)
     const xe = s < 0 ? x - pad : x + pad, xi = s < 0 ? xa : xa + 3;
     el('path', { d: `M${xi},${Y(bot)} L${xe},${Y(bot)} L${xe},${Y(gr(xe))} L${xi},${Y(z)} Z`, class: 'embankment' }, world);
@@ -155,9 +168,9 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   g.supports.slice(1, -1).forEach((x, i) => {
     const pierT = g.isFoot ? 0.6 : 1.0;
     const bot = g.bottomAt(x), z = gr(x);
-    el('rect', { x: x - pierT / 2, y: Y(bot), width: pierT, height: Math.max(0.2, bot - z + 1), class: 'concrete' }, world);
-    el('rect', { x: x - 2, y: Y(z) + 1, width: 4, height: 1.5, class: 'concrete dark' }, world);
-    el('rect', { x: x - 0.9, y: Y(bot), width: 1.8, height: 0.6, class: 'concrete dark' }, world);
+    el('rect', { x: x - pierT / 2, y: Y(bot), width: pierT, height: H(Math.max(0.2, bot - z + 1)), class: 'concrete' }, world);
+    el('rect', { x: x - 2, y: Y(z - 1), width: 4, height: H(1.5), class: 'concrete dark' }, world);
+    el('rect', { x: x - 0.9, y: Y(bot), width: 1.8, height: H(0.6), class: 'concrete dark' }, world);
   });
 
   // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar
@@ -173,9 +186,9 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   g.spans.forEach((s, i) => {
     const a = g.supports[i], b = g.supports[i + 1];
     el('line', { x1: a, y1: dimY, x2: b, y2: dimY, class: 'dim' }, world);
-    el('line', { x1: a, y1: dimY - 0.5, x2: a, y2: dimY + 0.5, class: 'dim' }, world);
-    el('line', { x1: b, y1: dimY - 0.5, x2: b, y2: dimY + 0.5, class: 'dim' }, world);
-    if (s / u > 48) txt(world, (a + b) / 2, dimY - 0.5, `${fmt(s)} m`, 'lbl center dimtxt'); // napis tylko, gdy się zmieści
+    el('line', { x1: a, y1: dimY - u * 5, x2: a, y2: dimY + u * 5, class: 'dim' }, world);
+    el('line', { x1: b, y1: dimY - u * 5, x2: b, y2: dimY + u * 5, class: 'dim' }, world);
+    if (s / u > 48) txt(world, (a + b) / 2, dimY - u * 4, `${fmt(s)} m`, 'lbl center dimtxt'); // napis tylko, gdy się zmieści
   });
   if (g.grade) txt(world, g.supports[1] / 2, Y(lev(g.supports[1] / 2) - g.depth) + u * 14, `spadek ${fmt(g.grade)}%`, 'lbl small center muted');
 
@@ -199,7 +212,7 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   if (momH && env) {
     const base = yBot + momH / 2;
     const maxAbs = Math.max(env.MEdPos, -env.MEdNeg, 1);
-    const k = (momH / 2 - 1.5) / maxAbs;
+    const k = (momH * 0.4) / maxAbs;
     const pts = env.points;
     const path = key => 'M' + pts.map(p => `${p.X},${base + p[key] * k}`).join(' L') + ` L${pts[pts.length - 1].X},${base} L${pts[0].X},${base} Z`;
     el('path', { d: path('max'), class: 'm-pos' }, world);
@@ -221,10 +234,10 @@ export function metresPerPx(svg, w, h) {
   return Math.max(w / r.width, h / r.height); // tryb "meet": decyduje ciaśniejszy wymiar
 }
 
-let hScale = 1;
+let hScale = 1, kvCur = 1;
 function handle(parent, x, y, kind, idx, title, vertical = false) {
   const gEl = el('g', { 'data-handle': kind, 'data-idx': idx, class: 'handle' + (vertical ? ' vertical' : ''),
-    transform: `translate(${x},${-y}) scale(${hScale})` }, parent);
+    transform: `translate(${x},${-y * kvCur}) scale(${hScale})` }, parent);
   el('circle', { cx: 0, cy: 0, r: 0.9 }, gEl);
   el('path', { d: vertical ? 'M0,-0.5 l-0.33,0.33 m0.33,-0.33 l0.33,0.33 M0,0.5 l-0.33,-0.33 m0.33,0.33 l0.33,-0.33'
     : 'M-0.5,0 l0.33,-0.33 m-0.33,0.33 l0.33,0.33 M0.5,0 l-0.33,-0.33 m0.33,0.33 l-0.33,0.33', class: 'arrows' }, gEl);

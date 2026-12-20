@@ -146,6 +146,13 @@ $$('.seg-b').forEach(b => b.addEventListener('click', () => {
   $('.editor').className = 'editor view-' + b.dataset.view;
   render(); // rysunki zmieniły rozmiar — napisy trzeba przeskalować
 }));
+// Telefon: dolne zakładki (na komputerze ukryte przez CSS)
+document.body.dataset.mtab = 'draw';
+$$('[data-mtab]').forEach(b => b.addEventListener('click', () => {
+  document.body.dataset.mtab = b.dataset.mtab;
+  $$('[data-mtab]').forEach(x => x.classList.toggle('active', x === b));
+  if (b.dataset.mtab === '3d') requestAnimationFrame(() => v3d.resetCamera(model));
+}));
 // Zmiana rozmiaru okna: przerysuj (najwyżej raz na klatkę)
 let rafResize = 0;
 new ResizeObserver(() => { cancelAnimationFrame(rafResize); rafResize = requestAnimationFrame(() => render()); }).observe($('.views'));
@@ -169,6 +176,7 @@ function render(live = false) {
 function renderResults(k, env, live) {
   const g = k.g;
   $('#costTotal').textContent = C.fmtPLN(k.total);
+  $('#mtCost').textContent = k.total >= 1e6 ? `${fmt(k.total / 1e6, 1)} mln zł` : `${fmt(k.total / 1e3, 0)} tys. zł`;
   $('#costPer').textContent = `${C.fmtPLN(k.perM2)} / m² pomostu · netto, z rezerwą 15%`;
   const bm = g.isFoot ? C.BENCHMARK.foot : C.BENCHMARK.road;
   $('#costBench').textContent = `Dla porównania ${bm.text}. Ten szacunek obejmuje sam obiekt — bez dojazdów, objazdu, rozbiórki i projektu.`;

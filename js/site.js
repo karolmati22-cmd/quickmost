@@ -79,6 +79,7 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
   function showResult() {
     const { Lm, profile, parcels } = fetched;
     const hs = profile.map(p => p.h), hmin = Math.min(...hs), hmax = Math.max(...hs);
+    const water = G.detectWater(profile, Lm);
     const s0 = profile[0].s, s1 = profile[profile.length - 1].s;
     const W = 520, H = 120, sx = s => (s - s0) / (s1 - s0) * W, sy = h => H - 8 - (h - hmin) / Math.max(1, hmax - hmin) * (H - 24);
     const path = profile.map((p, i) => `${i ? 'L' : 'M'}${sx(p.s).toFixed(1)},${sy(p.h).toFixed(1)}`).join(' ');
@@ -89,7 +90,10 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
         <line x1="${sx(0)}" x2="${sx(Lm)}" y1="10" y2="10" stroke="#f08a3c" stroke-width="3"/>
         <text x="4" y="22" class="t">${fmt(hmax)} m n.p.m.</text><text x="4" y="${H - 12}" class="t">${fmt(hmin)} m n.p.m.</text>
         <text x="${sx(Lm / 2)}" y="24" class="t" text-anchor="middle">most ${fmt(Lm)} m</text>
+        ${water ? `<rect x="${sx(water.center - water.width / 2)}" y="${sy(hmin) - 4}" width="${sx(water.center + water.width / 2) - sx(water.center - water.width / 2)}" height="5" fill="#4a90c2"/>` : ''}
       </svg>
+      <label class="chk site-water"><input type="checkbox" id="siteWater" ${water ? 'checked' : 'disabled'}>
+        ${water ? `wykryto wodę: ok. ${fmt(water.width)} m szerokości, ${fmt(water.center)} m od początku — ustaw jako przeszkodę „rzeka”` : 'nie wykryto wody pod mostem (przeszkodę ustawisz ręcznie)'}</label>
       <div class="site-parcels"><b>Działki pod mostem (${parcels.length}):</b>
         ${parcels.length ? `<ul>${parcels.map(p => `<li>${esc(p.nr)} — obręb ${esc(p.obreb)}, ${esc(p.gmina)} <span class="hint">(${esc(p.id)})</span></li>`).join('')}</ul>` : '<p class="hint">Nie znaleziono działek (np. teren wód lub brak danych).</p>'}
       </div>`;
@@ -103,6 +107,12 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       m.spans = fitSpans(m.spans, fetched.Lm, (C.TYPES[m.type] || C.TYPES.zelbet).maxSpan);
       const oldL = getModel().spans.reduce((a, b) => a + b, 0), k = fetched.Lm / oldL;
       if (m.obstacle) { m.obstacle.center = Math.round(m.obstacle.center * k * 2) / 2; m.obstacle.width = Math.round(m.obstacle.width * k * 2) / 2; }
+    }
+    // rzeka wykryta z profilu terenu -> ustaw przeszkodę (zachowaj wymagany prześwit, jeśli była rzeką)
+    const water = G.detectWater(fetched.profile, fetched.Lm);
+    if (water && $('#siteWater').checked) {
+      const keep = m.obstacle && m.obstacle.type === 'rzeka' ? m.obstacle.clearance : C.OBSTACLES.rzeka.clearance;
+      m.obstacle = { type: 'rzeka', center: water.center, width: water.width, clearance: keep };
     }
     m.terrain = t.terrain;
     m.site = { a: pts[0], b: pts[1], h0: t.h0, length: t.length, parcels: fetched.parcels, date: new Date().toISOString().slice(0, 10),

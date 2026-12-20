@@ -36,6 +36,18 @@ near('profil: wysokość odniesienia h0', t.h0, 100, 1e-9);
 near('profil: dh w środku', G.interp(t.terrain, 10), -5, 1e-9);
 near('profil: interpolacja', G.interp(t.terrain, 5), -2.5, 1e-9);
 
+// wykrywanie wody: dolina z płaskim dnem 20–40 m na moście 60 m
+{
+  const prof = [];
+  for (let s = -10; s <= 70; s += 1) prof.push({ s, h: s < 15 ? 100 : s < 20 ? 100 - (s - 15) : s <= 40 ? 95 : s < 45 ? 95 + (s - 40) : 100 });
+  const w = G.detectWater(prof, 60);
+  near('woda: środek koryta', w ? w.center : -1, 30, 0.6);
+  near('woda: szerokość koryta', w ? w.width : -1, 20, 1.1);
+  const flat = prof.map(p => ({ s: p.s, h: 100 + p.s * 0.01 }));
+  console.log(`${G.detectWater(flat, 60) === null ? 'OK  ' : 'FAIL'} woda: płaski teren -> brak rzeki`);
+  if (G.detectWater(flat, 60) !== null) fails++;
+}
+
 if (process.argv.includes('--online')) {
   // Dokładny test przeliczenia: ten sam wierzchołek działki pobrany z ULDK w EPSG:4326 i w EPSG:2180
   const u = 'https://uldk.gugik.gov.pl/?request=GetParcelById&id=146510_8.0607.3/3&result=geom_wkt&srid=';

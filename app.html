@@ -173,7 +173,12 @@
 
 <div id="toast" class="toast" role="status"></div>
 <div id="report" class="report" aria-hidden="true"></div>
-<div class="mobile-note">Edytor działa najlepiej na komputerze — na telefonie zobaczysz tylko podgląd.</div>
+<nav class="mtabs" aria-label="Zakładki">
+  <button data-mtab="params">Parametry</button>
+  <button data-mtab="draw" class="active">Rysunek</button>
+  <button data-mtab="3d">3D</button>
+  <button data-mtab="results">Wyniki<small id="mtCost"></small></button>
+</nav>
 
 <!-- import map: mówi przeglądarce, gdzie leży biblioteka "three" (lokalna kopia, bez internetu) -->
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>

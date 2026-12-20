@@ -20,7 +20,13 @@ page.on('pageerror', e => errors.push('pageerror: ' + e.message));
 page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 
 async function dragHandle(selector, dx, dy = 0) {
-  const box = await page.locator(selector).first().boundingBox();
+  // rysunek bywa właśnie przerysowywany (np. po zmianie rozmiaru) — wtedy element znika na chwilę; ponów
+  let box = null;
+  for (let i = 0; i < 10 && !box; i++) {
+    await page.waitForTimeout(150);
+    box = await page.locator(selector).first().boundingBox().catch(() => null);
+  }
+  if (!box) throw new Error('Nie znaleziono uchwytu: ' + selector);
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -241,6 +247,9 @@ if (geoOk) {
   const sp = await page.evaluate(() => window.__qm.model.spans);
   ok('geoportal: teren wstawiony, długość ~841 m, działki zapisane', st.t > 100 && Math.abs(st.L - 841) < 2 && st.p > 0, JSON.stringify(st));
   ok('geoportal: przęsła dobrane do typu (≤ 1,2 × 80 m)', Math.max(...sp) <= 96, JSON.stringify(sp));
+  const obw = await page.evaluate(() => window.__qm.model.obstacle);
+  ok('geoportal: Wisła wykryta jako przeszkoda „rzeka”', obw.type === 'rzeka' && obw.width > 100, JSON.stringify(obw));
+  ok('geoportal: elewacja z przewyższeniem pionowym', Number(await page.evaluate(() => document.querySelector('#elev').dataset.kv)) > 1);
   await page.screenshot({ path: OUT + 'app_teren.png' });
   await page.evaluate(() => window.__qm_report());
   await page.emulateMedia({ media: 'print' });
@@ -255,6 +264,41 @@ await page.click('[data-tpl="wiadukt"]');
 await page.setViewportSize({ width: 1500, height: 1900 });
 await page.waitForTimeout(800);
 await page.screenshot({ path: OUT + 'app_tall.png' });
+
+// ---------- Telefon (390×844, ekran dotykowy) ----------
+{
+  const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const mp = await mctx.newPage();
+  mp.on('pageerror', e => errors.push('mobile pageerror: ' + e.message));
+  await mp.goto(BASE + '/app.html');
+  await mp.waitForTimeout(1200);
+  ok('telefon: dolne zakładki widoczne', await mp.isVisible('.mtabs'));
+  ok('telefon: na starcie widać rysunek, nie panele', await mp.isVisible('#elev') && !(await mp.isVisible('.params')));
+  const ebox = await mp.locator('#elev').boundingBox();
+  ok('telefon: rysunek zajmuje szerokość ekranu', ebox && ebox.width > 340, JSON.stringify(ebox && { w: Math.round(ebox.width), h: Math.round(ebox.height) }));
+  await mp.screenshot({ path: OUT + 'tel_rysunek.png' });
+  // przeciągnięcie podpory palcem (zdarzenia wskaźnika)
+  const s0m = await mp.evaluate(() => window.__qm.model.spans[0]);
+  const hb = await mp.locator('#elev [data-handle="pier"]').first().boundingBox();
+  await mp.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await mp.mouse.down();
+  for (let i = 1; i <= 6; i++) await mp.mouse.move(hb.x + hb.width / 2 + i * 6, hb.y + hb.height / 2);
+  await mp.mouse.up();
+  ok('telefon: przeciąganie podpory działa', (await mp.evaluate(() => window.__qm.model.spans[0])) !== s0m);
+  await mp.tap('[data-mtab="params"]');
+  await mp.waitForTimeout(300);
+  ok('telefon: zakładka Parametry', await mp.isVisible('[data-key="deckLevel"]') && !(await mp.isVisible('#elev')));
+  await mp.screenshot({ path: OUT + 'tel_parametry.png' });
+  await mp.tap('[data-mtab="3d"]');
+  await mp.waitForTimeout(800);
+  const cbox = await mp.locator('#view3d canvas').boundingBox();
+  ok('telefon: zakładka 3D — model na cały ekran', cbox && cbox.height > 500, JSON.stringify(cbox && { w: Math.round(cbox.width), h: Math.round(cbox.height) }));
+  await mp.screenshot({ path: OUT + 'tel_3d.png' });
+  await mp.tap('[data-mtab="results"]');
+  await mp.waitForTimeout(300);
+  ok('telefon: zakładka Wyniki + koszt na przycisku', await mp.isVisible('#costTotal') && /zł/.test(await mp.textContent('#mtCost')));
+  await mp.screenshot({ path: OUT + 'tel_wyniki.png' });
+  await mctx.close();
+}
 
 ok('brak błędów JS w konsoli', errors.length === 0, errors.join(' | '));
 await browser.close();
