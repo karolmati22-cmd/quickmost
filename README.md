@@ -75,6 +75,10 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   sprawdzone 2026-12-20); poziom wody = najwyższy teren (NMT) w zasięgu zalewu, granice dosiadane połowieniem.
   Woda tylko w zasięgu zalewu (tereny za wałami nie są zalewane). Prześwit liczony nad wodą; ostrzeżenie, gdy zalew
   sięga przyczółka. Orientacyjnie — rzędne do projektu z operatu hydrologicznego.
+- **Rzut z góry** (`js/plan.js`): przełącznik „Elewacja / Rzut z góry” nad rysunkiem. Pomost z jezdnią, chodnikami
+  i liniami pasów, podpory (ukośne przy skosie), przyczółki, oś, przeszkoda, zasięg wody, podziałka.
+  Z lokalizacją z Geoportalu rzut leży na ortofotomapie z działkami (WMS ORTO + KIEG, EPSG:3857), północ u góry.
+  Rzut jest też w raporcie PDF.
 - **Podgląd linku** (Open Graph): `img/og.png` 1200×630 i opisy w `index.html` / `app.html`.
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;

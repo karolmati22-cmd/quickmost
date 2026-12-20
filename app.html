@@ -99,11 +99,14 @@
   <section class="views">
     <div class="card elev">
       <div class="card-h">
-        <span>Elewacja</span>
-        <label class="chk"><input type="checkbox" id="showMoments" checked> momenty</label>
+        <span class="mini-seg" role="tablist" aria-label="Rysunek">
+          <button class="mini-b active" data-draw="elev">Elewacja</button><button class="mini-b" data-draw="plan">Rzut z góry</button>
+        </span>
+        <label class="chk elev-only"><input type="checkbox" id="showMoments" checked> momenty</label>
         <span class="hint">Shift = bez przyciągania</span>
       </div>
       <svg id="elev" class="drawing"></svg>
+      <svg id="plan" class="drawing" hidden></svg>
     </div>
     <div class="bottom">
       <div class="card sect">

@@ -266,6 +266,11 @@ if (geoOk) {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: OUT + 'app_teren_3d.png' });
   await page.click('.seg-b[data-view="all"]');
+  await page.click('[data-draw="plan"]');
+  await page.waitForTimeout(4000);   // ortofotomapa i działki z Geoportalu
+  ok('rzut z góry na ortofotomapie (2 warstwy z Geoportalu)', (await page.locator('#plan image').count()) === 2);
+  await page.screenshot({ path: OUT + 'app_rzut_geo.png' });
+  await page.click('[data-draw="elev"]');
   await page.screenshot({ path: OUT + 'app_teren.png' });
   await page.evaluate(() => window.__qm_report());
   await page.emulateMedia({ media: 'print' });
@@ -293,6 +298,11 @@ await page.press('[data-key="skew"]', 'Enter');
 await page.waitForTimeout(600);
 ok('skos: 25° w modelu i ostrzeżenie', await page.evaluate(() => window.__qm.model.skew === 25) && (await page.textContent('#checks')).includes('Skos 25'));
 await page.screenshot({ path: OUT + 'app_skos.png' });
+await page.click('[data-draw="plan"]');
+await page.waitForTimeout(400);
+ok('rzut z góry: pomost, podpory i przeszkoda', (await page.locator('#plan .plan-deck').count()) === 1 && (await page.locator('#plan .plan-pier').count()) === 2 && await page.isVisible('#plan'));
+await page.screenshot({ path: OUT + 'app_rzut.png' });
+await page.click('[data-draw="elev"]');
 const [dxf] = await Promise.all([page.waitForEvent('download'), page.click('#btnDxf')]);
 const dxfTxt = (await import('fs')).readFileSync(await dxf.path(), 'utf8');
 ok('DXF: plik z sekcjami i warstwami', dxfTxt.includes('AC1009') && dxfTxt.includes('QM_KONSTR') && dxfTxt.trim().endsWith('EOF'), dxf.suggestedFilename());

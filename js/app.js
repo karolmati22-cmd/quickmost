@@ -7,6 +7,7 @@ import { setupVariants } from './variants.js';
 import { setupHelp, q as helpQ } from './help.js';
 import { costChartHTML } from './chart.js';
 import { bridgeDXF } from './dxf.js';
+import { renderPlan } from './plan.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D, orthoState } from './view3d.js';
@@ -155,6 +156,17 @@ $$('.seg-b').forEach(b => b.addEventListener('click', () => {
   $('.editor').className = 'editor view-' + b.dataset.view;
   render(); // rysunki zmieniły rozmiar — napisy trzeba przeskalować
 }));
+// Elewacja albo rzut z góry (w tym samym okienku rysunku)
+let drawMode = 'elev';
+$$('[data-draw]').forEach(b => b.addEventListener('click', () => {
+  drawMode = b.dataset.draw;
+  $$('[data-draw]').forEach(x => x.classList.toggle('active', x === b));
+  $('#elev').hidden = drawMode !== 'elev';
+  $('#plan').hidden = drawMode !== 'plan';
+  $('.card.elev').classList.toggle('plan-mode', drawMode === 'plan');
+  render();
+}));
+
 // Telefon: dolne zakładki (na komputerze ukryte przez CSS)
 document.body.dataset.mtab = 'draw';
 $$('[data-mtab]').forEach(b => b.addEventListener('click', () => {
@@ -170,7 +182,8 @@ let raf3d = 0;
 function render(live = false) {
   const env = C.envelope(model);
   const k = C.costs(model);
-  renderElevation(elev, model, env, { showMoments: $('#showMoments').checked });
+  if (drawMode === 'plan') renderPlan($('#plan'), model);
+  else renderElevation(elev, model, env, { showMoments: $('#showMoments').checked });
   renderSection(sect, model);
   // 3D przebudowujemy najwyżej raz na klatkę (przy przeciąganiu jest dużo zdarzeń)
   cancelAnimationFrame(raf3d);

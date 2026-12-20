@@ -6,6 +6,7 @@ import { renderSection } from './section.js';
 
 import { costChartHTML } from './chart.js';
 import { siteMapUrls } from './site.js';
+import { renderPlan } from './plan.js';
 
 const fmt = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -69,6 +70,8 @@ export function buildReport(container, m, png3d) {
 
   <h2>Elewacja i obwiednia momentów</h2>
   <svg class="r-elev drawing"></svg>
+  <h2>Rzut z góry</h2>
+  <svg class="r-plan drawing"></svg>
   <div class="r-row">
     <div class="r-col"><h2>Przekrój poprzeczny</h2><svg class="r-sect drawing"></svg></div>
     <div class="r-col"><h2>Model 3D</h2>${png3d ? `<img class="r-3d" src="${png3d}" alt="Widok 3D">` : '<p class="r-small">Brak obrazu — przełącz widok na „3D” lub „Rysunek + 3D” i wygeneruj raport ponownie.</p>'}</div>
@@ -109,4 +112,5 @@ export function buildReport(container, m, png3d) {
   `;
   renderElevation(container.querySelector('.r-elev'), m, env, { showMoments: true, interactive: false });
   renderSection(container.querySelector('.r-sect'), m);
+  renderPlan(container.querySelector('.r-plan'), m);
 }
