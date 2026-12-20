@@ -79,6 +79,20 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   i liniami pasów, podpory (ukośne przy skosie), przyczółki, oś, przeszkoda, zasięg wody, podziałka.
   Z lokalizacją z Geoportalu rzut leży na ortofotomapie z działkami (WMS ORTO + KIEG, EPSG:3857), północ u góry.
   Rzut jest też w raporcie PDF.
+- **Most z dokumentów przetargu** (przycisk „Przetarg”, `js/tender.js`, `js/tenderui.js`, `js/docread.js`):
+  wczytanie OPZ / SWZ / PFU w PDF (pdf.js, `vendor/pdfjs/`), DOCX albo TXT, albo wklejony tekst — wszystko
+  w przeglądarce, nic nie jest wysyłane. Wyszukuje m.in. rodzaj obiektu, konstrukcję, przeszkodę, układ przęseł,
+  szerokości jezdni i chodników, skos, prześwit, działki i obręb, zakres opracowań. Tabela znalezisk z fragmentem
+  dokumentu i ptaszkami; „Pokaż działki na mapie” szuka działek w ULDK (`GetParcelByIdOrNr`, „obręb nr”).
+  Skany (PDF bez tekstu) i .doc nie są czytane.
+- **Wycena projektu (dokumentacji)** w panelu wyników (`js/fee.js`, `js/feeui.js`): metoda z rozporządzenia MRiT
+  z 20.12.2021 (Dz.U. 2021 poz. 2458): WPP = W% × WRB (§ 10 ust. 1), wskaźniki z części III załącznika (obiekty
+  mostowe, kat. I 3,0–4,5%, II 4,5–6,0%, III 5,5–7,5%), podział na koncepcję / PB / PW (§ 10 ust. 6–7), drogi
+  dojazdowe z części II.B, pozycje poza wskaźnikiem (§ 10 ust. 5) jako kwoty wpisywane ręcznie. WRB = koszt mostu
+  bez 15% rezerwy. To metoda zamawiającego do oszacowania wartości zamówienia, nie cennik projektantów.
+- **Most na osi drogi** (okno „Lokalizacja”, `js/osm.js`): drogi, rzeki i wody z OpenStreetMap (Overpass API),
+  wybór miejsca, gdzie droga przecina rzekę (albo najbliższej drogi), most ustawiony wzdłuż osi drogi o długości
+  ≈ szerokość wody + 12 m. Drogi i woda z OSM są zapisywane w projekcie i rysowane na rzucie z góry.
 - **Podgląd linku** (Open Graph): `img/og.png` 1200×630 i opisy w `index.html` / `app.html`.
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;

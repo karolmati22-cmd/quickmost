@@ -4,6 +4,7 @@ import { geometry, round, CAP_W } from './calc.js';
 import { bands } from './section.js';
 import { metresPerPx } from './elevation.js';
 import { to3857 } from './site.js';
+import { ROAD_W } from './osm.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -68,12 +69,30 @@ export function renderPlan(svg, m) {
     const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
     poly([pt(a, -margin), pt(b, -margin), pt(b, margin), pt(a, margin)], ob.type === 'rzeka' ? 'plan-river' : 'plan-road');
   }
-  // zasięg wody (średni / powódź) wzdłuż osi
-  if (g.water) {
+  // prawdziwa rzeka i drogi z OpenStreetMap (zapisane przy pobieraniu terenu)
+  const osm = F.geo && m.site.osm;
+  if (osm) {
+    // przycięte do ramki rysunku (inaczej długa rzeka wystaje poza zdjęcie, w puste pole obok)
+    // zagnieżdżony <svg> sam obcina wszystko poza swoją ramką (bez clipPath i id, które w raporcie się dublują)
+    const grp = el('svg', { x: 0, y: 0, width: W, height: H, viewBox: `0 0 ${W} ${H}`, overflow: 'hidden', class: 'plan-osm' }, svg);
+    const ll = ([lat, lon]) => { const p = to3857(lat, lon); return S([p.x, p.y]); };
+    const path = (pts, close) => 'M' + pts.map(p => ll(p).map(v => v.toFixed(2)).join(',')).join(' L') + (close ? ' Z' : '');
+    osm.areas.forEach(a => el('path', { d: path(a.pts, true), class: 'plan-osm-water' }, grp));
+    osm.rivers.forEach(r => el('path', { d: path(r.pts), class: 'plan-osm-river', style: `stroke-width:${(r.tags.waterway === 'river' ? 6 : 2.5) * F.k}` }, grp));
+    osm.roads.forEach(r => {
+      const w = (ROAD_W[r.tags.highway] || 5) * F.k;
+      el('path', { d: path(r.pts), class: 'plan-osm-road', style: `stroke-width:${w}` }, grp);
+      el('path', { d: path(r.pts), class: 'plan-osm-axis' }, grp);
+    });
+  }
+  // zasięg wody (średni / powódź) wzdłuż osi: wąski pas przy moście — z mapy wiemy tylko, gdzie woda przecina oś,
+  // a nie jaki kształt ma rzeka dalej (ten pokazuje OpenStreetMap, jeśli jest)
+  if (g.water && !(osm && osm.areas.length + osm.rivers.length && g.water.mode === 'nmt')) {
     const a = Math.max(-margin, g.water.from), b = Math.min(g.L + margin, g.water.to);
+    const zw = g.B / 2 + Math.max(4, margin * 0.35);
     if (b > a) {
-      poly([pt(a, -margin), pt(b, -margin), pt(b, margin), pt(a, margin)], 'plan-flood');
-      txt(pt((a + b) / 2, -margin * 0.85), `zasięg wody ${g.water.label}`, 'lbl small center plan-flood-t');
+      poly([pt(a, -zw), pt(b, -zw), pt(b, zw), pt(a, zw)], 'plan-flood');
+      txt(pt((a + b) / 2, -zw - 1.5), `zasięg wody ${g.water.label}`, 'lbl small center plan-flood-t');
     }
   }
 

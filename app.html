@@ -25,6 +25,7 @@
   <input id="projName" class="projname" aria-label="Nazwa projektu">
   <div class="tb-group">
     <button id="btnTemplates" class="btn">Szablony</button>
+    <button id="btnTender" class="btn" title="Utwórz most z dokumentów przetargu (OPZ, SWZ, PFU)">Przetarg</button>
     <button id="btnSite" class="btn" title="Teren i działki z Geoportalu">Lokalizacja</button>
     <button id="btnVariants" class="btn" title="Zapisz i porównaj warianty">Warianty</button>
     <button id="btnUndo" class="btn icon" title="Cofnij (Ctrl+Z)">↶</button>
@@ -136,6 +137,9 @@
     <h3>Z czego składa się koszt</h3>
     <div id="costChart" class="cost-chart"></div>
 
+    <h3>Wycena projektu (dokumentacji) <span class="help" data-help="fee" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
+    <div id="fee" class="fee"></div>
+
     <h3>Statyka <span class="hint">belka ciągła</span></h3>
     <div id="statics" class="statics"></div>
 
@@ -172,6 +176,22 @@
   <div class="site-actions end"><form method="dialog"><button class="btn">Zamknij</button></form></div>
 </dialog>
 
+<dialog id="tenderDialog" class="dialog wide">
+  <h2>Most z dokumentów przetargu <span class="help" data-help="tender" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2>
+  <p class="hint">Pliki czytane są tylko w Twojej przeglądarce — nic nie jest wysyłane. Najlepiej OPZ (opis przedmiotu zamówienia) albo PFU.</p>
+  <div class="site-top">
+    <input id="tenderFiles" type="file" multiple accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Pliki przetargu">
+    <button id="tenderRead" class="btn primary">Czytaj</button>
+  </div>
+  <textarea id="tenderText" class="tender-text" rows="4" placeholder="…albo wklej tutaj fragment OPZ / ogłoszenia"></textarea>
+  <p id="tenderStatus" class="site-status"></p>
+  <div id="tenderResult"></div>
+  <div class="site-actions end">
+    <form method="dialog"><button class="btn">Zamknij</button></form>
+    <button id="tenderApply" class="btn primary" disabled>Zastosuj do mostu</button>
+  </div>
+</dialog>
+
 <dialog id="siteDialog" class="dialog wide">
   <h2>Lokalizacja mostu — teren i działki z Geoportalu</h2>
   <div class="site-top">
@@ -182,6 +202,7 @@
   <p id="siteStatus" class="site-status"></p>
   <div class="site-actions">
     <button id="siteReset" class="btn">Wskaż od nowa</button>
+    <button id="siteRoad" class="btn" title="Znajdź w OpenStreetMap drogę przecinającą rzekę w tym miejscu i ustaw most na jej osi">Most na osi drogi</button>
     <button id="siteFetch" class="btn primary" disabled>Pobierz teren i działki</button>
     <label class="chk"><input type="checkbox" id="siteFit" checked> dopasuj długość mostu do zaznaczonej</label>
     <label class="chk"><input type="checkbox" id="siteFlood" checked> sprawdź strefy powodziowe (Wody Polskie)</label>
@@ -192,7 +213,7 @@
     <form method="dialog"><button class="btn">Zamknij</button></form>
     <button id="siteApply" class="btn primary" disabled>Wstaw do projektu</button>
   </div>
-  <p class="hint">Dane: GUGiK — ortofotomapa, numeryczny model terenu (NMT), Krajowa Integracja Ewidencji Gruntów i usługa lokalizacji działek (ULDK). Wysokości w m n.p.m.; dokładność NMT zwykle kilkanaście cm, nad wodą — poziom lustra wody w dniu nalotu. Działki informacyjnie — nie zastępują wypisu z ewidencji.</p>
+  <p class="hint">Dane: GUGiK — ortofotomapa, numeryczny model terenu (NMT), Krajowa Integracja Ewidencji Gruntów i usługa lokalizacji działek (ULDK). Wysokości w m n.p.m.; dokładność NMT zwykle kilkanaście cm, nad wodą — poziom lustra wody w dniu nalotu. Działki informacyjnie — nie zastępują wypisu z ewidencji. Osie dróg i rzeki: © współtwórcy OpenStreetMap (ODbL) — mapa społecznościowa, sprawdź na ortofotomapie.</p>
 </dialog>
 
 <div id="toast" class="toast" role="status"></div>

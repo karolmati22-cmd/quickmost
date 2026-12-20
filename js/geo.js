@@ -87,6 +87,20 @@ export async function parcelAt(lat, lon) {
   return { id, woj, pow, gmina, obreb, nr };
 }
 
+// Działka po nazwie obrębu i numerze, np. „Piła 720/4” (tak przyjmuje ULDK). Może być kilka wyników
+// (ten sam obręb w różnych gminach). Zwraca [{ id, woj, pow, gmina, obreb, nr, bbox:[lonMin, latMin, lonMax, latMax] }].
+export async function parcelByName(q) {
+  const url = `${ULDK}?request=GetParcelByIdOrNr&id=${encodeURIComponent(q)}&result=id,voivodeship,county,commune,region,parcel,geom_extent&srid=4326`;
+  const txt = await getTextTimeout(url, 10000).catch(() => getTextTimeout(url, 15000));
+  const lines = txt.trim().split('\n');
+  if (!/^\d+$/.test(lines[0].trim()) || lines[0].trim() === '0') return [];
+  return lines.slice(1).filter(l => l.includes('|')).map(l => {
+    const [id, woj, pow, gmina, obreb, nr, ext] = l.split('|');
+    const bbox = (ext || '').split(',').map(Number);
+    return { id, woj, pow, gmina, obreb, nr, bbox: bbox.length === 4 && bbox.every(Number.isFinite) ? bbox : null };
+  });
+}
+
 // Działki przecinane przez most: sprawdzamy punkty co ~5 m (najwyżej 40 punktów) i zbieramy różne działki.
 // Zapytania idą po 6 naraz — jedno wolne nie blokuje reszty. Zwraca też liczbę punktów, których nie udało się sprawdzić.
 export async function fetchParcels(a, b, { step = 5, onProgress } = {}) {

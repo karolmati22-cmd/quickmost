@@ -78,7 +78,36 @@ export function normalize(m) {
   const w = m.water || {};
   out.water = { mode: ['nmt', 'q10', 'q1', 'q02', 'manual'].includes(w.mode) ? w.mode : 'nmt',
     manual: Number.isFinite(Number(w.manual)) ? Number(w.manual) : 0 };
+  out.fee = cleanFee(m.fee);
+  out.tender = cleanTender(m.tender);
   return out;
+}
+
+// Ustawienia wyceny projektu (fee.js)
+function cleanFee(f) {
+  f = f && typeof f === 'object' ? f : {};
+  const extras = {};
+  Object.entries(f.extras || {}).forEach(([k, v]) => { if (/^[a-z]{2,20}$/.test(k) && Number.isFinite(Number(v)) && Number(v) > 0) extras[k] = Math.min(1e8, Number(v)); });
+  return {
+    cat: ['auto', 'I', 'II', 'III'].includes(f.cat) ? f.cat : 'auto',
+    level: ['min', 'mid', 'max'].includes(f.level) ? f.level : 'mid',
+    concept: f.concept !== false,
+    road: ['none', 'as', 'gp', 'g', 'ulica'].includes(f.road) ? f.road : 'none',
+    roadWRB: Number.isFinite(Number(f.roadWRB)) ? Math.min(1e10, Math.max(0, Number(f.roadWRB))) : 0,
+    extras,
+  };
+}
+
+// Co wyczytano z dokumentów przetargu (tender.js): tylko krótkie teksty
+function cleanTender(t) {
+  if (!t || typeof t !== 'object') return null;
+  const str = (v, n = 120) => String(v == null ? '' : v).slice(0, n);
+  return {
+    files: (Array.isArray(t.files) ? t.files : []).slice(0, 10).map(s => str(s, 80)),
+    title: str(t.title, 200),
+    scope: (Array.isArray(t.scope) ? t.scope : []).slice(0, 20).map(s => str(s, 80)),
+    date: str(t.date, 10),
+  };
 }
 
 // Lokalizacja: punkty początku i końca mostu, wysokość odniesienia, działki (tylko proste pola tekstowe)
@@ -111,7 +140,26 @@ function cleanSite(s) {
     });
     flood = { levels: lv, date: str(s.flood.date), failed: Number(s.flood.failed) || 0 };
   }
-  return { a, b, h0: Number(s.h0) || 0, length: Number(s.length) || 0, parcels, date: str(s.date), label: str(s.label), grid, flood };
+  return { a, b, h0: Number(s.h0) || 0, length: Number(s.length) || 0, parcels, date: str(s.date), label: str(s.label), grid, flood,
+    osm: cleanOsm(s.osm) };
+}
+
+// Drogi i wody z OpenStreetMap (do rzutu z góry): tylko punkty i kilka prostych opisów, z limitami
+function cleanOsm(o) {
+  if (!o || typeof o !== 'object') return null;
+  const str = v => String(v == null ? '' : v).slice(0, 60);
+  const TAGS = ['highway', 'name', 'ref', 'unsigned_ref', 'bridge', 'lanes', 'width', 'waterway', 'natural', 'water'];
+  let budget = 6000;                                     // razem najwyżej tyle punktów (rozmiar linku)
+  const list = arr => (Array.isArray(arr) ? arr : []).slice(0, 80).map(f => {
+    const pts = (Array.isArray(f && f.pts) ? f.pts : []).filter(p => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+      .slice(0, Math.max(0, budget)).map(p => [Number(p[0]), Number(p[1])]);
+    budget -= pts.length;
+    const tags = {};
+    TAGS.forEach(k => { if (f.tags && f.tags[k] != null) tags[k] = str(f.tags[k]); });
+    return { tags, pts };
+  }).filter(f => f.pts.length > 1);
+  const out = { roads: list(o.roads), rivers: list(o.rivers), areas: list(o.areas) };
+  return out.roads.length || out.rivers.length || out.areas.length ? out : null;
 }
 
 const KEY = 'quickmost.project';

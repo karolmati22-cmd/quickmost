@@ -3,6 +3,7 @@
 // Leaflet jest ładowany jako zwykły skrypt (globalne L) w app.html.
 import * as G from './geo.js';
 import * as C from './calc.js';
+import * as OSM from './osm.js';
 
 const ORTO = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution';
 const KIEG = 'https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow';
@@ -14,6 +15,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 export function setupSite({ getModel, setModel, toast, onApplied }) {
   const dlg = $('#siteDialog');
   let map = null, pts = [], markers = [], line = null, fetched = null, busy = false;
+  let osm = null, osmRef = null, osmLayer = null;     // drogi i wody z OpenStreetMap wokół mostu
 
   function initMap() {
     if (map) return;
@@ -56,6 +58,55 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
 
   function status(t) { $('#siteStatus').textContent = t; }
 
+  const midOf = () => pts.length === 2 ? { lat: (pts[0].lat + pts[1].lat) / 2, lon: (pts[0].lon + pts[1].lon) / 2 } : pts[0];
+
+  // Drogi i wody z OpenStreetMap — pobieramy raz dla okolicy (ponownie, gdy most przesunie się o > 80 m)
+  async function loadOsm(ref) {
+    if (osm && osmRef && G.distance(osmRef, ref) < 80) return osm;
+    osm = await OSM.fetchOsm(ref.lat, ref.lon, 250);
+    osmRef = ref;
+    return osm;
+  }
+
+  function drawOsm(cross) {
+    if (osmLayer) osmLayer.remove();
+    osmLayer = L.layerGroup().addTo(map);
+    osm.areas.forEach(a => L.polygon(a.pts, { color: '#2f7fc1', weight: 1, fillOpacity: 0.25, interactive: false }).addTo(osmLayer));
+    osm.rivers.forEach(r => L.polyline(r.pts, { color: '#2f7fc1', weight: 3, interactive: false }).addTo(osmLayer));
+    osm.roads.forEach(r => L.polyline(r.pts, { color: cross && r === cross.road ? '#ffd23f' : '#ffffff', weight: cross && r === cross.road ? 5 : 2,
+      opacity: 0.85, dashArray: cross && r === cross.road ? null : '4 4', interactive: false }).addTo(osmLayer));
+  }
+
+  // „Most na osi drogi”: szukamy w OpenStreetMap drogi przecinającej rzekę najbliżej wskazanego miejsca
+  // i ustawiamy oba końce mostu na osi tej drogi (środek nad wodą, długość z szerokości wody albo obecna).
+  async function roadAxis() {
+    if (busy) return;
+    initMap();
+    const c = map.getCenter();
+    const ref = pts.length ? midOf() : { lat: c.lat, lon: c.lng };
+    if (!pts.length && map.getZoom() < 14) return status('Przybliż mapę do miejsca mostu (albo kliknij punkt przy drodze) i wtedy „Most na osi drogi”.');
+    const prefA = pts[0] || null;
+    busy = true;
+    status('Szukam drogi i rzeki w OpenStreetMap…');
+    try {
+      await loadOsm(ref);
+      const m = getModel();
+      const cross = OSM.findCrossing(osm, ref, { foot: m.type === 'kladka' });
+      if (!cross) { status('W pobliżu nie ma dróg w OpenStreetMap — wskaż początek i koniec mostu ręcznie.'); return; }
+      const L0 = OSM.suggestLength(cross) || m.spans.reduce((a, b) => a + b, 0);
+      const { a, b } = OSM.bridgeEnds(cross, L0, prefA);
+      busy = false;
+      clearPoints();
+      addPoint(a.lat, a.lon); addPoint(b.lat, b.lon);
+      drawOsm(cross);
+      const over = cross.river ? `nad: ${cross.riverName || 'ciek bez nazwy'}` : 'droga nie przecina wody w OSM — most w najbliższym punkcie drogi';
+      status(`Oś drogi: ${cross.roadName}, ${over}${cross.waterWidth ? ` (woda ok. ${fmt(cross.waterWidth)} m)` : ''}. ` +
+        `Most ${fmt(L0)} m ustawiony wzdłuż drogi — popraw końce klikając, albo „Pobierz teren i działki”.`);
+    } catch (e) {
+      status('Nie udało się pobrać danych z OpenStreetMap: ' + e.message);
+    } finally { busy = false; }
+  }
+
   async function doFetch() {
     if (pts.length !== 2 || busy) return;
     busy = true; $('#siteFetch').disabled = true;
@@ -79,7 +130,10 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
         flood = await G.fetchFlood(pts[0], pts[1], profile, { onProgress: (i, n) => status(`Sprawdzam strefy powodziowe (Wody Polskie, ISOK)… ${i}/${n}`) })
           .catch(() => null);
       }
-      fetched = { Lm, profile, parcels, grid, flood };
+      // rzeka i drogi do rzutu z góry (OpenStreetMap) — bez nich też działa, więc błąd tylko pomijamy
+      status('Pobieram drogi i rzekę z OpenStreetMap…');
+      const osmNow = await loadOsm(midOf()).catch(() => null);
+      fetched = { Lm, profile, parcels, grid, flood, osm: osmNow ? OSM.clipOsm(osmNow, midOf(), Math.max(160, Lm / 2 + 100)) : null };
       showResult();
       status(parcels.failed
         ? `Gotowe, ale ${parcels.failed} punktów nie udało się sprawdzić (usługa działek odpowiadała zbyt wolno) — lista działek może być niepełna. Możesz pobrać ponownie.`
@@ -134,7 +188,7 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
     m.terrain = t.terrain;
     const today = new Date().toISOString().slice(0, 10);
     m.site = { a: pts[0], b: pts[1], h0: t.h0, length: t.length, parcels: fetched.parcels, date: today,
-      label: $('#siteSearch').value || '', grid: fetched.grid,
+      label: $('#siteSearch').value || '', grid: fetched.grid, osm: fetched.osm,
       flood: fetched.flood ? { levels: fetched.flood.levels, date: today, failed: fetched.flood.failed } : null };
     // domyślnie woda stuletnia (Q1%), jeśli mapa powodziowa ją ma — typowy scenariusz do projektowania mostów
     const lv = fetched.flood && fetched.flood.levels;
@@ -174,13 +228,36 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
   $('#siteFetch').addEventListener('click', doFetch);
   $('#siteApply').addEventListener('click', apply);
   $('#siteReset').addEventListener('click', clearPoints);
+  $('#siteRoad').addEventListener('click', roadAxis);
   $('#siteClear').addEventListener('click', () => {
     const m = JSON.parse(JSON.stringify(getModel()));
     m.terrain = null; m.site = null;
     setModel(m); dlg.close(); toast('Usunięto teren — znów płaski.');
   });
   // do testów automatycznych: wstrzyknięcie punktów bez klikania w mapę
-  window.__qm_site = { addPoint, doFetch, apply, get fetched() { return fetched; } };
+  window.__qm_site = { addPoint, doFetch, apply, roadAxis, get fetched() { return fetched; }, get points() { return pts; },
+    setView: (lat, lon, z = 17) => { initMap(); map.setView([lat, lon], z); } };
+
+  // Otwarcie okna na wskazanych działkach (np. z dokumentów przetargu): obrys zasięgu działek + podpowiedź
+  let parcelBoxes = null;
+  function openAt(list, label) {
+    dlg.showModal();
+    initMap();
+    setTimeout(() => {
+      map.invalidateSize();
+      if (parcelBoxes) parcelBoxes.remove();
+      parcelBoxes = L.layerGroup().addTo(map);
+      const boxes = list.filter(p => p.bbox).map(p => [[p.bbox[1], p.bbox[0]], [p.bbox[3], p.bbox[2]]]);
+      boxes.forEach((b, i) => L.rectangle(b, { color: '#ffd23f', weight: 2, fill: false, interactive: false })
+        .bindTooltip(`dz. ${list[i].nr}`, { permanent: true, direction: 'center', className: 'parcel-tip' }).addTo(parcelBoxes));
+      if (boxes.length) map.fitBounds(L.latLngBounds(boxes.flat()), { padding: [80, 80], maxZoom: 18 });
+      clearPoints();
+      if (label) $('#siteSearch').value = label;
+      status(`Działki z przetargu: ${list.map(p => p.nr).join(', ')} (obręb ${list[0].obreb}, gm. ${list[0].gmina}). ` +
+        'Kliknij „Most na osi drogi” — znajdę drogę i rzekę w tym miejscu — albo wskaż początek i koniec mostu ręcznie.');
+    }, 50);
+  }
+  return { openAt };
 }
 
 // Opis wyników map powodziowych w oknie lokalizacji

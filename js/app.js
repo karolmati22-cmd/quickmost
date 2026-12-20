@@ -8,6 +8,8 @@ import { setupHelp, q as helpQ } from './help.js';
 import { costChartHTML } from './chart.js';
 import { bridgeDXF } from './dxf.js';
 import { renderPlan } from './plan.js';
+import { feeHTML, wireFee } from './feeui.js';
+import { setupTender } from './tenderui.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D, orthoState, getTerrainStyle } from './view3d.js';
@@ -254,6 +256,8 @@ function renderResults(k, env, live) {
     <p class="hint">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${L.qNote}. Belka ciągła liczona MES, obciążenia ruchome ustawiane w najgorszych miejscach, kombinacja 1,35·g + 1,35·q. ${g.isSlab ? 'Płyta liczona pasmem 1 m; tandem rozłożony na szerokość pasa umownego (~3 m). ' : 'Rozdział na dźwigary metodą Courbona (sztywny pomost). '}${model.spans.length > 1 ? 'Osiadanie (γ = 1,2, każda podpora osobno) i różnica temperatur góra–dół (PN-EN 1991-1-5, γ·ψ₀ = 0,9) dodane do obwiedni. ' : ''}Nośność bardzo uproszczona; bez skurczu, pełzania i zmęczenia.</p>`;
 
   $('#costChart').innerHTML = costChartHTML(C.costBreakdown(model));
+  $('#fee').innerHTML = feeHTML(model, k, g);
+  wireFee($('#fee'), () => model, m => setModel(m));
 
   const rows = k.rows.map(r => `<tr>
       <td>${r.label}</td>
@@ -377,7 +381,8 @@ function toast(msg) {
 }
 
 // Start: lokalizacja (Geoportal), warianty, podpowiedzi
-setupSite({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); }, toast, onApplied: m => v3d.resetCamera(m) });
+const site = setupSite({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); }, toast, onApplied: m => v3d.resetCamera(m) });
+setupTender({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt });
 const variants = setupVariants({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast });
 setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
