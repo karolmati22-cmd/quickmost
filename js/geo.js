@@ -71,24 +71,43 @@ export async function fetchProfile(a, b, { step = 1, ext = 15 } = {}) {
 }
 
 // Działka w punkcie (ULDK). Zwraca null, gdy w tym miejscu nie ma działki ewidencyjnej.
+// ULDK bywa nierówny (0,2 s albo 10 s na to samo zapytanie) — limit czasu i jedna ponowna próba.
+async function getTextTimeout(url, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.text(); }
+  finally { clearTimeout(t); }
+}
 export async function parcelAt(lat, lon) {
-  const txt = await getText(`${ULDK}?request=GetParcelByXY&xy=${lon},${lat},4326&result=id,voivodeship,county,commune,region,parcel`);
+  const url = `${ULDK}?request=GetParcelByXY&xy=${lon},${lat},4326&result=id,voivodeship,county,commune,region,parcel`;
+  const txt = await getTextTimeout(url, 6000).catch(() => getTextTimeout(url, 8000));
   const lines = txt.trim().split('\n');
   if (lines[0].trim() !== '0' || !lines[1]) return null;
   const [id, woj, pow, gmina, obreb, nr] = lines[1].split('|');
   return { id, woj, pow, gmina, obreb, nr };
 }
 
-// Działki przecinane przez most: sprawdzamy punkty co ~5 m i zbieramy różne działki
+// Działki przecinane przez most: sprawdzamy punkty co ~5 m (najwyżej 40 punktów) i zbieramy różne działki.
+// Zapytania idą po 6 naraz — jedno wolne nie blokuje reszty. Zwraca też liczbę punktów, których nie udało się sprawdzić.
 export async function fetchParcels(a, b, { step = 5, onProgress } = {}) {
-  const { pts } = sampleLine(a, b, step, 0);
-  const found = new Map();
-  for (let i = 0; i < pts.length; i++) {
-    const p = await parcelAt(pts[i].lat, pts[i].lon).catch(() => null);
-    if (p && !found.has(p.id)) found.set(p.id, { ...p, from: pts[i].s });
-    if (onProgress) onProgress(i + 1, pts.length);
+  const L = distance(a, b);
+  const { pts } = sampleLine(a, b, Math.max(step, L / 40), 0);
+  const res = new Array(pts.length);
+  let next = 0, done = 0, failed = 0;
+  async function worker() {
+    while (next < pts.length) {
+      const i = next++;
+      res[i] = await parcelAt(pts[i].lat, pts[i].lon).catch(() => { failed++; return null; });
+      done++;
+      if (onProgress) onProgress(done, pts.length);
+    }
   }
-  return [...found.values()];
+  await Promise.all(Array.from({ length: Math.min(6, pts.length) }, worker));
+  const found = new Map();
+  res.forEach((p, i) => { if (p && !found.has(p.id)) found.set(p.id, { ...p, from: pts[i].s }); });
+  const list = [...found.values()];
+  list.failed = failed;
+  return list;
 }
 
 // Wyszukiwanie adresu (UUG) -> {lat, lon, label} albo null

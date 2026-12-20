@@ -67,7 +67,9 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       const parcels = await G.fetchParcels(pts[0], pts[1], { step: Math.max(5, Lm / 40), onProgress: (i, n) => status(`Sprawdzam działki pod mostem (ULDK)… ${i}/${n}`) });
       fetched = { Lm, profile, parcels };
       showResult();
-      status('Gotowe. Sprawdź profil i działki, potem „Wstaw do projektu”.');
+      status(parcels.failed
+        ? `Gotowe, ale ${parcels.failed} punktów nie udało się sprawdzić (usługa działek odpowiadała zbyt wolno) — lista działek może być niepełna. Możesz pobrać ponownie.`
+        : 'Gotowe. Sprawdź profil i działki, potem „Wstaw do projektu”.');
       $('#siteApply').disabled = false;
     } catch (e) {
       status('Nie udało się: ' + e.message);

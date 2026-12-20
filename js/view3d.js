@@ -239,5 +239,12 @@ export function buildBridge(m) {
     box(L, 0.03, 0.03, MAT.rail, L / 2, top + 0.2 + 0.55, zz, sup);
     for (let x = 0; x <= L; x += 2.5) box(0.06, 1.1, 0.06, MAT.rail, x, top + 0.2 + 0.55, zz, sup);
   });
+  // Most skośny: całą scenę ścinamy w planie (x' = x + z·tg skosu) — podpory, przyczółki, końce płyty
+  // i przeszkoda pod mostem układają się ukośnie, a przęsła mierzone wzdłuż osi mostu się nie zmieniają.
+  if (g.skew > 0) {
+    const t = Math.tan(g.skew * Math.PI / 180);
+    grp.matrixAutoUpdate = false;
+    grp.matrix.set(1, 0, t, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+  }
   return grp;
 }

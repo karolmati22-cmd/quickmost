@@ -58,6 +58,7 @@ export function defaultModel() {
     deckLevel: 8.0,      // niweleta (góra nawierzchni) nad terenem na lewym przyczółku, m
     grade: 0,            // spadek podłużny niwelety, % (+ = rośnie w prawo)
     settlement: 10,      // osiadanie podpory do obliczeń statycznych, mm
+    skew: 0,             // kąt skosu podpór względem prostopadłej do osi mostu, ° (0 = most prosty)
     lanes: 2,
     laneWidth: 3.5,
     shoulder: 0.5,       // opaska przy krawężniku, m
@@ -83,6 +84,9 @@ export function geometry(m) {
   const carriageway = isFoot ? 0 : m.lanes * m.laneWidth + (m.lanes > 0 ? 2 * m.shoulder : 0);
   const walk = m.sidewalkL + m.sidewalkR;
   const B = 2 * CAP_W + carriageway + walk;
+  // Skos: kąt między osią podpór a prostopadłą do osi mostu (0° = most prosty)
+  const skew = Math.min(45, Math.max(0, Number(m.skew) || 0));
+  const Bs = B / Math.cos(skew * Math.PI / 180);        // długość linii podpory (ukośnej)
   const isSlab = m.type === 'plytowy';
   const autoH = Math.max(isSlab ? 0.4 : 0.6, Math.ceil((maxSpan / t.ratio) * 20) / 20);
   const h = m.girderH > 0 ? m.girderH : autoH; // całkowita wysokość konstrukcji nośnej (z płytą)
@@ -118,7 +122,7 @@ export function geometry(m) {
     if (u < underside) { underside = u; clrX = x; }
   }
   const minUnderside = Math.min(undersideAt(0), undersideAt(L));
-  return { t, isFoot, isSlab, spans, L, maxSpan, carriageway, walk, B, h, autoH, n, autoN, slab, depth, underside, minUnderside,
+  return { t, isFoot, isSlab, spans, L, maxSpan, carriageway, walk, B, Bs, skew, h, autoH, n, autoN, slab, depth, underside, minUnderside,
     supports, grade, levelAt, groundAt, bottomAt, undersideAt, terrain, pierHeights, clrX };
 }
 
@@ -159,18 +163,19 @@ export function quantities(m) {
 
   // Podpory pośrednie: ściana/słupy + oczep + fundament
   // każda podpora ma swoją wysokość (przy spadku podłużnym są różne)
-  const pierW = Math.max(1.0, g.B * (g.isFoot ? 0.5 : 0.6));
+  // przy moście skośnym podpory i przyczółki leżą ukośnie — są dłuższe: Bs = B / cos(skos)
+  const pierW = Math.max(1.0, g.Bs * (g.isFoot ? 0.5 : 0.6));
   const pierT = g.isFoot ? 0.6 : 1.0;
-  q.podpory_m3 = g.pierHeights.reduce((a, ph) => a + pierT * pierW * Math.max(0.5, ph) + 1.2 * 1.5 * g.B, 0);
-  q.fund_podpor_m3 = nPiers * (g.B * 0.8 * 4.0 * 1.5);
+  q.podpory_m3 = g.pierHeights.reduce((a, ph) => a + pierT * pierW * Math.max(0.5, ph) + 1.2 * 1.5 * g.Bs, 0);
+  q.fund_podpor_m3 = nPiers * (g.Bs * 0.8 * 4.0 * 1.5);
 
   // Przyczółki: korpus + skrzydła + fundament (lewy i prawy mogą mieć inną wysokość)
   q.przyczolki_m3 = [0, g.L].reduce((a, x) => {
     const abH = Math.max(1.5, g.levelAt(x) - g.groundAt(x) + 1.0);
     const wing = 2 * Math.min(6, abH) * 0.6 * abH * 0.6;
-    return a + g.B * 1.0 * abH + wing;
+    return a + g.Bs * 1.0 * abH + wing;
   }, 0);
-  q.fund_przycz_m3 = 2 * (g.B * 5.0 * 1.5);
+  q.fund_przycz_m3 = 2 * (g.Bs * 5.0 * 1.5);
 
   q.beton_m3 = q.plyta_m3 + q.belki_m3 + q.podpory_m3 + q.fund_podpor_m3 + q.przyczolki_m3 + q.fund_przycz_m3;
   q.stal_zbr_kg = q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.podpory_m3 * REBAR.podpory
@@ -180,7 +185,7 @@ export function quantities(m) {
   // Wyposażenie
   // most płytowy: łożyska co ok. 3 m szerokości w każdej linii podpór
   q.lozyska_szt = (g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n) * (g.spans.length + 1);
-  q.dylatacje_m = 2 * g.B;
+  q.dylatacje_m = 2 * g.Bs;
   q.izolacja_m2 = g.B * g.L;
   q.nawierzchnia_m2 = (g.carriageway + g.walk) * g.L;
   q.bariery_m = g.isFoot ? 0 : 2 * g.L;
@@ -620,6 +625,10 @@ export function checks(m) {
     });
     if (x0 < 0 || x1 > g.L) add('err', 'Przeszkoda wychodzi poza przyczółki — wydłuż most albo przesuń przeszkodę.');
   }
+  // Skos — reguły kciuka (bez konkretnego przepisu): do ~20° wpływ niewielki, powyżej rośnie znacząco
+  if (g.skew > 35) add('warn', `Skos ${fmt(g.skew)}° — bardzo duży: duże reakcje w narożach rozwartych, skręcanie i odrywanie w narożach ostrych. QuickMost liczy jak most prosty — potrzebna analiza płytowa/rusztowa; rozważ mniejszy skos (dłuższy most).`);
+  else if (g.skew > 20) add('warn', `Skos ${fmt(g.skew)}° — rozkład sił wyraźnie inny niż w moście prostym (większe reakcje w narożach rozwartych). Statyka QuickMost to przybliżenie mostu prostego.`);
+  else if (g.skew > 0) add('ok', `Skos ${fmt(g.skew)}° — mały; zwykle liczy się jak most prosty. Podpory i przyczółki są dłuższe: ${fmt(g.Bs)} m zamiast ${fmt(g.B)} m.`);
   const lowPier = Math.min(...g.pierHeights, Infinity);
   if (lowPier < 1.0) add('warn', `Podpora niższa niż 1 m (${fmt(lowPier)} m) — sprawdź, czy most nie powinien być przepustem lub nasypem.`);
   if (g.minUnderside < 0.3) add('err', `Spód konstrukcji schodzi do ${fmt(g.minUnderside)} m nad terenem przy przyczółku — podnieś niweletę albo zmniejsz spadek.`);

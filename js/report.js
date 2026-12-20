@@ -50,6 +50,7 @@ export function buildReport(container, m, png3d) {
   <h2>Parametry</h2>
   <table class="r-tab two">
     ${row('Typ konstrukcji', C.TYPES[m.type].label)}
+    ${g.skew > 0 ? row('Skos podpór', `${fmt(g.skew, 0)}° (długość linii podpory ${fmt(g.Bs, 2)} m)`) : ''}
     ${row('Przęsła', g.spans.map(s => fmt(s, 2)).join(' + ') + ' m')}
     ${row('Długość całkowita / szerokość', `${fmt(g.L, 2)} m / ${fmt(g.B, 2)} m`)}
     ${row('Powierzchnia pomostu', `${fmt(g.B * g.L, 0)} m²`)}

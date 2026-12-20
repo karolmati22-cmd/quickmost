@@ -161,6 +161,8 @@ body.no-obst .obst-only { display: none; }
 .boq input.price.custom { border-color: var(--accent); background: #fff6ee; }
 .boq .sumrow td { font-weight: 600; background: #fafbfc; }
 .boq .total td { font-size: 13px; color: var(--navy); }
+.price-acts { display: inline-flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
+.price-acts .btn { text-transform: none; letter-spacing: 0; padding: 3px 6px; }
 .disclaimer { font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-top: 10px; }
 
 .dialog { border: 0; border-radius: 16px; padding: 22px; width: min(760px, 94vw); box-shadow: 0 20px 60px #0004; }

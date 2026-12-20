@@ -6,6 +6,7 @@ import { setupSite } from './site.js';
 import { setupVariants } from './variants.js';
 import { setupHelp, q as helpQ } from './help.js';
 import { costChartHTML } from './chart.js';
+import { bridgeDXF } from './dxf.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D } from './view3d.js';
@@ -52,7 +53,7 @@ const LIMITS = {
   slabThk: [0.15, 0.5, 'Grubość płyty'], lanes: [0, 6, 'Liczba pasów'], laneWidth: [2.5, 5, 'Szerokość pasa'],
   shoulder: [0, 3, 'Opaska'], sidewalkL: [0, 6, 'Chodnik lewy'], sidewalkR: [0, 6, 'Chodnik prawy'],
   'obstacle.center': [-500, 2000, 'Środek przeszkody'], 'obstacle.width': [1, 500, 'Szerokość przeszkody'],
-  'obstacle.clearance': [0, 20, 'Wymagany prześwit'], grade: [-8, 8, 'Spadek podłużny'], settlement: [0, 100, 'Osiadanie podpory'],
+  'obstacle.clearance': [0, 20, 'Wymagany prześwit'], grade: [-8, 8, 'Spadek podłużny'], settlement: [0, 100, 'Osiadanie podpory'], skew: [0, 45, 'Kąt skosu'],
 };
 const AUTO = new Set(['girderH', 'girderCount']);
 function clampField(key, v) {
@@ -244,6 +245,21 @@ function renderResults(k, env, live) {
     setModel(m);
   }));
 }
+// „Moje ceny”: zestaw własnych cen zapamiętany w przeglądarce, do wstawiania w kolejnych projektach
+const MYP = 'quickmost.myprices';
+const myPrices = () => { try { return JSON.parse(localStorage.getItem(MYP) || 'null'); } catch (e) { return null; } };
+$('#saveMyPrices').addEventListener('click', () => {
+  const n = Object.keys(model.prices).length;
+  if (!n) return toast('Najpierw wpisz własną cenę w polu „zł/j.m.” (zmienione pola są pomarańczowe).');
+  try { localStorage.setItem(MYP, JSON.stringify(model.prices)); } catch (e) { /* */ }
+  toast(`Zapamiętano ${n} własn${n === 1 ? 'ą cenę' : n < 5 ? 'e ceny' : 'ych cen'}. „Wstaw moje” doda je do innego projektu.`);
+});
+$('#useMyPrices').addEventListener('click', () => {
+  const p = myPrices();
+  if (!p || !Object.keys(p).length) return toast('Nie masz jeszcze zapisanych cen — wpisz je i kliknij „zapisz jako moje”.');
+  const m = clone(model); m.prices = { ...m.prices, ...p }; setModel(m);
+  toast(`Wstawiono ${Object.keys(p).length} zapamiętanych cen.`);
+});
 $('#resetPrices').addEventListener('click', () => { const m = clone(model); m.prices = {}; setModel(m); toast('Przywrócono ceny domyślne.'); });
 
 // ---------- Historia ----------
@@ -292,6 +308,10 @@ $('#btnShare').addEventListener('click', async () => {
   window.history.replaceState(null, '', toHash(model));
   try { await navigator.clipboard.writeText(url); toast('Link skopiowany. Cały projekt jest w linku — nic nie trafia na serwer.'); }
   catch (e) { toast('Link jest w pasku adresu — skopiuj go.'); }
+});
+$('#btnDxf').addEventListener('click', () => {
+  download(`${safeName()}.dxf`, bridgeDXF(model), 'application/dxf');
+  toast('Zapisano DXF: elewacja i przekrój, metry, skala 1:1 — otwórz w AutoCAD-zie.');
 });
 $('#btnPng').addEventListener('click', () => {
   const a = document.createElement('a');

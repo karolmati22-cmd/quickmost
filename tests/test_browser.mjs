@@ -258,12 +258,40 @@ if (geoOk) {
   await page.emulateMedia({ media: 'screen' });
 }
 
+// gdyby Geoportal nie odpowiedział, okno lokalizacji zostaje otwarte — zamknij je
+await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));
+
 // wysoki zrzut — cały panel wyników (statyka, kontrole) bez przewijania
 await page.click('#btnTemplates');
 await page.click('[data-tpl="wiadukt"]');
 await page.setViewportSize({ width: 1500, height: 1900 });
 await page.waitForTimeout(800);
 await page.screenshot({ path: OUT + 'app_tall.png' });
+
+// skos w formularzu + eksport DXF
+await page.click('#btnTemplates');
+await page.click('[data-tpl="wiadukt"]');
+await page.waitForTimeout(400);
+await page.fill('[data-key="skew"]', '25');
+await page.press('[data-key="skew"]', 'Enter');
+await page.waitForTimeout(600);
+ok('skos: 25° w modelu i ostrzeżenie', await page.evaluate(() => window.__qm.model.skew === 25) && (await page.textContent('#checks')).includes('Skos 25'));
+await page.screenshot({ path: OUT + 'app_skos.png' });
+const [dxf] = await Promise.all([page.waitForEvent('download'), page.click('#btnDxf')]);
+const dxfTxt = (await import('fs')).readFileSync(await dxf.path(), 'utf8');
+ok('DXF: plik z sekcjami i warstwami', dxfTxt.includes('AC1009') && dxfTxt.includes('QM_KONSTR') && dxfTxt.trim().endsWith('EOF'), dxf.suggestedFilename());
+
+// moje ceny: zapisz w jednym projekcie, wstaw w innym
+await page.fill('[data-price="beton"]', '2222');
+await page.press('[data-price="beton"]', 'Enter');
+await page.waitForTimeout(300);
+await page.click('#saveMyPrices');
+await page.click('#btnTemplates');
+await page.click('[data-tpl="kladka"]');
+await page.waitForTimeout(400);
+await page.click('#useMyPrices');
+await page.waitForTimeout(300);
+ok('moje ceny: przeniesione do innego projektu', await page.evaluate(() => window.__qm.model.prices.beton === 2222));
 
 // ---------- Telefon (390×844, ekran dotykowy) ----------
 {

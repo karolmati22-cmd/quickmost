@@ -126,6 +126,16 @@ const nodeAt = (U, x) => U.xs.reduce((bi, v, i) => (Math.abs(v - x) < Math.abs(U
     near(`podział kosztu sumuje się do całości (${mm.type})`, tot, C.costs(mm).total, 1e-6);
   }
 }
+// e7) skos: podpory i dylatacje dłuższe o 1/cos, pomost bez zmian, kontrola ostrzega powyżej 20°
+{
+  const md = { ...C.defaultModel(), skew: 30 };
+  const g = C.geometry(md), q = C.quantities(md).q, q0 = C.quantities(C.defaultModel()).q;
+  near('skos 30°: linia podpory B/cos30°', g.Bs, g.B / Math.cos(Math.PI / 6), 1e-9);
+  near('skos 30°: dylatacje 2·B/cos30°', q.dylatacje_m, 2 * g.B / Math.cos(Math.PI / 6), 1e-9);
+  near('skos 30°: płyta pomostu bez zmian', q.plyta_m3, q0.plyta_m3, 1e-9);
+  truthy('skos 30°: więcej betonu w podporach', q.podpory_m3 > q0.podpory_m3);
+  truthy('skos 30°: ostrzeżenie', C.checks(md).some(c => c.level === 'warn' && c.text.startsWith('Skos 30')));
+}
 // f) pasy umowne wg PN-EN 1991-2 tabl. 4.1
 near('pasy umowne: jezdnia 8 m -> 2 pasy', C.notionalLanes(8).nl, 2);
 near('pasy umowne: jezdnia 5,5 m -> 2 pasy po 2,75', C.notionalLanes(5.5).lw, 2.75);

@@ -31,6 +31,7 @@
     <button id="btnSave" class="btn">Zapisz plik</button>
     <label class="btn">Wczytaj<input id="fileIn" type="file" accept=".json,application/json" hidden></label>
     <button id="btnPng" class="btn">PNG 3D</button>
+    <button id="btnDxf" class="btn" title="Elewacja i przekrój do AutoCAD-a (DXF, metry, 1:1)">DXF</button>
     <button id="btnReport" class="btn">Raport PDF</button>
     <button id="btnCsv" class="btn primary">Kosztorys CSV</button>
   </div>
@@ -43,6 +44,8 @@
     <label class="f">Typ konstrukcji <span class="help" data-help="type" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
       <select data-key="type"></select>
     </label>
+
+    <label class="f">Kąt skosu [°] <span class="help" data-help="skew" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = most prosty</span><input type="number" step="1" min="0" max="45" data-key="skew"></label>
 
     <h3>Przęsła <span class="help" data-help="spans" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">przeciągaj podpory na rysunku</span></h3>
     <div id="spans" class="spans"></div>
@@ -119,7 +122,10 @@
     <h3>Statyka <span class="hint">belka ciągła</span></h3>
     <div id="statics" class="statics"></div>
 
-    <h3>Zestawienie i ceny <button id="resetPrices" class="btn small ghost">ceny domyślne</button></h3>
+    <h3>Zestawienie i ceny <span class="price-acts">
+      <button id="saveMyPrices" class="btn small ghost" title="Zapamiętaj wpisane ceny w tej przeglądarce">zapisz jako moje</button>
+      <button id="useMyPrices" class="btn small ghost" title="Wstaw zapamiętane ceny do tego projektu">wstaw moje</button>
+      <button id="resetPrices" class="btn small ghost">domyślne</button></span></h3>
     <table class="boq" id="boq"></table>
     <p class="disclaimer">To szacunek do wczesnej koncepcji. Ilości liczone ze wskaźników, ceny jednostkowe netto z robocizną (beton z deskowaniem, stal z montażem) to <b>założenia orientacyjne</b> — wpisz własne (pole ceny). Aktualnych, darmowych cen jednostkowych robót mostowych nie ma; dla porównania podano ceny Sekocenbud z 2010 r. („S10”, Inżynier Budownictwa 03/2010 — od tego czasu ceny wyraźnie wzrosły) i ceny materiałów z przetargu GDDKiA 2025 („KIO25”, wyrok KIO 909/26). Nie zastępuje projektu konstrukcyjnego ani kosztorysu.</p>
   </aside>

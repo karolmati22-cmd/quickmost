@@ -59,6 +59,13 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - Wykrywanie wody z profilu NMT (najdłuższy płaski, najniższy odcinek ≥ 1,5 m poniżej przyczółków) → przeszkoda
   „rzeka” ustawiana automatycznie (można odznaczyć).
 - Przewyższenie pionowe elewacji (×1,5–6) dla długich, niskich mostów — opisane na rysunku.
+- **Most skośny** (kąt skosu 0–45°): podpory, przyczółki i dylatacje dłuższe o 1/cos, w 3D scena ścięta w planie,
+  ostrzeżenia powyżej 20° i 35° (reguły kciuka; statyka liczona jak dla mostu prostego).
+- **Eksport DXF** (AutoCAD): elewacja i przekrój, metry, skala 1:1, bez przewyższenia; warstwy QM_KONSTR, QM_TEREN,
+  QM_PRZESZKODA, QM_WYMIARY, QM_OPIS; format R12 (czyta każdy CAD), polskie litery jako \U+XXXX.
+  Sprawdzone biblioteką ezdxf (0 błędów audytu).
+- **„Moje ceny”**: zapamiętanie własnych cen jednostkowych w przeglądarce i wstawianie ich do innych projektów.
+- Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
   na średnich ekranach pasek przycisków przewija się zamiast chować przyciski.
 

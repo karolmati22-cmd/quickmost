@@ -47,7 +47,7 @@ export const clone = o => JSON.parse(JSON.stringify(o));
 // Uzupełnia brakujące pola (np. stary plik) wartościami domyślnymi.
 // Zabezpiecza też przed zepsutym plikiem/linkiem: złe liczby -> wartości domyślne, zakresy przycięte.
 const RANGES = { deckLevel: [1, 60], girderH: [0, 6], girderCount: [0, 30], slabThk: [0.15, 0.5], lanes: [0, 6],
-  laneWidth: [2.5, 5], shoulder: [0, 3], sidewalkL: [0, 6], sidewalkR: [0, 6], grade: [-8, 8], settlement: [0, 100] };
+  laneWidth: [2.5, 5], shoulder: [0, 3], sidewalkL: [0, 6], sidewalkR: [0, 6], grade: [-8, 8], settlement: [0, 100], skew: [0, 45] };
 const num = (v, def, [lo, hi] = [-Infinity, Infinity]) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;

@@ -2,7 +2,8 @@
 
 export const HELP = {
   type: 'Z czego zbudowany jest most. Żelbet — beton ze stalowymi prętami, na krótkie przęsła. Płytowy — sama gruba płyta, najprostszy na 6–15 m. Belki strunobetonowe — gotowe belki z fabryki (sprężone stalowymi linami), szybki montaż. Stalowo-betonowy — stalowe belki i betonowa płyta, na duże rozpiętości. Kładka — lekki most dla pieszych i rowerów.',
-  spans: 'Przęsło to odcinek mostu między dwiema podporami. Więcej krótszych przęseł = niższe belki, ale więcej podpór (które np. nie mogą stać na drodze ani w nurcie).',
+  skew: 'Skos — gdy most przecina drogę lub rzekę nie pod kątem prostym, podpory ustawia się równolegle do przeszkody, czyli ukośnie. Kąt mierzymy od prostopadłej do osi mostu. Ukośne podpory są dłuższe, a przy dużym skosie (powyżej ok. 20°) siły w moście rozkładają się inaczej.',
+  spans:'Przęsło to odcinek mostu między dwiema podporami. Więcej krótszych przęseł = niższe belki, ale więcej podpór (które np. nie mogą stać na drodze ani w nurcie).',
   deckLevel: 'Niweleta to wysokość jezdni (góry nawierzchni) nad terenem — tu na lewym końcu mostu. Od niej odejmujemy grubość konstrukcji, żeby dostać prześwit pod mostem.',
   grade: 'Spadek podłużny — o ile procent jezdnia wznosi się lub opada wzdłuż mostu. 2% = 2 m na każde 100 m. Dla pieszych przepisy dopuszczają zwykle do 6%.',
   girderH: 'Wysokość dźwigara (głównej belki) razem z płytą. Im większa rozpiętość, tym wyższa belka. „Auto” dobiera ją z typowej smukłości, czyli stosunku rozpiętości do wysokości (L/h).',
