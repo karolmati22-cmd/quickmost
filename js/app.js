@@ -185,6 +185,41 @@ $$('[data-mtab]').forEach(b => b.addEventListener('click', () => {
   $$('[data-mtab]').forEach(x => x.classList.toggle('active', x === b));
   if (b.dataset.mtab === '3d') requestAnimationFrame(() => v3d.resetCamera(model));
 }));
+// Zakładki w panelu wyników (Kontrole / Koszt / Projekt / Statyka); koszt i wskaźniki są zawsze nad nimi
+function showResultsTab(name) {
+  $$('[data-rtab]').forEach(b => { const on = b.dataset.rtab === name; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+  $$('[data-rpane]').forEach(p => p.classList.toggle('active', p.dataset.rpane === name));
+}
+$$('[data-rtab]').forEach(b => b.addEventListener('click', () => showResultsTab(b.dataset.rtab)));
+
+// Sekcje lewego panelu: zapamiętujemy, które użytkownik zwinął (w tej przeglądarce)
+const closedSecs = new Set(JSON.parse(localStorage.getItem('qm-closed-secs') || '[]'));
+$$('details.sec').forEach(d => {
+  if (closedSecs.has(d.dataset.sec)) d.open = false;
+  d.addEventListener('toggle', () => {
+    d.open ? closedSecs.delete(d.dataset.sec) : closedSecs.add(d.dataset.sec);
+    localStorage.setItem('qm-closed-secs', JSON.stringify([...closedSecs]));
+  });
+});
+// „?” w nagłówku sekcji pokazuje wyjaśnienie, ale nie zwija sekcji
+$$('details.sec > summary .help').forEach(h => h.addEventListener('click', e => e.preventDefault()));
+
+// Menu „Pliki i eksport” (popover = warstwa nad stroną, nie ucina go żaden panel): stawiamy je pod przyciskiem
+const fileMenu = $('#fileMenu');
+fileMenu.addEventListener('toggle', e => {
+  if (e.newState !== 'open') return;
+  const r = $('#btnFile').getBoundingClientRect();
+  fileMenu.style.top = `${r.bottom + 6}px`;
+  fileMenu.style.left = `${Math.max(8, Math.min(r.right - fileMenu.offsetWidth, innerWidth - fileMenu.offsetWidth - 8))}px`;
+});
+// po wyborze pozycji menu się zamyka (z opóźnieniem, żeby „Wczytaj” zdążył otworzyć okno wyboru pliku)
+fileMenu.addEventListener('click', e => {
+  const item = e.target.closest('.menu-i');
+  if (!item) return;
+  if (item.tagName === 'LABEL') setTimeout(() => fileMenu.hidePopover(), 0);
+  else fileMenu.hidePopover();
+});
+
 // Zmiana rozmiaru okna: przerysuj (najwyżej raz na klatkę)
 let rafResize = 0;
 new ResizeObserver(() => { cancelAnimationFrame(rafResize); rafResize = requestAnimationFrame(() => render()); }).observe($('.views'));
@@ -233,6 +268,12 @@ function renderResults(k, env, live) {
 
   const ch = C.checks(model);
   $('#checks').innerHTML = ch.map(c => `<li class="${c.level}">${c.text}</li>`).join('');
+  // licznik na zakładce „Kontrole”: błędy na czerwono, same ostrzeżenia na żółto, nic = pusty
+  const nErr = ch.filter(c => c.level === 'err').length, nWarn = ch.filter(c => c.level === 'warn').length;
+  const badge = $('#checkBadge');
+  badge.textContent = nErr + nWarn || '';
+  badge.className = 'badge' + (nErr ? ' err' : nWarn ? ' warn' : '');
+  badge.title = nErr + nWarn ? `${nErr} błędów, ${nWarn} ostrzeżeń` : '';
 
   const L = env.loads, G = env.girder;
   const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);

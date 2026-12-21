@@ -124,6 +124,23 @@ await page.selectOption('[data-key="type"]', 'zespolony');
 await page.waitForTimeout(300);
 ok('edytor: typ zespolony -> stal konstrukcyjna w zestawieniu', (await page.textContent('#boq')).includes('Stal konstrukcyjna'));
 
+// nowy układ: zakładki wyników, licznik ostrzeżeń, menu plików, zwijane sekcje
+ok('wyniki: na starcie zakładka Kontrole', await page.isVisible('#checks') && !(await page.isVisible('#boq')));
+await page.click('[data-rtab="cost"]');
+ok('wyniki: zakładka Koszt pokazuje zestawienie, koszt zostaje u góry', await page.isVisible('#boq') && await page.isVisible('#costTotal') && !(await page.isVisible('#checks')));
+const nWarnErr = await page.locator('#checks li.warn, #checks li.err').count();
+ok('wyniki: licznik przy „Kontrole” = liczba ostrzeżeń i błędów', (await page.textContent('#checkBadge')) === (nWarnErr ? String(nWarnErr) : ''), `${await page.textContent('#checkBadge')} / ${nWarnErr}`);
+ok('menu plików: zamknięte na starcie', !(await page.isVisible('#btnCsv')));
+await page.click('#btnFile');
+ok('menu plików: otwiera się pod przyciskiem', await page.isVisible('#btnCsv') && await page.isVisible('#btnDxf') && await page.isVisible('#btnSave'));
+await page.screenshot({ path: OUT + 'app_menu_pliki.png' });
+await page.keyboard.press('Escape');
+ok('menu plików: Escape zamyka', !(await page.isVisible('#btnCsv')));
+await page.click('details[data-sec="loads"] > summary');
+ok('sekcje: nagłówek zwija sekcję', !(await page.isVisible('[data-key="settlement"]')));
+await page.click('details[data-sec="loads"] > summary');
+ok('sekcje: i rozwija z powrotem', await page.isVisible('[data-key="settlement"]'));
+
 // własna cena
 await page.fill('[data-price="beton"]', '2500');
 await page.press('[data-price="beton"]', 'Enter');
@@ -166,7 +183,9 @@ await page.waitForTimeout(800);
 ok('edytor: projekt pamiętany po odświeżeniu', await page.evaluate(() => window.__qm.model.type === 'zespolony' && window.__qm.model.name === 'Most przez rzekę'));
 
 // CSV
+await page.click('#btnFile');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnCsv')]);
+ok('menu plików: zamyka się po wyborze', !(await page.isVisible('#btnCsv')));
 const path = await dl.path();
 const csv = (await import('fs')).readFileSync(path, 'utf8');
 ok('edytor: CSV ma średniki i sumę', csv.includes(';') && csv.includes('Razem netto'), dl.suggestedFilename());
@@ -330,11 +349,13 @@ await page.waitForTimeout(400);
 ok('rzut z góry: pomost, podpory i przeszkoda', (await page.locator('#plan .plan-deck').count()) === 1 && (await page.locator('#plan .plan-pier').count()) === 2 && await page.isVisible('#plan'));
 await page.screenshot({ path: OUT + 'app_rzut.png' });
 await page.click('[data-draw="elev"]');
+await page.click('#btnFile');
 const [dxf] = await Promise.all([page.waitForEvent('download'), page.click('#btnDxf')]);
 const dxfTxt = (await import('fs')).readFileSync(await dxf.path(), 'utf8');
 ok('DXF: plik z sekcjami i warstwami', dxfTxt.includes('AC1009') && dxfTxt.includes('QM_KONSTR') && dxfTxt.trim().endsWith('EOF'), dxf.suggestedFilename());
 
 // moje ceny: zapisz w jednym projekcie, wstaw w innym
+await page.click('[data-rtab="cost"]');
 await page.fill('[data-price="beton"]', '2222');
 await page.press('[data-price="beton"]', 'Enter');
 await page.waitForTimeout(300);
@@ -410,6 +431,7 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
   const feeTxt = await page.textContent('#fee');
   ok('wycena projektu: kat. II, bez koncepcji (nie ma jej w zakresie), dodatki z przetargu oznaczone',
     /Kat\. II\b/.test(feeTxt) && !feeTxt.includes('Projekt koncepcyjny') && (await page.locator('#fee .tag.req').count()) >= 4, feeTxt.slice(0, 160));
+  await page.click('[data-rtab="fee"]');
   await page.selectOption('#fee [data-fee="level"]', 'max');
   await page.waitForTimeout(400);
   ok('wycena projektu: górna granica kat. II = 6%', (await page.textContent('#fee')).includes('W% = 6%'));

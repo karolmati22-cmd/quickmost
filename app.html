@@ -23,14 +23,15 @@
 <header class="topbar">
   <a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="26" height="26"> QuickMost</a>
   <input id="projName" class="projname" aria-label="Nazwa projektu">
-  <div class="tb-group">
-    <button id="btnTemplates" class="btn">Szablony</button>
-    <button id="btnTender" class="btn" title="Utwórz most z dokumentów przetargu (OPZ, SWZ, PFU)">Przetarg</button>
-    <button id="btnSite" class="btn" title="Teren i działki z Geoportalu">Lokalizacja</button>
-    <button id="btnVariants" class="btn" title="Zapisz i porównaj warianty">Warianty</button>
-    <button id="btnUndo" class="btn icon" title="Cofnij (Ctrl+Z)">↶</button>
-    <button id="btnRedo" class="btn icon" title="Ponów (Ctrl+Y)">↷</button>
-    <button id="btnHelp" class="btn icon" title="Jak zacząć">?</button>
+  <nav class="tb-group tb-start" aria-label="Początek projektu">
+    <button id="btnTemplates" class="tb-btn" title="Gotowe mosty do wczytania"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Szablony</button>
+    <button id="btnTender" class="tb-btn" title="Utwórz most z dokumentów przetargu (OPZ, SWZ, PFU)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.75h5.5L12.5 4.75v9.5h-8.5z"/><path d="M9.25 1.75v3.25h3.25M6.5 8.5h4M6.5 11h4"/></svg>Przetarg</button>
+    <button id="btnSite" class="tb-btn" title="Teren i działki z Geoportalu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.75-4.4 4.75-8a4.75 4.75 0 0 0-9.5 0c0 3.6 4.75 8 4.75 8z"/><circle cx="8" cy="6.5" r="1.75"/></svg>Lokalizacja</button>
+    <button id="btnVariants" class="tb-btn" title="Zapisz i porównaj warianty"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h4.5v9h-4.5zM9 3.5h4.5v9H9z"/></svg>Warianty</button>
+  </nav>
+  <div class="tb-group tb-hist">
+    <button id="btnUndo" class="tb-btn icon" title="Cofnij (Ctrl+Z)" aria-label="Cofnij"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 2.5 6l3 3"/><path d="M2.5 6h7a4 4 0 0 1 0 8H7"/></svg></button>
+    <button id="btnRedo" class="tb-btn icon" title="Ponów (Ctrl+Y)" aria-label="Ponów"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10.5 3 3 3-3 3"/><path d="M13.5 6h-7a4 4 0 0 0 0 8H9"/></svg></button>
   </div>
   <div class="tb-group seg" role="tablist" aria-label="Widok">
     <button class="seg-b" data-view="plan">Rysunek</button>
@@ -38,27 +39,41 @@
     <button class="seg-b active" data-view="all">Rysunek + 3D</button>
   </div>
   <div class="tb-group right">
-    <button id="btnShare" class="btn">Link</button>
-    <button id="btnSave" class="btn">Zapisz plik</button>
-    <label class="btn">Wczytaj<input id="fileIn" type="file" accept=".json,application/json" hidden></label>
-    <button id="btnPng" class="btn">PNG 3D</button>
-    <button id="btnDxf" class="btn" title="Elewacja i przekrój do AutoCAD-a (DXF, metry, 1:1)">DXF</button>
-    <button id="btnReport" class="btn">Raport PDF</button>
-    <button id="btnCsv" class="btn primary">Kosztorys CSV</button>
+    <button id="btnHelp" class="tb-btn icon" title="Jak zacząć" aria-label="Jak zacząć"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.25 6.25a1.85 1.85 0 1 1 2.6 1.7c-.55.25-.85.7-.85 1.3v.25"/><circle cx="8" cy="11.6" r=".4" class="dot"/></svg></button>
+    <button id="btnShare" class="tb-btn" title="Skopiuj link z całym projektem"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.75 9.25a3 3 0 0 0 4.25 0l2-2a3 3 0 0 0-4.25-4.25l-.75.75"/><path d="M9.25 6.75a3 3 0 0 0-4.25 0l-2 2a3 3 0 0 0 4.25 4.25l.75-.75"/></svg>Link</button>
+    <button id="btnFile" class="tb-btn" title="Zapis, wczytanie, CSV, DXF, PNG" popovertarget="fileMenu" aria-haspopup="menu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7 8 10.25 11.25 7M2.75 12.5v1.25h10.5V12.5"/></svg>Pliki i eksport<svg class="ic caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button>
+    <button id="btnReport" class="btn primary">Raport PDF</button>
   </div>
 </header>
 
+<div id="fileMenu" class="menu" popover role="menu" aria-label="Pliki i eksport">
+  <div class="menu-h">Projekt</div>
+  <button id="btnSave" class="menu-i" role="menuitem">Zapisz plik projektu <small>JSON</small></button>
+  <label class="menu-i" role="menuitem">Wczytaj plik projektu <small>JSON</small><input id="fileIn" type="file" accept=".json,application/json" hidden></label>
+  <div class="menu-h">Eksport</div>
+  <button id="btnCsv" class="menu-i" role="menuitem">Kosztorys z zestawieniem <small>CSV</small></button>
+  <button id="btnDxf" class="menu-i" role="menuitem" title="Elewacja i przekrój do AutoCAD-a (metry, 1:1)">Rysunki do AutoCAD-a <small>DXF</small></button>
+  <button id="btnPng" class="menu-i" role="menuitem">Obraz modelu 3D <small>PNG</small></button>
+</div>
+
 <main class="editor view-all">
   <aside class="panel params" aria-label="Parametry mostu">
-    <h2>Most</h2>
     <div id="siteBadge" class="site-badge"></div>
+    <details class="sec" open data-sec="most">
+    <summary>Konstrukcja</summary>
+    <div class="sec-b">
     <label class="f">Typ konstrukcji <span class="help" data-help="type" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
       <select data-key="type"></select>
     </label>
 
     <label class="f">Kąt skosu [°] <span class="help" data-help="skew" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = most prosty</span><input type="number" step="1" min="0" max="45" data-key="skew"></label>
+    </div>
+    </details>
 
-    <h3>Przęsła <span class="help" data-help="spans" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">przeciągaj podpory na rysunku</span></h3>
+    <details class="sec" open data-sec="spans">
+    <summary>Przęsła i podpory <span class="help" data-help="spans" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
+    <div class="sec-b">
+    <p class="hint sec-note">Długości wpisz tutaj albo przeciągnij podpory na rysunku.</p>
     <div id="spans" class="spans"></div>
     <div class="row2">
       <button id="addSpan" class="btn small">+ przęsło</button>
@@ -67,15 +82,23 @@
     <label class="f">Podpory pośrednie <span class="help" data-help="pierForm" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="pierHint"></span>
       <select data-key="pierForm"><option value="sciana">ściana (filar)</option><option value="slupy">słupy</option></select>
     </label>
+    </div>
+    </details>
 
-    <h3>Wysokość</h3>
+    <details class="sec" open data-sec="height">
+    <summary>Wysokość i ustrój</summary>
+    <div class="sec-b">
     <label class="f">Niweleta na lewym przyczółku [m] <span class="help" data-help="deckLevel" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="1" data-key="deckLevel"></label>
     <label class="f">Spadek podłużny [%] <span class="help" data-help="grade" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">+ w górę w prawo</span><input type="number" step="0.1" min="-8" max="8" data-key="grade"></label>
     <label class="f">Wysokość dźwigarów h [m] <span class="help" data-help="girderH" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoH"></span><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></label>
     <label class="f girders-only">Liczba dźwigarów <span class="help" data-help="girderCount" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoN"></span><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></label>
     <label class="f girders-only">Grubość płyty [m] <span class="help" data-help="slabThk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.01" min="0.15" data-key="slabThk"></label>
+    </div>
+    </details>
 
-    <h3>Przekrój</h3>
+    <details class="sec" open data-sec="section">
+    <summary>Przekrój poprzeczny</summary>
+    <div class="sec-b">
     <div class="road-only">
       <label class="f">Liczba pasów ruchu <span class="help" data-help="lanes" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="1" min="0" max="6" data-key="lanes"></label>
       <label class="f">Szerokość pasa [m] <span class="help" data-help="laneWidth" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="2.5" data-key="laneWidth"></label>
@@ -83,11 +106,12 @@
     </div>
     <label class="f"><span class="foot-swap">Chodnik lewy [m]</span> <span class="help" data-help="sidewalk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="0" data-key="sidewalkL"></label>
     <label class="f">Chodnik prawy [m]<input type="number" step="0.25" min="0" data-key="sidewalkR"></label>
+    </div>
+    </details>
 
-    <h3>Oddziaływania</h3>
-    <label class="f">Osiadanie podpory [mm] <span class="help" data-help="settlement" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">każda podpora osobno</span><input type="number" step="1" min="0" max="100" data-key="settlement"></label>
-
-    <h3>Przeszkoda pod mostem <span class="help" data-help="obstacle" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
+    <details class="sec" open data-sec="obstacle">
+    <summary>Przeszkoda pod mostem <span class="help" data-help="obstacle" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
+    <div class="sec-b">
     <label class="f">Rodzaj<select data-key="obstacle.type"></select></label>
     <div class="obst-only">
       <label class="f">Środek przeszkody x [m]<input type="number" step="0.5" data-key="obstacle.center"></label>
@@ -98,6 +122,15 @@
         <label class="f water-manual">Rzędna wody [m n.p.m.]<input type="number" step="0.01" data-key="water.manual"></label>
       </div>
     </div>
+    </div>
+    </details>
+
+    <details class="sec" open data-sec="loads">
+    <summary>Oddziaływania</summary>
+    <div class="sec-b">
+    <label class="f">Osiadanie podpory [mm] <span class="help" data-help="settlement" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">każda podpora osobno</span><input type="number" step="1" min="0" max="100" data-key="settlement"></label>
+    </div>
+    </details>
   </aside>
 
   <section class="views">
@@ -134,17 +167,31 @@
     </div>
     <div class="kpis" id="kpis"></div>
 
-    <h3>Kontrole <span class="help" data-help="checks" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
+    <div class="rtabs" role="tablist" aria-label="Wyniki">
+      <button class="rtab active" role="tab" data-rtab="checks" aria-selected="true">Kontrole <span id="checkBadge" class="badge"></span></button>
+      <button class="rtab" role="tab" data-rtab="cost" aria-selected="false">Koszt</button>
+      <button class="rtab" role="tab" data-rtab="fee" aria-selected="false">Projekt</button>
+      <button class="rtab" role="tab" data-rtab="statics" aria-selected="false">Statyka</button>
+    </div>
+
+    <section class="rpane active" data-rpane="checks" role="tabpanel">
+    <p class="pane-note"><span><i class="lg ok"></i>w porządku <i class="lg warn"></i>do sprawdzenia <i class="lg err"></i>błąd</span> <span class="help" data-help="checks" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></p>
     <ul id="checks" class="checks"></ul>
+    </section>
 
-    <h3>Z czego składa się koszt</h3>
-    <div id="costChart" class="cost-chart"></div>
-
+    <section class="rpane" data-rpane="fee" role="tabpanel">
     <h3>Wycena projektu (dokumentacji) <span class="help" data-help="fee" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
     <div id="fee" class="fee"></div>
+    </section>
 
-    <h3>Statyka <span class="hint">belka ciągła</span></h3>
+    <section class="rpane" data-rpane="statics" role="tabpanel">
+    <p class="pane-note">Belka ciągła na podporach z modelu: obciążenia, obwiednie momentów, wytężenie dźwigara skrajnego i ugięcia.</p>
     <div id="statics" class="statics"></div>
+    </section>
+
+    <section class="rpane" data-rpane="cost" role="tabpanel">
+    <h3>Z czego składa się koszt</h3>
+    <div id="costChart" class="cost-chart"></div>
 
     <h3>Zestawienie i ceny <span class="price-acts">
       <button id="saveMyPrices" class="btn small ghost" title="Zapamiętaj wpisane ceny w tej przeglądarce">zapisz jako moje</button>
@@ -152,6 +199,7 @@
       <button id="resetPrices" class="btn small ghost">domyślne</button></span></h3>
     <table class="boq" id="boq"></table>
     <p class="disclaimer">To szacunek do wczesnej koncepcji. Ilości liczone ze wskaźników, ceny jednostkowe netto z robocizną (beton z deskowaniem, stal z montażem) to <b>założenia orientacyjne</b> — wpisz własne (pole ceny). Aktualnych, darmowych cen jednostkowych robót mostowych nie ma; dla porównania podano ceny Sekocenbud z 2010 r. („S10”, Inżynier Budownictwa 03/2010 — od tego czasu ceny wyraźnie wzrosły) i ceny materiałów z przetargu GDDKiA 2025 („KIO25”, wyrok KIO 909/26). Nie zastępuje projektu konstrukcyjnego ani kosztorysu.</p>
+    </section>
   </aside>
 </main>
 

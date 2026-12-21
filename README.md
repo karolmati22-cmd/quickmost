@@ -125,6 +125,11 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   pod pomostem umocniony kostką, dalej trawa.
 - **Podgląd linku** (Open Graph): `img/og.png` 1200×630 i opisy w `index.html` / `app.html`.
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
+- **Układ edytora** (runda 18): pasek z grupami (Szablony / Przetarg / Lokalizacja / Warianty, cofnij–ponów, widok),
+  pliki i eksport (JSON, CSV, DXF, PNG) w jednym menu `popover` (warstwa nad stroną — panele go nie ucinają), wyróżniony
+  tylko „Raport PDF”. Lewy panel w zwijanych sekcjach `<details>` (stan zapamiętany w `localStorage`, klucz
+  `qm-closed-secs`). Prawy panel: koszt i wskaźniki zawsze na górze, pod nimi zakładki Kontrole (z licznikiem ostrzeżeń
+  i błędów) / Koszt / Projekt / Statyka. Ikony to własne SVG (jedna grubość linii), nie znaki Unicode.
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
   na średnich ekranach pasek przycisków przewija się zamiast chować przyciski.
 

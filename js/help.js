@@ -39,9 +39,9 @@ export const HELP = {
 const TOUR = [
   ['Przeciągaj pomarańczowe kółka', 'Na rysunku mostu przesuwasz podpory, koniec mostu, wysokość jezdni i przeszkodę pod mostem. Koszt i obliczenia zmieniają się od razu.'],
   ['Zacznij od szablonu albo lokalizacji', '„Szablony” wczytują gotowy most. „Lokalizacja” pozwala wskazać miejsce na mapie — teren i działki przyjdą z Geoportalu.'],
-  ['Parametry po lewej, wyniki po prawej', 'Z lewej typ mostu, przęsła, szerokości. Z prawej koszt, kontrole (zielone/żółte/czerwone) i statyka. Znaczek „?” wyjaśnia każde pojęcie.'],
+  ['Parametry po lewej, wyniki po prawej', 'Z lewej typ mostu, przęsła, szerokości — sekcje zwijasz kliknięciem w nagłówek. Z prawej koszt, a pod nim zakładki: kontrole (zielone/żółte/czerwone, liczba przy nazwie = ostrzeżenia), koszt, wycena projektu i statyka. Znaczek „?” wyjaśnia każde pojęcie.'],
   ['Porównuj warianty', '„Warianty” zapisuje kilka wersji mostu i pokazuje je w tabeli obok siebie — od razu widać, która jest tańsza i bezpieczniejsza.'],
-  ['Zapisz i udostępnij', '„Raport PDF” do druku, „Kosztorys CSV” do Excela, „Link” z całym projektem w adresie. Ctrl+Z cofa zmianę.'],
+  ['Zapisz i udostępnij', '„Raport PDF” do druku, „Link” z całym projektem w adresie. W menu „Pliki i eksport”: plik projektu, kosztorys CSV do Excela, rysunki DXF do AutoCAD-a i obraz 3D. Ctrl+Z cofa zmianę.'],
 ];
 
 export function setupHelp() {
