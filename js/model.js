@@ -59,6 +59,7 @@ export function normalize(m) {
   for (const k in RANGES) out[k] = num(out[k], d[k], RANGES[k]);
   out.lanes = Math.round(out.lanes); out.girderCount = Math.round(out.girderCount);
   if (!['plytowy', 'zelbet', 'sprezony', 'zespolony', 'kladka'].includes(out.type)) out.type = d.type;
+  if (!['sciana', 'slupy'].includes(out.pierForm)) out.pierForm = 'sciana';
   out.name = String(out.name || d.name).slice(0, 80);
   const ob = { ...d.obstacle, ...(m.obstacle || {}) };
   out.obstacle = {

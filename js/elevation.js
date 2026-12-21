@@ -1,6 +1,6 @@
 // elevation.js — widok z boku (SVG) z uchwytami do przeciągania + wykres momentów.
 // Rysunek jest modelem: przeciągnięcie podpory zmienia rozpiętości przęseł w projekcie.
-import { geometry, round } from './calc.js';
+import { geometry, round, abutmentShape, pierShape } from './calc.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -172,24 +172,27 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   const band = (x1, x2, dTop, dBot, cls) =>   // pas pod niweletą: od lev-dTop do lev-dBot, między x1 i x2
     el('path', { d: `M${x1},${Y(lev(x1) - dTop)} L${x2},${Y(lev(x2) - dTop)} L${x2},${Y(lev(x2) - dBot)} L${x1},${Y(lev(x1) - dBot)} Z`, class: cls }, world);
 
-  // Przyczółki
-  [[0, -1], [g.L, 1]].forEach(([x, s]) => {
-    const xa = s < 0 ? x - 3 : x;
-    const bot = g.bottomAt(x), z = gr(x);
-    el('rect', { x: xa, y: Y(bot), width: 3, height: H(Math.max(0.3, bot - z + 1)), class: 'concrete' }, world);
-    el('rect', { x: s < 0 ? x - 4.5 : x - 1.5, y: Y(z - 1), width: 6, height: H(1.5), class: 'concrete dark' }, world);
-    // nasyp za przyczółkiem (do terenu)
-    const xe = s < 0 ? x - pad : x + pad, xi = s < 0 ? xa : xa + 3;
-    el('path', { d: `M${xi},${Y(bot)} L${xe},${Y(bot)} L${xe},${Y(gr(xe))} L${xi},${Y(z)} Z`, class: 'embankment' }, world);
+  // Przyczółki (wymiary z calc.abutmentShape — te same co w 3D): skrzydło widoczne z boku, korpus z ławą,
+  // ścianka zaplecza za końcem płyty, fundament; za nimi nasyp do terenu
+  const xr = (p, q) => ({ x: Math.min(p, q), width: Math.abs(q - p) });
+  [-1, 1].forEach(s => {
+    const a = abutmentShape(g, s);
+    const xe = s < 0 ? -pad : g.L + pad;
+    el('path', { d: `M${a.xWallB},${Y(a.lev - 0.1)} L${xe},${Y(g.levelAt(xe) - 0.1)} L${xe},${Y(gr(xe))} L${a.xWallB},${Y(gr(a.xWallB))} Z`, class: 'embankment' }, world);
+    // skrzydło (z boku widać jego lico): od ścianki do końca skarpy, góra na niwelecie, dół w gruncie
+    el('path', { d: `M${a.xWallA},${Y(a.lev + 0.15)} L${a.xWingEnd},${Y(g.levelAt(a.xWingEnd) + 0.15)} L${a.xWingEnd},${Y(Math.min(gr(a.xWingEnd), a.lev) - 0.5)} L${a.xWallA},${Y(a.base)} Z`, class: 'concrete wing' }, world);
+    el('rect', { ...xr(a.xFront, a.xBack), y: Y(a.seat), height: H(a.seat - a.base), class: 'concrete' }, world);
+    if (a.lev - 0.1 > a.seat) el('rect', { ...xr(a.xWallA, a.xWallB), y: Y(a.lev - 0.1), height: H(a.lev - 0.1 - a.seat), class: 'concrete' }, world);
+    el('rect', { ...xr(a.footA, a.footB), y: Y(a.base), height: H(a.footH), class: 'concrete dark' }, world);
   });
 
-  // Podpory pośrednie (każda ma swoją wysokość, stoi na terenie)
+  // Podpory pośrednie (każda ma swoją wysokość, stoi na terenie): ściana albo słupy (z boku widać jeden słup)
   g.supports.slice(1, -1).forEach((x, i) => {
-    const pierT = g.isFoot ? 0.6 : 1.0;
+    const p = pierShape(m, g, i);
     const bot = g.bottomAt(x), z = gr(x);
-    el('rect', { x: x - pierT / 2, y: Y(bot), width: pierT, height: H(Math.max(0.2, bot - z + 1)), class: 'concrete' }, world);
+    el('rect', { x: x - p.t / 2, y: Y(bot - p.capH), width: p.t, height: H(Math.max(0.2, bot - p.capH - z + 1)), class: p.form === 'slupy' ? 'concrete column' : 'concrete' }, world);
     el('rect', { x: x - 2, y: Y(z - 1), width: 4, height: H(1.5), class: 'concrete dark' }, world);
-    el('rect', { x: x - 0.9, y: Y(bot), width: 1.8, height: H(0.6), class: 'concrete dark' }, world);
+    el('rect', { x: x - p.capW / 2, y: Y(bot), width: p.capW, height: H(p.capH), class: 'concrete dark' }, world);
   });
 
   // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar

@@ -1,7 +1,7 @@
 // dxf.js — eksport rysunku do DXF (AutoCAD i inne programy CAD).
 // Format R12 (AC1009) — najprostszy, czyta go każdy CAD. Jednostki: metry, skala 1:1, bez przewyższenia.
 // Elewacja w punkcie (0,0) = lewy przyczółek na poziomie terenu; przekrój poprzeczny pod elewacją.
-import { geometry, round, CAP_W, SURFACING, steelDims } from './calc.js';
+import { geometry, round, CAP_W, SURFACING, steelDims, abutmentShape, pierShape } from './calc.js';
 import { bands } from './section.js';
 
 // warstwy: nazwa -> kolor AutoCAD (ACI)
@@ -64,16 +64,20 @@ export function bridgeDXF(m) {
   // balustrada
   line('QM_KONSTR', -0.3, lev(-0.3) + 1.1, g.L + 0.3, lev(g.L + 0.3) + 1.1);
   // przyczółki i fundamenty
-  [[0, -1], [g.L, 1]].forEach(([x, s]) => {
-    const bot = g.bottomAt(x), z = gr(x), xa = s < 0 ? x - 3 : x;
-    rect('QM_KONSTR', xa, z - 1, 3, bot - z + 1);
-    rect('QM_KONSTR', s < 0 ? x - 4.5 : x - 1.5, z - 2.5, 6, 1.5);
+  [-1, 1].forEach(s => {
+    const a = abutmentShape(g, s);
+    const r = (p, q, y, h) => rect('QM_KONSTR', Math.min(p, q), y, Math.abs(q - p), h);
+    r(a.xFront, a.xBack, a.base, a.seat - a.base);                       // korpus
+    if (a.lev - 0.1 > a.seat) r(a.xWallA, a.xWallB, a.seat, a.lev - 0.1 - a.seat);   // ścianka zaplecza
+    r(a.footA, a.footB, a.base - a.footH, a.footH);                      // fundament
+    poly('QM_KONSTR', [[a.xWallA, a.lev + 0.15], [a.xWingEnd, g.levelAt(a.xWingEnd) + 0.15],
+      [a.xWingEnd, Math.min(gr(a.xWingEnd), a.lev) - 0.5], [a.xWallA, a.base]], true);   // skrzydło
   });
-  // podpory pośrednie
+  // podpory pośrednie (ściana albo słupy — z boku widać jeden słup)
   g.supports.slice(1, -1).forEach((x, i) => {
-    const pierT = g.isFoot ? 0.6 : 1.0, bot = g.bottomAt(x), z = gr(x);
-    rect('QM_KONSTR', x - pierT / 2, z - 1, pierT, bot - z + 1);
-    rect('QM_KONSTR', x - 0.9, bot - 0.6, 1.8, 0.6);
+    const p = pierShape(m, g, i), bot = g.bottomAt(x), z = gr(x);
+    rect('QM_KONSTR', x - p.t / 2, z - 1, p.t, bot - p.capH - z + 1);
+    rect('QM_KONSTR', x - p.capW / 2, bot - p.capH, p.capW, p.capH);
     rect('QM_KONSTR', x - 2, z - 2.5, 4, 1.5);
     text('QM_OPIS', x, z - 3.5, TH, `P${i + 1}`, 1);
   });

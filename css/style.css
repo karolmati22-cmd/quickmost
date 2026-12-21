@@ -104,6 +104,8 @@ body.no-obst .obst-only { display: none; }
 .clearance { fill: #f08a3c14; stroke: var(--accent); stroke-dasharray: .5 .3; stroke-width: .08; }
 .concrete { fill: #cfcac1; stroke: #8f8a80; stroke-width: .05; }
 .concrete.dark { fill: #b6b0a5; }
+.concrete.wing { fill: #dedad3; }
+.concrete.column { fill: #d6d1c8; }
 .deck-slab { fill: #bfb9ae; stroke: #7d776d; stroke-width: .04; }
 .girder { fill: #d9d4ca; stroke: #8f8a80; stroke-width: .04; }
 .steel { fill: #3d6e8f; stroke: #24465c; stroke-width: .02; }

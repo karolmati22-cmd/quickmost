@@ -56,6 +56,7 @@ export function buildReport(container, m, png3d) {
   <h2>Parametry</h2>
   <table class="r-tab two">
     ${row('Typ konstrukcji', C.TYPES[m.type].label)}
+    ${g.pierHeights.length ? row('Podpory pośrednie', (p => p.form === 'slupy' ? `słupy z oczepem: ${p.n} × Ø${fmt(p.d, 1)} m` : `ściana (filar) gr. ${fmt(p.t, 1)} m`)(C.pierShape(m, g, 0))) : ''}
     ${g.skew > 0 ? row('Skos podpór', `${fmt(g.skew, 0)}° (długość linii podpory ${fmt(g.Bs, 2)} m)`) : ''}
     ${row('Przęsła', g.spans.map(s => fmt(s, 2)).join(' + ') + ' m')}
     ${row('Długość całkowita / szerokość', `${fmt(g.L, 2)} m / ${fmt(g.B, 2)} m`)}

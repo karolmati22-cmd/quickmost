@@ -1,7 +1,7 @@
 // view3d.js — widok 3D mostu (Three.js). Oś X wzdłuż mostu, Y w górę, Z w poprzek.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/addons/OrbitControls.js';
-import { geometry, CAP_W, SURFACING, steelDims } from './calc.js';
+import { geometry, CAP_W, SURFACING, steelDims, abutmentShape, pierShape } from './calc.js';
 import { bands } from './section.js';
 import { orthoFrame } from './site.js';
 
@@ -17,6 +17,8 @@ const MAT = {
   grass: new THREE.MeshStandardMaterial({ color: 0x8fae6b, roughness: 1 }),
   earth: new THREE.MeshStandardMaterial({ color: 0xa48e6e, roughness: 1 }),
   earthSide: new THREE.MeshStandardMaterial({ color: 0x8a7155, roughness: 1, side: THREE.DoubleSide }),
+  // nasyp obsiany trawą (skarpy nasypu to nie goła ziemia — inaczej wyglądają jak dół przy przyczółku)
+  embank: new THREE.MeshStandardMaterial({ color: 0x93a866, roughness: 1, side: THREE.DoubleSide }),
   water: new THREE.MeshStandardMaterial({ color: 0x4a90c2, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }),
   waterSurface: new THREE.MeshStandardMaterial({ color: 0x2f6fa8, roughness: 0.15, metalness: 0.15, transparent: true, opacity: 0.72,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
@@ -242,8 +244,27 @@ function embankment(gr, xs, s, len, top, hw) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, MAT.earthSide);
+  const mesh = new THREE.Mesh(geo, MAT.embank);
   mesh.receiveShadow = true;
+  return mesh;
+}
+
+// Płaska bryła: wielokąt w płaszczyźnie x–y (punkty [x, y]) o grubości t, środek grubości w z = zc
+function prism(pts, t, zc, mat) {
+  const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false });
+  geo.translate(0, 0, zc - t / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  return mesh;
+}
+
+// Okrągły słup (oś pionowa)
+function cyl(r, h, mat, x, y, z, parent) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 24), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  parent.add(mesh);
   return mesh;
 }
 
@@ -328,27 +349,39 @@ export function buildBridge(m) {
     for (let z = -100; z < 100; z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, z0 + 0.04, z, grp);
   }
 
-  // Przyczółki + nasypy (każdy koniec na swojej wysokości — spadek podłużny i teren)
-  [[-1.5, -1, 0], [L + 1.5, 1, L]].forEach(([x, s, xe]) => {
-    const z = gr(xe), bot = g.bottomAt(xe), lv = g.levelAt(xe), hh = Math.max(0.3, bot - z);
-    box(3, hh + 1, B + 1, MAT.concrete, x, z + (hh + 1) / 2 - 1, 0, grp);
-    box(6, 1.5, B + 2, MAT.concreteDark, x, z - 1.75, 0, grp);
-    // skrzydła
-    [-1, 1].forEach(side => box(5, hh, 0.6, MAT.concrete, x + s * 2.5, z + hh / 2, side * (B / 2 + 0.2), grp));
-    // nasyp drogowy — od terenu za przyczółkiem do niwelety
-    // kształt jak prawdziwy nasyp: korona B+4, skarpy 1:1,5 schodzące do terenu (nie pionowy klocek)
-    const len = 40;
-    grp.add(embankment(gr, x + s * 1.5, s, len, lv - SURFACING, B / 2 + 2));
-    box(len, SURFACING, B, MAT.asphalt, x + s * (1.5 + len / 2), lv - SURFACING / 2, 0, grp);
+  // Przyczółki + nasypy (każdy koniec na swojej wysokości — spadek podłużny i teren); wymiary z calc.abutmentShape
+  const mid = (p, q) => (p + q) / 2, len = (p, q) => Math.abs(q - p);
+  [-1, 1].forEach(s => {
+    const a = abutmentShape(g, s);
+    const wB = B + 0.4;                                   // korpus szerszy od płyty o gzymsy
+    // fundament
+    box(len(a.footA, a.footB), a.footH, wB + 1.2, MAT.concreteDark, mid(a.footA, a.footB), a.base - a.footH / 2, 0, grp);
+    // korpus do ławy podłożyskowej (na niej stoją łożyska i koniec przęsła)
+    box(len(a.xFront, a.xBack), a.seat - a.base, wB, MAT.concrete, mid(a.xFront, a.xBack), mid(a.seat, a.base), 0, grp);
+    // ścianka zaplecza: za końcem płyty, do spodu nawierzchni — trzyma nasyp
+    const wallTop = a.lev - SURFACING;
+    if (wallTop > a.seat) box(len(a.xWallA, a.xWallB), wallTop - a.seat, wB, MAT.concrete, mid(a.xWallA, a.xWallB), mid(wallTop, a.seat), 0, grp);
+    // skrzydła równoległe do osi, w linii gzymsów; od ścianki zaplecza (za końcem płyty) do końca skarpy nasypu
+    const wingTop = a.lev + 0.15;
+    // kształt trapezu (jak na elewacji): przy przyczółku do fundamentu, na końcu tylko 0,5 m w grunt
+    const endBot = Math.min(gr(a.xWingEnd), a.lev) - 0.5;
+    const outline = [[a.xWallA, a.base], [a.xWallA, wingTop], [a.xWingEnd, g.levelAt(a.xWingEnd) + 0.15], [a.xWingEnd, endBot]];
+    [-1, 1].forEach(side => grp.add(prism(outline, a.wingT, side * (wB / 2 - a.wingT / 2), MAT.concrete)));
+    // nasyp drogowy za ścianką: korona między skrzydłami, skarpy 1:1,5 (obsiane trawą) schodzące do terenu
+    const lenE = 40;
+    grp.add(embankment(gr, a.xWallB, s, lenE, a.lev - SURFACING, wB / 2));
+    box(lenE, SURFACING, B, MAT.asphalt, a.xWallB + s * lenE / 2, a.lev - SURFACING / 2, 0, grp);
   });
 
-  // Podpory pośrednie (stoją na terenie)
+  // Podpory pośrednie (stoją na terenie): ściana albo słupy, na górze oczep, na dole fundament
   g.supports.slice(1, -1).forEach((x, i) => {
-    const z = gr(x), sub = Math.max(0.2, g.pierHeights[i]);
-    const pierT = g.isFoot ? 0.6 : 1.0;
-    const pierW = Math.max(1.0, B * (g.isFoot ? 0.5 : 0.6));
-    box(pierT, sub, pierW, MAT.concrete, x, z + sub / 2, 0, grp);
-    box(1.6, 0.8, B * 0.95, MAT.concreteDark, x, z + sub - 0.4, 0, grp);
+    const z = gr(x), sub = Math.max(0.2, g.pierHeights[i]), p = pierShape(m, g, i);
+    const top = z + sub;
+    box(p.capW, p.capH, B * 0.95, MAT.concreteDark, x, top - p.capH / 2, 0, grp);
+    const colH = Math.max(0.1, sub - p.capH) + 1;        // + 1 m w gruncie, do fundamentu
+    const yc = top - p.capH - colH / 2;
+    if (p.form === 'slupy') p.zs.forEach(zz => cyl(p.d / 2, colH, MAT.concrete, x, yc, zz, grp));
+    else box(p.t, colH, p.w, MAT.concrete, x, yc, 0, grp);
     box(4, 1.5, B * 0.8, MAT.concreteDark, x, z - 1.75, 0, grp);
   });
 

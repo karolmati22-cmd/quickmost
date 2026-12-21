@@ -226,5 +226,20 @@ for (const t of TEMPLATES) {
   truthy('przeliczenie < 150 ms', ms < 150);
 }
 
+// Podpory pośrednie: słupy zamiast ściany
+{
+  const m = { ...C.defaultModel(), spans: [24, 30, 24] };
+  const g = C.geometry(m);
+  const wall = C.pierShape(m, g, 0), cols = C.pierShape({ ...m, pierForm: 'slupy' }, g, 0);
+  truthy(`domyślnie ściana; słupy: ${cols.n} × Ø${cols.d} m pod oczepem, w obrysie płyty`,
+    wall.form === 'sciana' && cols.form === 'slupy' && cols.n >= 2 && cols.zs.every(z => Math.abs(z) + cols.d / 2 <= g.B / 2));
+  const qa = C.quantities(m).q.podpory_m3, qb = C.quantities({ ...m, pierForm: 'slupy' }).q.podpory_m3;
+  truthy(`słupy mają mniej betonu niż ściana (${qb.toFixed(1)} < ${qa.toFixed(1)} m³)`, qb < qa && qb > 0);
+  // przyczółek: fundament zawsze poniżej terenu, ścianka zaplecza za końcem płyty (płyta wystaje 0,3 m za oś łożysk)
+  const aL = C.abutmentShape(g, -1), aR = C.abutmentShape(g, 1);
+  truthy('przyczółki: spód poniżej terenu, ścianka za końcem płyty, skrzydła na zewnątrz',
+    aL.base < g.groundAt(0) && aR.base < g.groundAt(g.L) && aL.xWallA < -0.3 && aR.xWallA > g.L + 0.3 && aL.xWingEnd < aL.xBack && aR.xWingEnd > aR.xBack);
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

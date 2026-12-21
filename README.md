@@ -61,6 +61,11 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - Przewyższenie pionowe elewacji (×1,5–6) dla długich, niskich mostów — opisane na rysunku.
 - **Most skośny** (kąt skosu 0–45°): podpory, przyczółki i dylatacje dłuższe o 1/cos, w 3D scena ścięta w planie,
   ostrzeżenia powyżej 20° i 35° (reguły kciuka; statyka liczona jak dla mostu prostego).
+- **Przyczółki i podpory** (`calc.abutmentShape`, `calc.pierShape` — jeden opis dla elewacji, 3D, DXF i ilości):
+  przyczółek = korpus z ławą podłożyskową (czoło 0,5 m przed osią łożysk), ścianka zaplecza za końcem płyty,
+  skrzydła równoległe (trapez, długość ze skarpy 1:1,5), fundament poniżej najniższego terenu pod przyczółkiem;
+  nasyp obsiany trawą, korona między skrzydłami. Podpory pośrednie: „ściana (filar)” albo „słupy z oczepem”
+  (ok. 1 słup na 4 m szerokości, min. 2; Ø0,6 m kładka, Ø1,0 m most, Ø1,2 m przy wysokości > 10 m).
 - **Eksport DXF** (AutoCAD): elewacja i przekrój, metry, skala 1:1, bez przewyższenia; warstwy QM_KONSTR, QM_TEREN,
   QM_PRZESZKODA, QM_WYMIARY, QM_OPIS; format R12 (czyta każdy CAD), polskie litery jako \U+XXXX.
   Sprawdzone biblioteką ezdxf (0 błędów audytu).

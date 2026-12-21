@@ -68,6 +68,7 @@ export function defaultModel() {
     slabThk: 0.22,
     girderCount: 0,      // 0 = automatycznie
     girderH: 0,          // 0 = automatycznie
+    pierForm: 'sciana',  // podpory pośrednie: 'sciana' (filar) albo 'slupy' (słupy z oczepem)
     obstacle: { type: 'droga_as', center: 39, width: 14, clearance: 5.0 },
     prices: {},          // nadpisania cen: { beton: 2100, ... }
   };
@@ -178,6 +179,44 @@ export function steelGirderKgPerM(h, slab) {
   return 7850 * (tw * hw + 2 * bf * tf) * 1.10; // +10% stężenia, żebra
 }
 
+// ---------- Kształt podpór (jeden opis dla rysunku, 3D, DXF i ilości) ----------
+// Przyczółek na końcu x = 0 (s = −1) albo x = L (s = +1), x liczone wzdłuż osi mostu.
+// Oś łożysk jest na końcu przęsła; przed nią (w stronę przęsła) 0,5 m czoła korpusu,
+// za nią ścianka zaplecza (żwirowa) trzymająca nasyp, a z boków skrzydła równoległe do osi, długie na tyle,
+// żeby zmieściła się skarpa nasypu 1:1,5.
+export function abutmentShape(g, s) {
+  const xe = s < 0 ? 0 : g.L;
+  const lev = g.levelAt(xe), seat = g.bottomAt(xe);
+  const xFront = xe - s * 0.5;                    // czoło korpusu (lico od strony przęsła)
+  const xBack = xe + s * 1.5;                     // tył korpusu
+  const xWallA = xe + s * 0.4, xWallB = xe + s * 0.8;   // ścianka zaplecza (za końcem płyty, z dylatacją)
+  // spód korpusu: najniższy teren pod przyczółkiem − 1 m (fundament w gruncie, nic nie „wisi”)
+  let low = Infinity;
+  for (let k = 0; k <= 8; k++) low = Math.min(low, g.groundAt(xFront + (xBack - xFront) * k / 8));
+  const base = low - 1.0;
+  const hAb = Math.max(0.3, lev - base);
+  const wingLen = Math.min(10, Math.max(2.5, 1.5 * Math.max(0, lev - g.groundAt(xBack)) + 1));
+  const xWingEnd = xBack + s * wingLen;
+  return { s, xe, lev, seat, xFront, xBack, xWallA, xWallB, base, hAb, wingLen, xWingEnd,
+    footA: xFront - s * 0.8, footB: xBack + s * 1.5, footTop: base, footH: 1.2, wingT: g.isFoot ? 0.4 : 0.6 };
+}
+
+// Podpora pośrednia: 'sciana' (filar-ściana) albo 'slupy' (kilka okrągłych słupów pod wspólnym oczepem).
+// Zwraca wymiary w poprzek mostu: t — grubość w elewacji, list — położenia z i szerokości (ściana: jedna, słupy: kilka).
+export const PIER_FORMS = { sciana: 'ściana (filar)', slupy: 'słupy z oczepem' };
+export function pierShape(m, g, i) {
+  const ph = g.pierHeights[i];
+  if (m.pierForm === 'slupy') {
+    const d = g.isFoot ? 0.6 : ph > 10 ? 1.2 : 1.0;          // średnica słupa
+    const n = Math.max(2, Math.round(g.B / 4));               // ok. 1 słup na 4 m szerokości, min. 2
+    const span = Math.max(d, g.B * 0.8 - d);                  // rozstaw skrajnych słupów
+    const zs = Array.from({ length: n }, (_, k) => -span / 2 + span * k / (n - 1));
+    return { form: 'slupy', t: d, d, n, zs, capH: g.isFoot ? 0.7 : 1.0, capW: d + 0.6 };
+  }
+  const t = g.isFoot ? 0.6 : 1.0;
+  return { form: 'sciana', t, w: Math.max(1.0, g.B * (g.isFoot ? 0.5 : 0.6)), n: 1, zs: [0], capH: 0.6, capW: 1.8 };
+}
+
 // ---------- Ilości ----------
 export function quantities(m) {
   const g = geometry(m);
@@ -200,18 +239,26 @@ export function quantities(m) {
   // Podpory pośrednie: ściana/słupy + oczep + fundament
   // każda podpora ma swoją wysokość (przy spadku podłużnym są różne)
   // przy moście skośnym podpory i przyczółki leżą ukośnie — są dłuższe: Bs = B / cos(skos)
-  const pierW = Math.max(1.0, g.Bs * (g.isFoot ? 0.5 : 0.6));
-  const pierT = g.isFoot ? 0.6 : 1.0;
-  q.podpory_m3 = g.pierHeights.reduce((a, ph) => a + pierT * pierW * Math.max(0.5, ph) + 1.2 * 1.5 * g.Bs, 0);
+  const cosS = g.B / g.Bs;                       // przy skosie wymiary w poprzek są dłuższe o 1/cos
+  q.podpory_m3 = g.pierHeights.reduce((a, ph, i) => {
+    const p = pierShape(m, g, i), hh = Math.max(0.5, ph);
+    const body = p.form === 'slupy' ? p.n * Math.PI * p.d * p.d / 4 * hh : p.t * p.w / cosS * hh;
+    return a + body + p.capH * p.capW * g.Bs;    // + oczep
+  }, 0);
   q.fund_podpor_m3 = nPiers * (g.Bs * 0.8 * 4.0 * 1.5);
 
-  // Przyczółki: korpus + skrzydła + fundament (lewy i prawy mogą mieć inną wysokość)
-  q.przyczolki_m3 = [0, g.L].reduce((a, x) => {
-    const abH = Math.max(1.5, g.levelAt(x) - g.groundAt(x) + 1.0);
-    const wing = 2 * Math.min(6, abH) * 0.6 * abH * 0.6;
-    return a + g.Bs * 1.0 * abH + wing;
-  }, 0);
-  q.fund_przycz_m3 = 2 * (g.Bs * 5.0 * 1.5);
+  // Przyczółki: korpus + ścianka zaplecza + 2 skrzydła + fundament (lewy i prawy mogą mieć inną wysokość)
+  q.przyczolki_m3 = 0; q.fund_przycz_m3 = 0;
+  [-1, 1].forEach(s => {
+    const a = abutmentShape(g, s);
+    // korpus: ława podłożyskowa 2,0 m × 1,0 m wys. + ściana czołowa gr. 1,0 m poniżej
+    const body = (2.0 * 1.0 + 1.0 * Math.max(0, a.seat - a.base - 1.0)) * g.Bs;
+    const wall = 0.4 * Math.max(0, a.lev - SURFACING - a.seat) * g.Bs;
+    // skrzydło = trapez: przy przyczółku pełna wysokość, na końcu ~1 m
+    const wings = 2 * a.wingT * (1.5 + a.wingLen) * (a.hAb + 1.0) / 2;
+    q.przyczolki_m3 += body + wall + wings;
+    q.fund_przycz_m3 += a.footH * Math.abs(a.footB - a.footA) * (g.Bs + 1);
+  });
 
   q.beton_m3 = q.plyta_m3 + q.belki_m3 + q.podpory_m3 + q.fund_podpor_m3 + q.przyczolki_m3 + q.fund_przycz_m3;
   q.stal_zbr_kg = q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.podpory_m3 * REBAR.podpory
