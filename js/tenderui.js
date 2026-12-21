@@ -2,7 +2,8 @@
 import { readFileText } from './docread.js';
 import { parseTender, applyTender, parcelQueries } from './tender.js';
 import { fitSpans } from './site.js';
-import { parcelByName } from './geo.js';
+import { parcelByName, geocodePlace } from './geo.js';
+import { findSiteByRoad } from './osm.js';
 import * as C from './calc.js';
 
 const $ = s => document.querySelector(s);
@@ -10,9 +11,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // pola, które zmieniają model (reszta to informacje)
 const APPLIES = new Set(['title', 'kind', 'type', 'river', 'overroad', 'spans', 'nspans', 'span', 'length', 'carriageway', 'lanes', 'walk', 'walkSides', 'skew', 'clearance']);
 
-export function setupTender({ getModel, setModel, toast, openSiteAt }) {
+export function setupTender({ getModel, setModel, toast, openSiteAt, openSiteAtPoint }) {
   const dlg = $('#tenderDialog');
-  let res = null, files = [];
+  let res = null, files = [], docText = '';
 
   const status = t => { $('#tenderStatus').textContent = t; };
 
@@ -37,17 +38,47 @@ export function setupTender({ getModel, setModel, toast, openSiteAt }) {
     }
     if (pasted) parts.push(pasted);
     if (!parts.length) { status(errors.join(' · ')); return; }
-    res = parseTender(parts.join('\n\n'));
+    docText = parts.join('\n\n');
+    res = parseTender(docText);
     show();
     const n = res.items.filter(i => APPLIES.has(i.key)).length;
     const skipped = errors.length ? ` Pominięto: ${errors.join(' · ')}` : '';
     if (!n) { status(`Przeczytano ${res.chars.toLocaleString('pl-PL')} znaków, ale nie znaleziono parametrów mostu.${skipped}`); return; }
-    // od razu budujemy model: najpierw most z dokumentów, potem (gdy są działki) lokalizacja, teren i oś drogi
+    // od razu budujemy model: najpierw most z dokumentów, potem lokalizacja, teren i oś drogi
     apply({ close: false });
-    status(`Most ustawiony z dokumentów (${n} parametrów).${skipped} ` +
-      (parcelQueries(res).length ? 'Szukam działek i drogi na mapie…' : 'Brak działek w dokumentach — miejsce wskaż w oknie „Lokalizacja”.'));
-    if (parcelQueries(res).length) await locate();
-    else toast('Most ustawiony z dokumentów przetargu. Lokalizację wskaż w oknie „Lokalizacja”.');
+    const before = `Most ustawiony z dokumentów (${n} parametrów).${skipped} `;
+    if (parcelQueries(res).length) { status(before + 'Szukam działek i drogi na mapie…'); await locate(); }
+    else if (canFindByName()) { status(before + 'Szukam miejsca po nazwach (miejscowość, rzeka, droga)…'); await locateByName(); }
+    else {
+      status(before + 'W dokumentach nie ma działek ani miejscowości — miejsce wskaż w oknie „Lokalizacja”.');
+      toast('Most ustawiony z dokumentów przetargu. Lokalizację wskaż w oknie „Lokalizacja”.');
+    }
+  }
+
+  const val = k => { const it = res && res.items.find(i => i.key === k); return it ? it.value : ''; };
+  const canFindByName = () => !!(val('place') && val('river'));
+  const docLength = () => res.items.some(i => ['spans', 'span', 'length'].includes(i.key)) ? getModel().spans.reduce((a, b) => a + b, 0) : 0;
+
+  // Bez działek: miejscowość z dokumentu (Geoportal) -> przecięcie rzeki z drogą (OSM) -> oś, teren, działki
+  async function locateByName() {
+    const place = val('place'), river = val('river'), road = val('road');
+    const t0 = Date.now();
+    const tick = setInterval(() => status(`Szukam: ${place}, rzeka ${river}${road ? ', droga ' + road : ''}… ${Math.round((Date.now() - t0) / 1000)} s ` +
+      '(serwery OpenStreetMap bywają wolne — czekam do 60 s)'), 1000);
+    let cross = null, where = null;
+    try {
+      where = await geocodePlace(place, docText);
+      if (!where) { status(`Most ustawiony, ale Geoportal nie zna miejscowości „${place}” — miejsce wskaż w oknie „Lokalizacja”.`); return false; }
+      cross = await findSiteByRoad({ lat: where.lat, lon: where.lon, road, river, foot: getModel().type === 'kladka' });
+    } catch (e) {
+      status(`Most ustawiony, ale nie udało się znaleźć miejsca: ${e.message}. Spróbuj „Przeczytaj” ponownie albo wskaż miejsce w oknie „Lokalizacja”.`);
+      return false;
+    } finally { clearInterval(tick); }
+    if (!cross) { status(`Most ustawiony, ale w OpenStreetMap nie widać, gdzie rzeka ${river} przecina drogę koło ${where.label} — miejsce wskaż w oknie „Lokalizacja”.`); return false; }
+    dlg.close();
+    const ok = await openSiteAtPoint(cross.center, where.label, { length: docLength(), river, road });
+    if (ok) toast(`Model z przetargu gotowy: ${cross.roadName || 'droga'} × ${cross.riverName || river} koło ${where.label} (znalezione po nazwach — sprawdź miejsce na mapie).`);
+    return ok;
   }
 
   function show() {
@@ -94,14 +125,14 @@ export function setupTender({ getModel, setModel, toast, openSiteAt }) {
         if (p) found.push(p);
       } catch { /* pojedyncza działka nie przeszkadza reszcie */ }
     }
-    if (!found.length) { status('Most ustawiony, ale ULDK nie znalazła działek z dokumentu — miejsce wskaż w oknie „Lokalizacja”.'); return false; }
+    if (!found.length) {
+      if (canFindByName()) return locateByName();
+      status('Most ustawiony, ale ULDK nie znalazła działek z dokumentu — miejsce wskaż w oknie „Lokalizacja”.'); return false;
+    }
     dlg.close();
-    const place = res.items.find(i => i.key === 'place');
-    const river = res.items.find(i => i.key === 'river');
-    const lenFromDoc = res.items.some(i => ['spans', 'span', 'length'].includes(i.key));
-    const ok = await openSiteAt(found, place ? `${place.value}${gm ? ', gm. ' + gm.value : ''}` : '', {
-      auto: true, river: river ? river.value : '',
-      length: lenFromDoc ? getModel().spans.reduce((a, b) => a + b, 0) : 0,
+    const place = val('place');
+    const ok = await openSiteAt(found, place ? `${place}${gm ? ', gm. ' + gm.value : ''}` : '', {
+      auto: true, river: val('river'), length: docLength(),
     });
     if (ok) toast('Model z przetargu gotowy: most z dokumentów, ustawiony na osi drogi, z terenem i działkami z Geoportalu.');
     return ok;
@@ -115,5 +146,5 @@ export function setupTender({ getModel, setModel, toast, openSiteAt }) {
   $('#tenderFiles').addEventListener('change', () => { if ($('#tenderFiles').files.length) read(); });
   $('#tenderRead').addEventListener('click', read);
   $('#tenderApply').addEventListener('click', () => apply());
-  window.__qm_tender = { read, apply, locate, get result() { return res; } };
+  window.__qm_tender = { read, apply, locate, locateByName, get result() { return res; } };
 }

@@ -26,12 +26,35 @@ export function localFrame(lat0, lon0) {
 
 // Pobranie dróg i wód w promieniu r [m]. Zwraca { roads, rivers, areas } — każdy element ma pts: [[lat, lon], …].
 // Najpierw pyta serwer główny; jeśli po `staggerMs` nie ma odpowiedzi, pyta też zapasowy — wygrywa pierwsza poprawna.
-export async function fetchOsm(lat, lon, r = 200, { urls = [OVERPASS, ...OVERPASS_MIRRORS], timeoutMs = 60000, staggerMs = 6000 } = {}) {
+export async function fetchOsm(lat, lon, r = 200, opts = {}) {
   // prostokąt wokół punktu; geometria przycięta do niego (cała rzeka jako wielokąt miałaby kilometry punktów)
-  const dy = r / 110540, dx = r / (111320 * Math.cos(lat * Math.PI / 180));
-  const bb = [lat - dy, lon - dx, lat + dy, lon + dx].map(v => v.toFixed(6)).join(',');
+  const bb = bboxAround(lat, lon, r);
   const q = `[out:json][timeout:25][bbox:${bb}];(way[highway~"^(${ROADS})(_link)?$"];way[waterway~"^(river|stream|canal|ditch|drain)$"];` +
     `way[natural=water];way[waterway=riverbank];relation[natural=water];);out tags geom(${bb});`;
+  return parseOsm(await overpass(q, opts));
+}
+
+const bboxAround = (lat, lon, r) => {
+  const dy = r / 110540, dx = r / (111320 * Math.cos(lat * Math.PI / 180));
+  return [lat - dy, lon - dx, lat + dy, lon + dx].map(v => v.toFixed(6)).join(',');
+};
+
+// Miejsce mostu bez działek: w promieniu r od miejscowości szukamy przecięcia rzeki (z nazwy) z drogą
+// (wolimy drogę o numerze z dokumentów, np. „2546G” — w OSM bywa w ref albo unsigned_ref).
+// Zwraca wynik findCrossing albo null.
+export async function findSiteByRoad({ lat, lon, road = '', river = '', r = 6000, foot = false }, opts = {}) {
+  const bb = bboxAround(lat, lon, r);
+  const stemRe = river ? `[name~"^${riverStem(river).replace(/[^\p{L}\d ]/gu, '')}",i]` : '';
+  const q = `[out:json][timeout:25][bbox:${bb}];way[waterway~"^(river|stream|canal)$"]${stemRe}->.w;` +
+    `(.w;way(around.w:30)[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|track|cycleway|path|footway)$"];);out tags geom(${bb});`;
+  const osm = parseOsm(await overpass(q, opts));
+  if (!osm.rivers.length || !osm.roads.length) return null;
+  return findCrossing(osm, { lat, lon }, { river, road, foot, maxDist: r * 1.4 });
+}
+
+// Zapytanie do Overpass: najpierw serwer główny; jeśli po `staggerMs` nie ma odpowiedzi, pyta też zapasowy —
+// wygrywa pierwsza poprawna odpowiedź. Zwraca surowy JSON.
+export async function overpass(q, { urls = [OVERPASS, ...OVERPASS_MIRRORS], timeoutMs = 60000, staggerMs = 6000 } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const ask = async (url, delay) => {
@@ -48,8 +71,7 @@ export async function fetchOsm(lat, lon, r = 200, { urls = [OVERPASS, ...OVERPAS
     return json;
   };
   try {
-    const json = await Promise.any(urls.map((u, i) => ask(u, i * staggerMs)));
-    return parseOsm(json);
+    return await Promise.any(urls.map((u, i) => ask(u, i * staggerMs)));
   } catch (e) {
     const why = e.errors ? e.errors.map(x => x.message).join(', ') : e.message;
     if (ctl.signal.aborted) throw new Error(`serwery OpenStreetMap nie odpowiedziały w ${Math.round(timeoutMs / 1000)} s — spróbuj za chwilę`);
@@ -133,16 +155,21 @@ const roadName = tags => [tags.name, tags.ref || tags.unsigned_ref].filter(Boole
 // Najlepsze miejsce na most: przecięcie drogi z ciekiem najbliżej punktu near ({lat, lon}).
 // foot = true -> wolimy ścieżki/chodniki (kładka), inaczej drogi dla aut.
 // Zwraca { center:{lat,lon}, dir:[ux,uy] (kierunek drogi), road, river, waterWidth|null, ll } albo null.
-export function findCrossing(osm, near, { foot = false, maxDist = 250, river = '' } = {}) {
+// Początek nazwy rzeki bez końcówki odmiany: „Brdę”, „Brdą”, „Brda” -> „brd”; „Chrząstową” -> „chrząstow”
+export const riverStem = s => { s = String(s || '').trim().toLowerCase(); return s.slice(0, Math.max(3, s.length - 2)); };
+
+export function findCrossing(osm, near, { foot = false, maxDist = 250, river = '', road = '' } = {}) {
   const F = localFrame(near.lat, near.lon);
   const toXY = pts => pts.map(p => F.xy(p[0], p[1]));
   const roads = osm.roads.map(r => ({ r, xy: toXY(r.pts), foot: FOOT.has(r.tags.highway) }));
   const rivers = osm.rivers.map(w => ({ w, xy: toXY(w.pts) }));
   const areas = osm.areas.map(a => ({ a, xy: toXY(a.pts) }));
-  const pref = rd => (rd.foot === foot ? 0 : 60);          // kara za „zły” rodzaj drogi (w metrach)
+  // kara za „zły” rodzaj drogi (w metrach); droga o numerze z dokumentów (np. 2546G) dostaje dużą premię
+  const wantRoad = String(road || '').trim().toUpperCase();
+  const refOf = t => [t.ref, t.unsigned_ref].filter(Boolean).join(';').toUpperCase().split(/\s*;\s*/);
+  const pref = rd => (rd.foot === foot ? 0 : 60) - (wantRoad && refOf(rd.r.tags).includes(wantRoad) ? 1000 : 0);
   // rzeka z dokumentów (np. „Brda”): porównujemy początek nazwy, bo w tekście bywa odmieniona („Brdę”, „Brdy”)
-  const stem = s => String(s || '').toLowerCase().slice(0, Math.max(3, String(s || '').length - 2));
-  const want = river ? stem(river) : '';
+  const want = river ? riverStem(river) : '';
   const named = tags => (want && tags && tags.name && tags.name.toLowerCase().startsWith(want) ? 100 : 0);
   let best = null;
   const consider = c => { if (c.d <= maxDist && (!best || c.score < best.score)) best = c; };
@@ -211,8 +238,14 @@ export function bridgeEnds(cross, L, prefA = null) {
 
 // Sugerowana długość mostu: szerokość wody + po ~6 m na skarpy i przyczółki; bez danych — null
 export function suggestLength(cross) {
-  if (!cross.waterWidth) return null;
-  return Math.round((cross.waterWidth + 12) * 2) / 2;
+  let w = cross.waterWidth;
+  // brak wielokąta wody (mała rzeka narysowana tylko linią): szerokość z tagu width albo typowa dla rodzaju cieku
+  if (!w && cross.river && cross.river.tags) {
+    const t = cross.river.tags;
+    w = parseFloat(t.width) || (t.waterway === 'river' ? 10 : t.waterway === 'canal' ? 8 : t.waterway === 'stream' ? 4 : 0);
+  }
+  if (!w) return null;
+  return Math.round((w + 12) * 2) / 2;
 }
 
 // Wycinek danych do zapisania w projekcie (rzut z góry): tylko obiekty w promieniu r od środka, współrzędne zaokrąglone

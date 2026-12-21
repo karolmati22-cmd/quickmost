@@ -242,6 +242,26 @@ export async function geocode(text) {
   return { lat: Number(res.y), lon: Number(res.x), label };
 }
 
+// Miejscowość z dokumentów: wszystkie trafienia (w Polsce jest np. kilka wsi „Barkowo”) i wybór tego, którego
+// powiat / gmina / województwo występuje w tekście dokumentu. Zwraca { lat, lon, label } albo null.
+export async function geocodePlace(name, docText = '') {
+  const r = await fetch(`${UUG}?request=GetAddress&address=${encodeURIComponent(name)}&srid=4326`);
+  if (!r.ok) throw new Error(`Wyszukiwarka adresów odpowiedziała błędem ${r.status}`);
+  const j = await r.json();
+  const all = Object.values((j && j.results) || {}).filter(x => Number.isFinite(Number(x.x)) && Number.isFinite(Number(x.y)));
+  if (!all.length) return null;
+  const low = docText.toLowerCase();
+  const units = x => String(x.jednostka || '').replace(/[{}]/g, '').split(',').map(s => s.trim()).filter(s => s && s !== 'Polska');
+  // nazwa jednostki w tekście w dowolnej odmianie: początek SŁOWA bez 3 ostatnich liter („człuchowski” ~ „Człuchowskiego”).
+  // Tylko od początku słowa — inaczej „zdolności” pasuje do „dolnośląskie”, a „potrzebny” do „trzebnicki”.
+  // Waga: gmina 3, powiat 2, województwo 1 (gmina mówi najwięcej).
+  const has = u => { const s = u.toLowerCase(); const stem = s.slice(0, Math.max(5, s.length - 3)).replace(/[^\p{L}\d]/gu, '.');
+    return new RegExp(`(?<![\\p{L}])${stem}`, 'u').test(low); };
+  const score = x => units(x).reduce((s, u, i) => s + (has(u) ? i + 1 : 0), 0);
+  const best = all.map(x => ({ x, s: score(x) })).sort((p, q) => q.s - p.s)[0].x;
+  return { lat: Number(best.y), lon: Number(best.x), label: [best.city, ...units(best).slice(1)].filter(Boolean).join(', '), candidates: all.length };
+}
+
 // Profil względny do modelu mostu: x od lewego przyczółka, dh względem terenu na lewym przyczółku.
 // Zostawiamy co drugi punkt, jeśli jest ich bardzo dużo (wystarczy rozdzielczość ~1–2 m).
 export function toTerrain(profile, L) {

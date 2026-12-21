@@ -73,6 +73,23 @@ const nearDitch = F.ll(-20, -12);
 truthy('bez nazwy rzeki: wygrywa bliższy rów', O.findCrossing(two, nearDitch).river.tags.waterway === 'ditch');
 truthy('z nazwą z dokumentu („Brdę”): wygrywa Brda', O.findCrossing(two, nearDitch, { river: 'Brdę' }).riverName === 'Brda');
 
+// numer drogi z dokumentu: bliżej jest bezimienna droga, dalej droga 2546G (w OSM w ref) — wygrywa 2546G
+{
+  const g = pts => pts.map(([lat, lon]) => ({ lat, lon }));
+  const byRef = O.parseOsm({ elements: [
+    { type: 'way', id: 11, tags: { highway: 'unclassified' }, geometry: g([ll(-300, 0), ll(300, 0)]) },
+    { type: 'way', id: 12, tags: { highway: 'tertiary', ref: '2546G' }, geometry: g([ll(-300, 900), ll(300, 900)]) },
+    { type: 'way', id: 13, tags: { waterway: 'stream', name: 'Chrząstowa' }, geometry: g([ll(0, -2000), ll(0, 2000)]) },
+  ] });
+  const c1 = O.findCrossing(byRef, F.ll(0, 0), { maxDist: 3000 });
+  const c2 = O.findCrossing(byRef, F.ll(0, 0), { maxDist: 3000, road: '2546g', river: 'Chrząstową' });
+  truthy('bez numeru drogi: wygrywa bliższa droga', c1 && !c1.road.tags.ref);
+  truthy('z numerem z dokumentu (2546G): wygrywa ta droga, choć 900 m dalej', c2 && c2.road.tags.ref === '2546G' && Math.abs(F.xy(c2.center.lat, c2.center.lon)[1] - 900) < 1);
+  // mała rzeka bez wielokąta wody: długość z rodzaju cieku (strumień ~4 m + 12 m)
+  truthy('bez wielokąta wody: długość mostu z rodzaju cieku', O.suggestLength(c2) === 16, String(O.suggestLength(c2)));
+  truthy('rdzeń nazwy rzeki: „Chrząstową” -> „chrząsto”', O.riverStem('Chrząstową') === 'chrząsto' && O.riverStem('Brda') === 'brd');
+}
+
 // serwery Overpass: główny odpowiada 502, zapasowy poprawnie -> dane z zapasowego
 {
   const asked = [];

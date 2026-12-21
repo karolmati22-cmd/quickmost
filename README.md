@@ -86,6 +86,11 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   (na prawdziwym przykładzie z Brdą: ok. 30 s). Środek szukania = najmniejsza z działek (działka rzeki bywa długa na km). Wyszukuje m.in. rodzaj obiektu, konstrukcję, przeszkodę, układ przęseł,
   szerokości jezdni i chodników, skos, prześwit, działki i obręb, zakres opracowań. Tabela znalezisk z fragmentem
   dokumentu i ptaszkami; „Pokaż działki na mapie” szuka działek w ULDK (`GetParcelByIdOrNr`, „obręb nr”).
+  Gdy dokument nie ma działek (typowa SWZ), miejsce szukane jest po nazwach: miejscowość (UUG `GetAddress`; przy kilku
+  wsiach o tej samej nazwie wygrywa ta, której gmina / powiat występuje w tekście — tylko od początku słowa) →
+  w promieniu 6 km przecięcie rzeki z dokumentu z drogą o numerze z dokumentu (`ref`/`unsigned_ref` w OSM) → dalej jak wyżej.
+  Sprawdzone na prawdziwej SWZ (kładka nad Chrząstową, DP 2546G, Barkowo): pełny model w ok. 35–45 s.
+  Nowy przetarg czyści teren i działki poprzedniego miejsca; bez wymiarów w dokumentach przęsła dzielone od nowa wg długości.
   Skany (PDF bez tekstu) i .doc nie są czytane.
 - **Wycena projektu (dokumentacji)** w panelu wyników (`js/fee.js`, `js/feeui.js`): metoda z rozporządzenia MRiT
   z 20.12.2021 (Dz.U. 2021 poz. 2458): WPP = W% × WRB (§ 10 ust. 1), wskaźniki z części III załącznika (obiekty

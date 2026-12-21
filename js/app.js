@@ -382,7 +382,7 @@ function toast(msg) {
 
 // Start: lokalizacja (Geoportal), warianty, podpowiedzi
 const site = setupSite({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); }, toast, onApplied: m => v3d.resetCamera(m) });
-setupTender({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt });
+setupTender({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt, openSiteAtPoint: site.openAtPoint });
 const variants = setupVariants({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast });
 setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');

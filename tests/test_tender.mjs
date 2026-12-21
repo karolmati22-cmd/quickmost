@@ -76,5 +76,24 @@ m2.fee.extras = { mapa: 5000, geologia: 8000 };
 const f3 = FE.designFee(m2, 1000000, C.geometry(m2));
 truthy('dodatki poza WPP sumują się, VAT 23%', f3.extrasSum === 13000 && Math.abs(f3.gross - (37500 + 13000) * 1.23) < 0.01);
 
+// SWZ na drogę rowerową z kładką (sformułowania jak w prawdziwych SWZ): bez działek i wymiarów kładki,
+// ale z miejscowością, rzeką w odmianie i numerem drogi — z tego aplikacja szuka miejsca po nazwach
+const SWZ = `SPECYFIKACJA WARUNKÓW ZAMÓWIENIA
+Zaprasza do złożenia oferty w trybie art. 275 pkt 1 ustawy z dnia 11 września 2019 r. - Prawo zamówień publicznych (t.j. Dz.U. 2026 poz. 793)
+Opracowanie dokumentacji projektowej dla budowy drogi dla rowerów w ciągu drogi powiatowej nr 1234G Lipowo – Dębina wraz z obiektem
+mostowym nad rzeką Modrzewiową
+TRYB UDZIELENIA ZAMÓWIENIA: TRYB PODSTAWOWY
+IV. Opis przedmiotu zamówienia
+1) opracowanie dokumentacji projektowej dotyczącej budowy drogi dla rowerów w ciągu drogi powiatowej nr 1234G:
+• na odcinku od miejscowości Lipowo do miejscowości Dębina ok. 4600 m wraz z budową
+kładki pieszo – rowerowej nad rzeką Modrzewiową w km 1+560.
+2) uzyskanie decyzji ZRID, pozwolenie wodnoprawne, nadzór autorski.`;
+const r3 = T.parseTender(SWZ);
+truthy('SWZ: rzeka w mianowniku, bez „TRYB” z nagłówka', val(r3, 'river') === 'Modrzewiowa', val(r3, 'river'));
+truthy('SWZ: „Dz.U. 2026” to nie działka', !r3.items.some(i => i.key === 'parcels'), JSON.stringify(val(r3, 'parcels')));
+truthy('SWZ: miejscowość i numer drogi', val(r3, 'place') === 'Lipowo' && val(r3, 'road') === '1234G', `${val(r3, 'place')} ${val(r3, 'road')}`);
+truthy('SWZ: kładka pieszo-rowerowa, szerokość 3 m jako założenie', val(r3, 'kind') === 'kladka' && val(r3, 'walk') === 3);
+truthy('działki nadal czytane: „działki nr 12/3, 14”', JSON.stringify(val(T.parseTender('na działkach nr 12/3, 14 obręb Lipowo'), 'parcels')) === '["12/3","14"]');
+
 console.log(fails ? `\n${fails} TESTÓW NIE PRZESZŁO` : '\nWSZYSTKIE TESTY PRZETARGU OK');
 process.exit(fails ? 1 : 0);

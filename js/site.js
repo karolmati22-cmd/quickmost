@@ -97,7 +97,7 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       await loadOsm(ref);
       clearInterval(tick);
       const m = getModel();
-      const cross = OSM.findCrossing(osm, ref, { foot: m.type === 'kladka', river: opt.river });
+      const cross = OSM.findCrossing(osm, ref, { foot: m.type === 'kladka', river: opt.river, road: opt.road });
       if (!cross) { status('W pobliżu nie ma dróg w OpenStreetMap — wskaż początek i koniec mostu ręcznie.'); return false; }
       const L0 = opt.length || OSM.suggestLength(cross) || m.spans.reduce((a, b) => a + b, 0);
       const { a, b } = OSM.bridgeEnds(cross, L0, prefA);
@@ -281,7 +281,26 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
     apply();
     return true;
   }
-  return { openAt };
+
+  // To samo bez działek: punkt przecięcia drogi z rzeką znaleziony po nazwach z dokumentów (miejscowość, rzeka, nr drogi)
+  async function openAtPoint(center, label, { length = 0, river = '', road = '' } = {}) {
+    dlg.showModal();
+    initMap();
+    await new Promise(r => setTimeout(r, 50));
+    map.invalidateSize();
+    if (parcelBoxes) { parcelBoxes.remove(); parcelBoxes = null; }
+    map.setView([center.lat, center.lon], 17);
+    clearPoints();
+    if (label) $('#siteSearch').value = label;
+    const ok = await roadAxis({ near: center, length, river, road });
+    if (!ok) return false;
+    fetched = null;
+    await doFetch();
+    if (!fetched) return false;
+    apply();
+    return true;
+  }
+  return { openAt, openAtPoint };
 }
 
 // Opis wyników map powodziowych w oknie lokalizacji

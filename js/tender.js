@@ -103,8 +103,13 @@ export function parseTender(raw) {
   }
 
   // --- przeszkoda: rzeka / droga
-  const riv = find(text, new RegExp(`(?:przez|nad)\\s+(?:rzek[ąęa]|potok(?:iem)?|ciek(?:iem)?|kana[łl](?:em)?|rz\\.)\\s+(${W}(?:\\s${W})?)`, 'u'));
-  if (riv) add('river', 'Przeszkoda: rzeka', riv.m[1], `rzeka ${riv.m[1]}`, riv.q);
+  // nazwa: jedno słowo albo dwa w tej samej linii, drugie z wielkiej litery („Wielka Struga”), nie „TRYB”/„Zamawiający” z nagłówka
+  const riv = find(text, new RegExp(`(?:przez|nad)\\s+(?:rzek[ąęa]|potok(?:iem)?|ciek(?:iem)?|kana[łl](?:em)?|rz\\.)\\s+(${W}(?: \\p{Lu}\\p{Ll}+(?=[\\s.,;]))?)`, 'u'));
+  if (riv) {
+    // odmiana -> mianownik dla nazw żeńskich: „Chrząstową”, „Brdę” -> „Chrząstowa”, „Brda”
+    const name = riv.m[1].trim().split(' ').map(w => w.replace(/[ąę]$/u, 'a')).join(' ');
+    add('river', 'Przeszkoda: rzeka', name, `rzeka ${name}`, riv.q);
+  }
   else {
     const rd = find(text, /(?:nad|przez)\s+drog\w+\s+(?:ekspresow\w+|krajow\w+|wojewódzk\w+|powiatow\w+|gminn\w+|nr\s*\d+|[A-Z]{1,2}\d+)/i);
     if (rd) add('overroad', 'Przeszkoda: droga', /ekspres|autostrad|\bS\d/i.test(rd.m[0]) ? 'droga_as' : 'droga', rd.m[0], rd.q);
@@ -170,14 +175,29 @@ export function parseTender(raw) {
   const gm = find(text, new RegExp(`(?:gmin[ayie]|gm\\.)\\s+(${W}(?:[ -]${W})?)`, 'u'));
   const msc = find(text, new RegExp(`(?:w\\s+miejscowości|miejscowoś\\w+:?)\\s+(${W}(?:[ -]${W})?)`, 'u'));
   const parcels = [];
-  findAll(text, /dz(?:iałk\w*|\.)\s*(?:ewid\w*\.?\s*)?(?:nr\.?\s*|o\s+nr\.?\s*|numer\w*\s*)?((?:\d+(?:\/\d+)?)(?:\s*(?:,|i|oraz)\s*\d+(?:\/\d+)?)*)/gi)
-    .forEach(f => f.m[1].split(/\s*(?:,|i|oraz)\s*/).forEach(nr => { if (nr && !parcels.includes(nr) && parcels.length < 30) parcels.push(nr); }));
+  // „działka/działkach nr 12/3, 14” albo „dz. nr 12/3”; nie „Dz.U. 2019” (Dziennik Ustaw) i nie numery z zerem na początku
+  findAll(text, /(?:działk\w*|dz\.(?!\s*U\b))\s*(?:ewid\w*\.?\s*)?(?:nr\.?\s*|o\s+nr\.?\s*|numer\w*\s*)((?:\d+(?:\/\d+)?)(?:\s*(?:,|i|oraz)\s*\d+(?:\/\d+)?)*)|działk\w*\s+((?:\d+\/\d+)(?:\s*(?:,|i|oraz)\s*\d+(?:\/\d+)?)*)/gi)
+    .forEach(f => (f.m[1] || f.m[2]).split(/\s*(?:,|i|oraz)\s*/)
+      .forEach(nr => { if (nr && !/^0/.test(nr) && !parcels.includes(nr) && parcels.length < 30) parcels.push(nr); }));
   if (parcels.length) add('parcels', 'Działki', parcels, parcels.join(', '), find(text, /dz(?:iałk\w*|\.)\s*(?:ewid\w*\.?\s*)?(?:nr|o nr)?/i).q);
   if (obr) add('obreb', 'Obręb', obr.m[1], obr.m[1], obr.q);
   if (gm) add('gmina', 'Gmina', gm.m[1], gm.m[1], gm.q);
   if (msc) add('place', 'Miejscowość', msc.m[1], msc.m[1], msc.q);
   const km = find(text, /\bkm\s*(\d+\s*\+\s*\d{3})/);
   if (km) add('km', 'Kilometraż', km.m[1].replace(/\s/g, ''), km.m[1], km.q);
+  // numer drogi, w ciągu której jest obiekt: „drogi powiatowej nr 2546G”, „DW 240”, „DK10”
+  const rdn = find(text, /drog\w*\s+(krajow|wojewódzk|powiatow|gminn)\w*\s+nr\.?\s*(\d{1,6}\s?[A-Z]?)\b/i)
+    || find(text, /\b(D[KW])\s?(\d{1,3})\b/);
+  if (rdn) {
+    const ref = rdn.m[2].replace(/\s/g, '').toUpperCase();
+    const cls = { krajow: 'krajowa', 'wojewódzk': 'wojewódzka', powiatow: 'powiatowa', gminn: 'gminna', DK: 'krajowa', DW: 'wojewódzka' }[rdn.m[1].toLowerCase()] || rdn.m[1];
+    add('road', 'Droga', ref, `droga ${cls} nr ${ref}`, rdn.q);
+  }
+
+  // kładka pieszo-rowerowa bez podanej szerokości: przyjmujemy typowe 3,0 m (pole oznaczone jako założenie)
+  if (kind === 'kladka' && !sw && /pieszo[\s–-]*rowerow|dla pieszych i rowerów|rowerów/i.test(text))
+    add('walk', 'Szerokość chodnika / ciągu pieszego [m]', 3.0, '3,0 m — założenie (nie podano w dokumentach)',
+      'dokument mówi o kładce pieszo-rowerowej, ale nie podaje szerokości — przyjęto typowe 3,0 m (odznacz albo popraw w formularzu)');
 
   // --- wartość i termin (informacyjnie)
   const val = find(text, /(?:wartoś\w+\s+(?:szacunkow\w+|zamówienia)|przeznaczy\w*[^\n]{0,80}?kwot\w*|kwot\w*[^\n]{0,40}?przeznaczy\w*)[^0-9\n]{0,60}(\d[\d .]*(?:,\d{2})?)\s*zł/i);
@@ -209,6 +229,9 @@ export function applyTender(model, res, chosen, { fitSpans, TYPES, files = [] } 
   else if (L && fitSpans) m.spans = fitSpans(m.spans, L, maxSpan);
   else if (span && n) m.spans = Array(n).fill(span);
   else if (span) m.spans = [span];
+  // brak wymiarów w dokumentach: nie dziedziczymy podziału na przęsła z poprzedniego projektu —
+  // dzielimy od nowa wg długości i typu (krótka kładka = 1 przęsło); długość ustawi potem oś drogi
+  else if (fitSpans) { const L0 = m.spans.reduce((a, b) => a + b, 0); m.spans = fitSpans([L0], L0, maxSpan); }
   m.spans = m.spans.map(s => Math.min(300, Math.max(3, s)));
   const Ltot = m.spans.reduce((a, b) => a + b, 0);
 
@@ -238,6 +261,8 @@ export function applyTender(model, res, chosen, { fitSpans, TYPES, files = [] } 
   if (title) m.name = title.slice(0, 80);
   // wycena projektu: koncepcja tylko jeśli jest w zakresie
   m.fee = { ...(m.fee || {}), concept: res.scope.includes('koncepcja') };
+  // nowy obiekt z nowego przetargu: teren i działki poprzedniego miejsca już nie pasują
+  m.site = null; m.terrain = null;
   m.tender = { files: files.slice(0, 10), title: title || '', scope: res.scope, date: new Date().toISOString().slice(0, 10) };
   return m;
 }

@@ -85,5 +85,21 @@ if (process.argv.includes('--online')) {
   if (!g || Math.abs(g.lat - 50.054) > 0.01) { console.log('FAIL geokodowanie'); fails++; } else console.log('OK   geokodowanie');
 }
 
+// Miejscowość o tej samej nazwie w kilku powiatach: wybór po powiecie/gminie z tekstu dokumentu (odpowiedź usługi udawana)
+{
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ results: {
+    1: { city: 'Lipowo', x: '16.8', y: '51.5', jednostka: '{Polska,dolnośląskie,trzebnicki,Żmigród}' },
+    2: { city: 'Lipowo', x: '17.2', y: '53.6', jednostka: '{Polska,pomorskie,człuchowski,Człuchów}' },
+  } }), { status: 200 });
+  // „zdolności” i „potrzebny” nie mogą udawać „dolnośląskie” i „trzebnicki”
+  const doc = 'Wykonawca wykaże zdolności techniczne, potrzebny sprzęt. Zamawiający: Powiat Człuchowski, Człuchów.';
+  const p = await G.geocodePlace('Lipowo', doc);
+  const ok = p && p.lat === 53.6 && p.candidates === 2;
+  console.log(`${ok ? 'OK  ' : 'FAIL'} miejscowość z powiatu z dokumentu (nie z „zdolności”/„potrzebny”): ${p && p.label}`);
+  if (!ok) fails++;
+  globalThis.fetch = realFetch;
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY GEO OK');
 process.exit(fails ? 1 : 0);
