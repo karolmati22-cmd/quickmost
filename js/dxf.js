@@ -57,29 +57,35 @@ export function bridgeDXF(m) {
     rect('QM_PRZESZKODA', a, z, ob.width, ob.clearance);
     text('QM_PRZESZKODA', a + 0.3, z + 0.3, TH, `skrajnia ${fmt(ob.clearance)} m`);
   }
-  // ustrój nośny: niweleta, spód płyty, spód dźwigarów (ze spadkiem)
+  // ustrój nośny: niweleta, spód płyty, spód dźwigarów (ze spadkiem) — do końca płyty za osią łożysk (karty Z8)
+  const de = abutmentShape(g, 1).deckEnd;
   const topSlab = g.depth - g.h + g.slab;
-  poly('QM_KONSTR', [[-0.3, lev(-0.3)], [g.L + 0.3, lev(g.L + 0.3)], [g.L + 0.3, lev(g.L + 0.3) - topSlab], [-0.3, lev(-0.3) - topSlab]], true);
-  if (g.depth - topSlab > 0.01) poly('QM_KONSTR', [[0, lev(0) - topSlab], [g.L, lev(g.L) - topSlab], [g.L, lev(g.L) - g.depth], [0, lev(0) - g.depth]], true);
+  poly('QM_KONSTR', [[-de, lev(-de)], [g.L + de, lev(g.L + de)], [g.L + de, lev(g.L + de) - topSlab], [-de, lev(-de) - topSlab]], true);
+  if (g.depth - topSlab > 0.01) poly('QM_KONSTR', [[-de, lev(-de) - topSlab], [g.L + de, lev(g.L + de) - topSlab], [g.L + de, lev(g.L + de) - g.depth], [-de, lev(-de) - g.depth]], true);
   // balustrada
-  line('QM_KONSTR', -0.3, lev(-0.3) + 1.1, g.L + 0.3, lev(g.L + 0.3) + 1.1);
-  // przyczółki i fundamenty
+  line('QM_KONSTR', -de, lev(-de) + 1.1, g.L + de, lev(g.L + de) + 1.1);
+  // przyczółki wg kart Z8 (obrys korpusu z przekroju karty), fundamenty, płyty przejściowe, skrzydła, stożki
   [-1, 1].forEach(s => {
     const a = abutmentShape(g, s);
     const r = (p, q, y, h) => rect('QM_KONSTR', Math.min(p, q), y, Math.abs(q - p), h);
-    r(a.xFront, a.xBack, a.base, a.seat - a.base);                       // korpus
-    if (a.lev - 0.1 > a.seat) r(a.xWallA, a.xWallB, a.seat, a.lev - 0.1 - a.seat);   // ścianka zaplecza
-    r(a.footA, a.footB, a.base - a.footH, a.footH);                      // fundament
-    poly('QM_KONSTR', [[a.xWallA, a.lev + 0.15], [a.xWingEnd, g.levelAt(a.xWingEnd) + 0.15],
-      [a.xWingEnd, Math.min(gr(a.xWingEnd), a.lev) - 0.5], [a.xWallA, a.base]], true);   // skrzydło
+    poly('QM_KONSTR', a.outline, true);                                  // korpus
+    r(a.footA, a.footB, a.base - a.footH, a.footH);                      // ława fundamentowa
+    r(a.xe - 0.35, a.xe + 0.35, a.shelf, a.seat - a.shelf);              // łożysko z ciosem
+    if (a.pp) poly('QM_KONSTR', a.pp.outline, true);                     // płyta przejściowa
+    poly('QM_KONSTR', a.wing, true);                                     // skrzydło podwieszone
+    poly('QM_TEREN', [[a.xc, a.deckTop], [a.xToe, gr(a.xToe)]]);         // tworząca stożka 1:1,5
+    text('QM_OPIS', a.xe + s * 1.5, a.base - a.footH - 1.0, TH, `przyczółek ${a.card}`, 1);
   });
-  // podpory pośrednie (ściana albo słupy — z boku widać jeden słup)
+  // podpory pośrednie wg kart Z9 (ściana albo słupy — z boku widać jeden słup)
   g.supports.slice(1, -1).forEach((x, i) => {
-    const p = pierShape(m, g, i), bot = g.bottomAt(x), z = gr(x);
-    rect('QM_KONSTR', x - p.t / 2, z - 1, p.t, bot - p.capH - z + 1);
-    rect('QM_KONSTR', x - p.capW / 2, bot - p.capH, p.capW, p.capH);
-    rect('QM_KONSTR', x - 2, z - 2.5, 4, 1.5);
-    text('QM_OPIS', x, z - 3.5, TH, `P${i + 1}`, 1);
+    const p = pierShape(m, g, i), shaftTop = p.top - p.capH;
+    rect('QM_KONSTR', x - p.t / 2, p.footTop, p.t, shaftTop - p.footTop);
+    if (p.head) poly('QM_KONSTR', [[x - p.t / 2, shaftTop], [x + p.t / 2, shaftTop], [x + p.head.l / 2, shaftTop + p.head.flare],
+      [x + p.head.l / 2, p.top], [x - p.head.l / 2, p.top], [x - p.head.l / 2, shaftTop + p.head.flare]], true);
+    else if (p.capH > 0) rect('QM_KONSTR', x - p.capW / 2, shaftTop, p.capW, p.capH);
+    rect('QM_KONSTR', x - 0.35, p.top, 0.7, g.bottomAt(x) - p.top);   // łożysko z ciosem
+    rect('QM_KONSTR', x - p.foot.b / 2, p.footTop - p.foot.h, p.foot.b, p.foot.h);
+    text('QM_OPIS', x, p.footTop - p.foot.h - 1.0, TH, `P${i + 1} ${p.card}`, 1);
   });
   // wymiary przęseł i opisy
   const yDim = Math.max(lev(0), lev(g.L)) + 2.5;

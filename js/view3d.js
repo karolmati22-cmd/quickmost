@@ -1,7 +1,7 @@
 // view3d.js — widok 3D mostu (Three.js). Oś X wzdłuż mostu, Y w górę, Z w poprzek.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/addons/OrbitControls.js';
-import { geometry, CAP_W, SURFACING, steelDims, abutmentShape, pierShape } from './calc.js';
+import { geometry, CAP_W, SURFACING, steelDims, abutmentShape, pierShape, pierWallPlan, bearingZs, WRM } from './calc.js';
 import { bands } from './section.js';
 import { orthoFrame } from './site.js';
 
@@ -19,6 +19,9 @@ const MAT = {
   earthSide: new THREE.MeshStandardMaterial({ color: 0x8a7155, roughness: 1, side: THREE.DoubleSide }),
   // nasyp obsiany trawą (skarpy nasypu to nie goła ziemia — inaczej wyglądają jak dół przy przyczółku)
   embank: new THREE.MeshStandardMaterial({ color: 0x93a866, roughness: 1, side: THREE.DoubleSide }),
+  // nasyp ze stożkami: kolor z wierzchołków (kostka na stożku przy przyczółku, trawa dalej)
+  fill: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
+  bearing: new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.6, metalness: 0.3 }),
   water: new THREE.MeshStandardMaterial({ color: 0x4a90c2, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }),
   waterSurface: new THREE.MeshStandardMaterial({ color: 0x2f6fa8, roughness: 0.15, metalness: 0.15, transparent: true, opacity: 0.72,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
@@ -224,28 +227,88 @@ function gridMesh(sg, frame, profileAt, waterY) {
 
 // Nasyp dojazdowy: od xs w kierunku s (−1 w lewo, +1 w prawo) na długości len; korona na wysokości top,
 // pół-szerokość korony hw, skarpy 1:1,5 do terenu gr(x). Przekroje co 1 m połączone w bryłę.
-function embankment(gr, xs, s, len, top, hw) {
-  const pos = [], idx = [];
-  const n = Math.max(2, Math.round(len));
-  for (let i = 0; i <= n; i++) {
-    const x = xs + s * len * i / n;
-    const ground = gr(x) - 0.3;                         // lekko pod terenem, żeby nie było szpary
-    const h = Math.max(0, top - ground), bw = hw + 1.5 * h;
-    // 4 punkty przekroju: lewy dół, lewa korona, prawa korona, prawy dół
-    pos.push(x, ground, -bw, x, top, -hw, x, top, hw, x, ground, bw);
+// Wysokość terenu w punkcie (x, z): z siatki NMT (interpolacja dwuliniowa), a bez niej — profil wzdłuż osi
+function groundFn(sg, gr) {
+  if (!sg) return (x) => gr(x);
+  const { x0, x1, nx, z0, z1, nz, h } = sg;
+  return (x, z) => {
+    const fi = Math.min(nx - 1.001, Math.max(0, (x - x0) / (x1 - x0) * (nx - 1)));
+    const fj = Math.min(nz - 1.001, Math.max(0, (z - z0) / (z1 - z0) * (nz - 1)));
+    const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
+    const H = (ii, jj) => h[jj * nx + ii];
+    return (H(i, j) * (1 - u) + H(i + 1, j) * u) * (1 - v) + (H(i, j + 1) * (1 - u) + H(i + 1, j + 1) * u) * v;
+  };
+}
+
+// Nasyp przy przyczółku jako powierzchnia nad terenem: korona drogi za ścianką zaplecza (między skrzydłami)
+// i stożek 1:1,5 (WR-M-11 6.3 (8)) — przed przyczółkiem schodzi pod ławą podłożyskową, z boków otacza skrzydła.
+// Wysokość nasypu w punkcie = korona − odległość od „prostokąta korony” / 1,5, więc narożniki same wychodzą
+// jako ćwiartki stożka. Pod przęsłem i przy przyczółku skarpa jest umocniona (kostka), dalej — trawa.
+function abutmentFill(g, a, ground, hw, lenE) {
+  const s = a.s, crown = x => g.levelAt(x) - SURFACING;
+  const fill = (x, z) => {
+    const du = Math.max(0, s * (a.xc - x)), dz = Math.max(0, Math.abs(z) - hw);
+    let y = crown(du > 0 ? a.xc : x) - Math.hypot(du, dz) / WRM.slope;
+    if (s * (x - a.xWallB) >= 0 && Math.abs(z) <= hw) y = Math.max(y, crown(x));
+    return y;
+  };
+  const xA = a.xToe - s * 1, xB = a.xWallB + s * lenE;
+  const H = Math.max(1, a.deckTop - Math.min(a.base, g.groundAt(a.xToe)));
+  const W = hw + WRM.slope * H + 2;
+  const nx = Math.ceil(Math.abs(xB - xA) / 0.5), nz = Math.ceil(2 * W / 0.5);
+  const pos = [], col = [], idx = [], keep = [];
+  // trawa nasypu w odcieniu łąki z terenu (COL.meadow / MAT.grass) — brzeg nasypu nie odcina się jak łata
+  const paved = new THREE.Color(0xa19a8c), grass = new THREE.Color(0x84ad5e);
+  for (let j = 0; j <= nz; j++) {
+    const z = -W + 2 * W * j / nz;
+    for (let i = 0; i <= nx; i++) {
+      const x = xA + (xB - xA) * i / nx;
+      const gz = ground(x, z), f = fill(x, z);
+      const above = f > gz + 0.02;
+      // wierzchołek pod terenem kładziemy tuż pod nim — krawędź nasypu wychodzi wtedy gładko na linii przecięcia z terenem
+      pos.push(x, above ? f : gz - 0.12, z);
+      keep.push(above);
+      // kostka tam, gdzie skarpa jest pod pomostem (bez deszczu, WR-M-11 6.7) — reszta nasypu obsiana trawą
+      const c = s * (x - a.xc) < 0 && Math.abs(z) <= hw + 1.5 ? paved : grass;
+      col.push(c.r, c.g, c.b);
+    }
   }
-  for (let i = 0; i < n; i++) {
-    const a = 4 * i, b = a + 4;
-    for (let k = 0; k < 3; k++) idx.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);
+  const row = nx + 1;
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const p = j * row + i, q = p + 1, r = p + row, t = r + 1;
+      if (keep[p] || keep[q] || keep[r] || keep[t]) idx.push(p, r, q, q, r, t);
+    }
   }
-  // czoło nasypu przy przyczółku (zamknięcie przekroju)
-  idx.push(0, 1, 2, 0, 2, 3);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, MAT.embank);
+  const mesh = new THREE.Mesh(geo, MAT.fill);
   mesh.receiveShadow = true;
+  return mesh;
+}
+
+// Bryła z poziomego obrysu (punkty [x, z] w planie) wyciągnięta pionowo od y0 do y1 — filar ze zaostrzonymi końcami
+function prismUp(plan, y0, y1, mat) {
+  const shape = new THREE.Shape(plan.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.05, y1 - y0), bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);                 // (x, y, głębokość) -> (x, głębokość, −y)
+  geo.translate(0, y0, 0);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  return mesh;
+}
+
+// Bryła z obrysu w płaszczyźnie poprzecznej (punkty [z, y]) o grubości t wzdłuż mostu, środek w x = xc — głowica słupa
+function prismAcross(pts, t, xc, mat) {
+  const shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false });
+  geo.rotateY(Math.PI / 2);                  // (z, y, głębokość) -> (głębokość, y, −z)
+  geo.translate(xc - t / 2, 0, 0);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true; mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -349,40 +412,43 @@ export function buildBridge(m) {
     for (let z = -100; z < 100; z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, z0 + 0.04, z, grp);
   }
 
-  // Przyczółki + nasypy (każdy koniec na swojej wysokości — spadek podłużny i teren); wymiary z calc.abutmentShape
+  // Przyczółki wg kart Z8 (wymiary z calc.abutmentShape — te same co na elewacji, w DXF i w ilościach):
+  // ława fundamentowa, korpus z ławą podłożyskową, ścianką zaplecza i wspornikiem, łożyska na ciosach,
+  // skrzydła podwieszone (Z8-SM) i nasyp ze stożkami 1:1,5 (WR-M-11 6.3)
   const mid = (p, q) => (p + q) / 2, len = (p, q) => Math.abs(q - p);
+  const ground2 = groundFn(g.terrain && m.site && m.site.grid, gr);
+  const bz = bearingZs(g);
+  const bearings = (x, y0, h) => bz.forEach(zz => {      // cios (cokół) + łożysko pod każdym dźwigarem
+    box(0.7, h - 0.08, 0.7, MAT.concreteDark, x, y0 + (h - 0.08) / 2, zz, grp);
+    box(0.5, 0.08, 0.5, MAT.bearing, x, y0 + h - 0.04, zz, grp);
+  });
   [-1, 1].forEach(s => {
     const a = abutmentShape(g, s);
-    const wB = B + 0.4;                                   // korpus szerszy od płyty o gzymsy
-    // fundament
-    box(len(a.footA, a.footB), a.footH, wB + 1.2, MAT.concreteDark, mid(a.footA, a.footB), a.base - a.footH / 2, 0, grp);
-    // korpus do ławy podłożyskowej (na niej stoją łożyska i koniec przęsła)
-    box(len(a.xFront, a.xBack), a.seat - a.base, wB, MAT.concrete, mid(a.xFront, a.xBack), mid(a.seat, a.base), 0, grp);
-    // ścianka zaplecza: za końcem płyty, do spodu nawierzchni — trzyma nasyp
-    const wallTop = a.lev - SURFACING;
-    if (wallTop > a.seat) box(len(a.xWallA, a.xWallB), wallTop - a.seat, wB, MAT.concrete, mid(a.xWallA, a.xWallB), mid(wallTop, a.seat), 0, grp);
-    // skrzydła równoległe do osi, w linii gzymsów; od ścianki zaplecza (za końcem płyty) do końca skarpy nasypu
-    const wingTop = a.lev + 0.15;
-    // kształt trapezu (jak na elewacji): przy przyczółku do fundamentu, na końcu tylko 0,5 m w grunt
-    const endBot = Math.min(gr(a.xWingEnd), a.lev) - 0.5;
-    const outline = [[a.xWallA, a.base], [a.xWallA, wingTop], [a.xWingEnd, g.levelAt(a.xWingEnd) + 0.15], [a.xWingEnd, endBot]];
-    [-1, 1].forEach(side => grp.add(prism(outline, a.wingT, side * (wB / 2 - a.wingT / 2), MAT.concrete)));
-    // nasyp drogowy za ścianką: korona między skrzydłami, skarpy 1:1,5 (obsiane trawą) schodzące do terenu
+    const wA = B;                                          // szerokość przyczółka = szerokość pomostu
+    box(len(a.footA, a.footB), a.footH, wA + 1.7, MAT.concreteDark, mid(a.footA, a.footB), a.base - a.footH / 2, 0, grp);
+    grp.add(prism(a.outline, wA, 0, MAT.concrete));
+    bearings(a.xe, a.shelf, a.seat - a.shelf);
+    // skrzydła w linii gzymsów (zewnętrzne lico = krawędź pomostu)
+    [-1, 1].forEach(side => grp.add(prism(a.wing, a.wingT, side * (wA / 2 - a.wingT / 2), MAT.concrete)));
     const lenE = 40;
-    grp.add(embankment(gr, a.xWallB, s, lenE, a.lev - SURFACING, wB / 2));
-    box(lenE, SURFACING, B, MAT.asphalt, a.xWallB + s * lenE / 2, a.lev - SURFACING / 2, 0, grp);
+    grp.add(abutmentFill(g, a, ground2, wA / 2 - a.wingT, lenE));
+    // jezdnia na nasypie: od końca płyty (nad ścianką zaplecza) w głąb nasypu
+    box(lenE, SURFACING, B, MAT.asphalt, a.xDeckEnd + s * lenE / 2, a.lev - SURFACING / 2, 0, grp);
   });
 
-  // Podpory pośrednie (stoją na terenie): ściana albo słupy, na górze oczep, na dole fundament
+  // Podpory pośrednie wg kart Z9: ława fundamentowa, ściana (zaostrzone końce) albo słupy, oczep / głowica, łożyska
   g.supports.slice(1, -1).forEach((x, i) => {
-    const z = gr(x), sub = Math.max(0.2, g.pierHeights[i]), p = pierShape(m, g, i);
-    const top = z + sub;
-    box(p.capW, p.capH, B * 0.95, MAT.concreteDark, x, top - p.capH / 2, 0, grp);
-    const colH = Math.max(0.1, sub - p.capH) + 1;        // + 1 m w gruncie, do fundamentu
-    const yc = top - p.capH - colH / 2;
-    if (p.form === 'slupy') p.zs.forEach(zz => cyl(p.d / 2, colH, MAT.concrete, x, yc, zz, grp));
-    else box(p.t, colH, p.w, MAT.concrete, x, yc, 0, grp);
-    box(4, 1.5, B * 0.8, MAT.concreteDark, x, z - 1.75, 0, grp);
+    const p = pierShape(m, g, i);
+    box(p.foot.b, p.foot.h, p.foot.L, MAT.concreteDark, x, p.footTop - p.foot.h / 2, 0, grp);
+    const shaftTop = p.top - p.capH;
+    if (p.form === 'sciana') grp.add(prismUp(pierWallPlan(p), p.footTop, p.top, MAT.concrete));
+    else p.zs.forEach(zz => cyl(p.d / 2, Math.max(0.05, shaftTop - p.footTop), MAT.concrete, x, mid(shaftTop, p.footTop), zz, grp));
+    if (p.head) {
+      // głowica słupa kładki (Z9-FSK): rozszerza się od Ø1,0 do 2,40 m, potem pionowo
+      const hw = p.head.w / 2, r = p.d / 2, yF = p.top - p.head.h + p.head.flare;
+      grp.add(prismAcross([[-r, shaftTop], [r, shaftTop], [hw, yF], [hw, p.top], [-hw, p.top], [-hw, yF]], p.head.l, x, MAT.concrete));
+    } else if (p.capH > 0) box(p.capW, p.capH, p.capL, MAT.concreteDark, x, p.top - p.capH / 2, 0, grp);
+    bearings(x, p.top, g.bottomAt(x) - p.top);
   });
 
   // Ustrój nośny budujemy poziomo z niweletą na wysokości 0, potem obracamy o kąt spadku i podnosimy.
@@ -392,33 +458,34 @@ export function buildBridge(m) {
   grp.add(sup);
   const top = 0, sub = -g.depth;
 
-  // Dźwigary
+  // Dźwigary i płyta sięgają za oś łożysk do ścianki zaplecza (koniec płyty wg kart Z8: 0,45 m, kładka 0,15 m)
+  const LD = L + 2 * abutmentShape(g, 1).deckEnd;
   const usable = B - 2 * CAP_W;
   const slabTop = top - SURFACING, slabBot = slabTop - g.slab;
   const gh = slabBot - sub;
   for (let i = 0; i < (g.isSlab ? 0 : g.n); i++) {   // most płytowy: sama płyta
     const z = -usable / 2 + usable * (i + 0.5) / g.n;
-    if (m.type === 'zelbet') box(L, gh, 0.5, MAT.girder, L / 2, sub + gh / 2, z, sup);
+    if (m.type === 'zelbet') box(LD, gh, 0.5, MAT.girder, L / 2, sub + gh / 2, z, sup);
     else if (m.type === 'sprezony') {
       const bw = Math.min(0.9, usable / g.n - 0.05);
-      box(L, gh, 0.2, MAT.girder, L / 2, sub + gh / 2, z, sup);
-      box(L, 0.25, bw, MAT.girder, L / 2, sub + 0.125, z, sup);
+      box(LD, gh, 0.2, MAT.girder, L / 2, sub + gh / 2, z, sup);
+      box(LD, 0.25, bw, MAT.girder, L / 2, sub + 0.125, z, sup);
     } else {
       const { bf, tf, tw } = steelDims(g.h, g.slab);
-      box(L, gh - 2 * tf, Math.max(0.02, tw), MAT.steel, L / 2, sub + gh / 2, z, sup);
-      box(L, tf, bf, MAT.steel, L / 2, sub + tf / 2, z, sup);
-      box(L, tf, bf, MAT.steel, L / 2, slabBot - tf / 2, z, sup);
+      box(LD, gh - 2 * tf, Math.max(0.02, tw), MAT.steel, L / 2, sub + gh / 2, z, sup);
+      box(LD, tf, bf, MAT.steel, L / 2, sub + tf / 2, z, sup);
+      box(LD, tf, bf, MAT.steel, L / 2, slabBot - tf / 2, z, sup);
     }
   }
   // Płyta
-  box(L + 0.6, g.slab, B, MAT.concrete, L / 2, slabTop - g.slab / 2, 0, sup);
+  box(LD, g.slab, B, MAT.concrete, L / 2, slabTop - g.slab / 2, 0, sup);
 
   // Pasy: nawierzchnia / chodniki / kapy
   let z = -B / 2;
   bands(m).forEach(([kind, bw]) => {
     const zc = z + bw / 2;
-    if (kind === 'lane' || kind === 'shoulder') box(L + 0.6, SURFACING, bw, MAT.asphalt, L / 2, top - SURFACING / 2, zc, sup);
-    else box(L + 0.6, 0.2 + SURFACING, bw, kind === 'cap' ? MAT.concrete : MAT.walk, L / 2, top + 0.1 - SURFACING / 2, zc, sup);
+    if (kind === 'lane' || kind === 'shoulder') box(LD, SURFACING, bw, MAT.asphalt, L / 2, top - SURFACING / 2, zc, sup);
+    else box(LD, 0.2 + SURFACING, bw, kind === 'cap' ? MAT.concrete : MAT.walk, L / 2, top + 0.1 - SURFACING / 2, zc, sup);
     z += bw;
   });
   // Linie pasów

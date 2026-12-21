@@ -172,35 +172,51 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   const band = (x1, x2, dTop, dBot, cls) =>   // pas pod niweletą: od lev-dTop do lev-dBot, między x1 i x2
     el('path', { d: `M${x1},${Y(lev(x1) - dTop)} L${x2},${Y(lev(x2) - dTop)} L${x2},${Y(lev(x2) - dBot)} L${x1},${Y(lev(x1) - dBot)} Z`, class: cls }, world);
 
-  // Przyczółki (wymiary z calc.abutmentShape — te same co w 3D): skrzydło widoczne z boku, korpus z ławą,
-  // ścianka zaplecza za końcem płyty, fundament; za nimi nasyp do terenu
+  // Przyczółki wg kart Z8 (wymiary z calc.abutmentShape — te same co w 3D, DXF i ilościach): korpus z przekroju karty,
+  // ława, łożysko na ciosie, płyta przejściowa (przerywana, w nasypie), skrzydło podwieszone, a przed nimi
+  // stożek nasypu 1:1,5 — z boku zasłania dolną część korpusu, dlatego jest półprzezroczysty
   const xr = (p, q) => ({ x: Math.min(p, q), width: Math.abs(q - p) });
+  const pathOf = pts => 'M' + pts.map(([x, y]) => `${x},${Y(y)}`).join(' L') + ' Z';
   [-1, 1].forEach(s => {
     const a = abutmentShape(g, s);
     const xe = s < 0 ? -pad : g.L + pad;
-    el('path', { d: `M${a.xWallB},${Y(a.lev - 0.1)} L${xe},${Y(g.levelAt(xe) - 0.1)} L${xe},${Y(gr(xe))} L${a.xWallB},${Y(gr(a.xWallB))} Z`, class: 'embankment' }, world);
-    // skrzydło (z boku widać jego lico): od ścianki do końca skarpy, góra na niwelecie, dół w gruncie
-    el('path', { d: `M${a.xWallA},${Y(a.lev + 0.15)} L${a.xWingEnd},${Y(g.levelAt(a.xWingEnd) + 0.15)} L${a.xWingEnd},${Y(Math.min(gr(a.xWingEnd), a.lev) - 0.5)} L${a.xWallA},${Y(a.base)} Z`, class: 'concrete wing' }, world);
-    el('rect', { ...xr(a.xFront, a.xBack), y: Y(a.seat), height: H(a.seat - a.base), class: 'concrete' }, world);
-    if (a.lev - 0.1 > a.seat) el('rect', { ...xr(a.xWallA, a.xWallB), y: Y(a.lev - 0.1), height: H(a.lev - 0.1 - a.seat), class: 'concrete' }, world);
+    el('path', { d: `M${a.xWallB},${Y(a.deckTop)} L${xe},${Y(g.levelAt(xe) - 0.1)} L${xe},${Y(gr(xe))} L${a.xWallB},${Y(gr(a.xWallB))} Z`, class: 'embankment' }, world);
     el('rect', { ...xr(a.footA, a.footB), y: Y(a.base), height: H(a.footH), class: 'concrete dark' }, world);
+    el('path', { d: pathOf(a.outline), class: 'concrete' }, world);
+    el('rect', { x: a.xe - 0.35, y: Y(a.seat), width: 0.7, height: H(a.seat - a.shelf), class: 'concrete bearing' }, world);
+    if (a.pp) el('path', { d: pathOf(a.pp.outline), class: 'approach-slab' }, world);
+    el('path', { d: pathOf(a.wing), class: 'concrete wing' }, world);
+    // stożek: od wierzchołka (koniec korony przy skrzydle) tworzącą 1:1,5 w stronę przęsła, aż do terenu
+    const top = [], bot = [];
+    for (let d = 0; ; d += 0.25) {
+      const x = a.xc - s * d, yc = a.coneAt(x), yg = gr(x);
+      if (yc <= yg || d > 200) { top.push([x, yg]); break; }
+      top.push([x, yc]); bot.push([x, yg]);
+    }
+    if (bot.length) {
+      el('path', { d: pathOf([...top, ...bot.reverse()]), class: 'embankment cone' }, world);
+      el('path', { d: 'M' + top.map(([x, y]) => `${x},${Y(y)}`).join(' L'), class: 'cone-line' }, world);   // tworząca 1:1,5
+    }
   });
 
-  // Podpory pośrednie (każda ma swoją wysokość, stoi na terenie): ściana albo słupy (z boku widać jeden słup)
+  // Podpory pośrednie wg kart Z9 (każda ma swoją wysokość): ława, ściana albo słupy (z boku widać jeden), oczep / głowica
   g.supports.slice(1, -1).forEach((x, i) => {
     const p = pierShape(m, g, i);
-    const bot = g.bottomAt(x), z = gr(x);
-    el('rect', { x: x - p.t / 2, y: Y(bot - p.capH), width: p.t, height: H(Math.max(0.2, bot - p.capH - z + 1)), class: p.form === 'slupy' ? 'concrete column' : 'concrete' }, world);
-    el('rect', { x: x - 2, y: Y(z - 1), width: 4, height: H(1.5), class: 'concrete dark' }, world);
-    el('rect', { x: x - p.capW / 2, y: Y(bot), width: p.capW, height: H(p.capH), class: 'concrete dark' }, world);
+    const shaftTop = p.top - p.capH;
+    el('rect', { x: x - p.foot.b / 2, y: Y(p.footTop), width: p.foot.b, height: H(p.foot.h), class: 'concrete dark' }, world);
+    el('rect', { x: x - p.t / 2, y: Y(shaftTop), width: p.t, height: H(Math.max(0.2, shaftTop - p.footTop)), class: p.form === 'slupy' ? 'concrete column' : 'concrete' }, world);
+    if (p.head) el('path', { d: pathOf([[x - p.t / 2, shaftTop], [x + p.t / 2, shaftTop], [x + p.head.l / 2, shaftTop + p.head.flare], [x + p.head.l / 2, p.top], [x - p.head.l / 2, p.top], [x - p.head.l / 2, shaftTop + p.head.flare]]), class: 'concrete' }, world);
+    else if (p.capH > 0) el('rect', { x: x - p.capW / 2, y: Y(p.top), width: p.capW, height: H(p.capH), class: 'concrete dark' }, world);
+    el('rect', { x: x - 0.35, y: Y(g.bottomAt(x)), width: 0.7, height: H(g.bottomAt(x) - p.top), class: 'concrete bearing' }, world);
   });
 
-  // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar
+  // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar — do końca płyty za osią łożysk (karty Z8)
+  const de = abutmentShape(g, 1).deckEnd;
   const topSlab = g.depth - g.h + g.slab;
-  band(-0.3, g.L + 0.3, 0, topSlab, 'deck-slab');
-  band(0, g.L, topSlab, g.depth, g.isFoot || m.type === 'zespolony' ? 'steel' : 'girder');
+  band(-de, g.L + de, 0, topSlab, 'deck-slab');
+  band(-de, g.L + de, topSlab, g.depth, g.isFoot || m.type === 'zespolony' ? 'steel' : 'girder');
   // bariera / balustrada
-  el('line', { x1: -0.3, y1: Y(lev(-0.3) + 1.1), x2: g.L + 0.3, y2: Y(lev(g.L + 0.3) + 1.1), class: 'rail' }, world);
+  el('line', { x1: -de, y1: Y(lev(-de) + 1.1), x2: g.L + de, y2: Y(lev(g.L + de) + 1.1), class: 'rail' }, world);
   for (let x = 0; x <= g.L; x += 2.5) el('line', { x1: x, y1: Y(lev(x)), x2: x, y2: Y(lev(x) + 1.1), class: 'post' }, world);
 
   // Wymiary przęseł (nad najwyższym punktem)

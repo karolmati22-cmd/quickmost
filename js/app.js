@@ -99,7 +99,8 @@ function syncForm() {
   $('#autoN').textContent = `(auto ${g.autoN})`;
   // podpowiedź przy kształcie podpór: ile słupów i jaka średnica; przy jednym przęśle podpór pośrednich nie ma
   const p0 = g.pierHeights.length ? C.pierShape(model, g, 0) : null;
-  $('#pierHint').textContent = !p0 ? '(1 przęsło — brak podpór pośrednich)' : p0.form === 'slupy' ? `(${p0.n} × Ø${fmt(p0.d)} m)` : '';
+  $('#pierHint').textContent = !p0 ? '(1 przęsło — brak podpór pośrednich)'
+    : p0.form === 'slupy' ? `(${p0.card}: ${p0.n} × Ø${fmt(p0.d)} m${p0.cap ? ' + oczep' : ''})` : `(${p0.card}: gr. ${fmt(p0.t)} m)`;
   document.body.classList.toggle('is-foot', g.isFoot);
   document.body.classList.toggle('is-slab', g.isSlab);
   // poziom wody: tylko dla rzeki z terenem z Geoportalu; scenariusze bez danych z mapy — wyszarzone

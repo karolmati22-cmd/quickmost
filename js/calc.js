@@ -179,42 +179,142 @@ export function steelGirderKgPerM(h, slab) {
   return 7850 * (tw * hw + 2 * bf * tf) * 1.10; // +10% stężenia, żebra
 }
 
-// ---------- Kształt podpór (jeden opis dla rysunku, 3D, DXF i ilości) ----------
-// Przyczółek na końcu x = 0 (s = −1) albo x = L (s = +1), x liczone wzdłuż osi mostu.
-// Oś łożysk jest na końcu przęsła; przed nią (w stronę przęsła) 0,5 m czoła korpusu,
-// za nią ścianka zaplecza (żwirowa) trzymająca nasyp, a z boków skrzydła równoległe do osi, długie na tyle,
-// żeby zmieściła się skarpa nasypu 1:1,5.
-export function abutmentShape(g, s) {
-  const xe = s < 0 ? 0 : g.L;
-  const lev = g.levelAt(xe), seat = g.bottomAt(xe);
-  const xFront = xe - s * 0.5;                    // czoło korpusu (lico od strony przęsła)
-  const xBack = xe + s * 1.5;                     // tył korpusu
-  const xWallA = xe + s * 0.4, xWallB = xe + s * 0.8;   // ścianka zaplecza (za końcem płyty, z dylatacją)
-  // spód korpusu: najniższy teren pod przyczółkiem − 1 m (fundament w gruncie, nic nie „wisi”)
-  let low = Infinity;
-  for (let k = 0; k <= 8; k++) low = Math.min(low, g.groundAt(xFront + (xBack - xFront) * k / 8));
-  const base = low - 1.0;
-  const hAb = Math.max(0.3, lev - base);
-  const wingLen = Math.min(10, Math.max(2.5, 1.5 * Math.max(0, lev - g.groundAt(xBack)) + 1));
-  const xWingEnd = xBack + s * wingLen;
-  return { s, xe, lev, seat, xFront, xBack, xWallA, xWallB, base, hAb, wingLen, xWingEnd,
-    footA: xFront - s * 0.8, footB: xBack + s * 1.5, footTop: base, footH: 1.2, wingT: g.isFoot ? 0.4 : 0.6 };
+// ---------- Podpory wg katalogu WR-M-21-1 i wytycznych WR-M-11 (jeden opis dla rysunku, 3D, DXF i ilości) ----------
+// Liczby z kart „Katalogu typowych drogowych obiektów mostowych i przepustów” (WR-M-21-1), odczytane z rysunków kart
+// w projekcie kreator-mostow (zrodla/WR-M-21-1.pdf): Z8-PH9 s. 198 (przyczółek masywny typ 1), Z8-PK s. 203
+// (przyczółek kładki), Z8-SM s. 204 (skrzydło podwieszone), Z9-FP1 s. 210, Z9-FS1 s. 213, Z9-FS3 s. 215, Z9-FSK s. 216
+// (filary). Reguły otoczenia z WR-M-11 v02: stożki 1:1,5 (6.3 (8)), skrzydło ≤ 5,0 m (6.3 (5)), płyta przejściowa (6.6).
+// Karty są dla wysokości ~7–9 m i gruntu „piasek średni ID = 0,5” — przekrój karty (grubości, odsadzki) przenosimy
+// na wysokość wynikającą z terenu, więc fundamenty są orientacyjne.
+export const WRM = {
+  // odległości w metrach od osi łożysk: ujemne w stronę przęsła, dodatnie w stronę nasypu
+  road: { card: 'Z8-PH9', front: 0.55, back: 0.55, cios: 0.35, wallA: 0.50, wallB: 0.80, deckEnd: 0.45,
+    bracket: 1.10, bracketTop: 0.68, bracketH: 1.15, bracketSlope: 0.55, footFront: 1.50, footBack: 4.00, footH: 1.10 },
+  // kładka (Z8-PK): korpus 1,00 m, ścianka 0,30 m, ława 5,00 × 1,00 m; cios 0,25 m przyjęty (karta go nie podaje)
+  foot: { card: 'Z8-PK', front: 0.50, back: 0.50, cios: 0.25, wallA: 0.20, wallB: 0.50, deckEnd: 0.15,
+    bracket: 0, footFront: 1.70, footBack: 3.30, footH: 1.00 },
+  groundOverFoot: 1.0,     // karty Z8: teren 1,0 m nad wierzchem ławy przyczółka
+  groundOverPierFoot: 0.8, // karta Z9-FP1: teren 0,8 m nad wierzchem ławy filara
+  wingT: 0.5, wingEndH: 1.0, wingMax: 5.0, wingCover: 1.2,  // Z8-SM skrzydło podwieszone gr. 0,5 m; WR-M-11 6.3 (5), (7)
+  slope: 1.5,              // stożek nasypu 1:1,5 (WR-M-11 6.3 (8))
+  shelfGap: 0.5,           // tworząca stożka ≥ 0,5 m od ławy podłożyskowej (WR-M-11 6.3 (7))
+  pp: { thk: 0.30, min: 4.0, k: 0.6, fall: 0.10 },   // płyta przejściowa (WR-M-11 6.6): Lpp ≥ 0,6·Hpp i ≥ 4,0 m
+};
+
+// Położenia łożysk w poprzek mostu (z): pod każdym dźwigarem; most płytowy — co ok. 3 m
+export function bearingZs(g) {
+  const usable = g.B - 2 * CAP_W;
+  const n = g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n;
+  return Array.from({ length: n }, (_, i) => -usable / 2 + usable * (i + 0.5) / n);
 }
 
-// Podpora pośrednia: 'sciana' (filar-ściana) albo 'slupy' (kilka okrągłych słupów pod wspólnym oczepem).
-// Zwraca wymiary w poprzek mostu: t — grubość w elewacji, list — położenia z i szerokości (ściana: jedna, słupy: kilka).
-export const PIER_FORMS = { sciana: 'ściana (filar)', slupy: 'słupy z oczepem' };
-export function pierShape(m, g, i) {
-  const ph = g.pierHeights[i];
-  if (m.pierForm === 'slupy') {
-    const d = g.isFoot ? 0.6 : ph > 10 ? 1.2 : 1.0;          // średnica słupa
-    const n = Math.max(2, Math.round(g.B / 4));               // ok. 1 słup na 4 m szerokości, min. 2
-    const span = Math.max(d, g.B * 0.8 - d);                  // rozstaw skrajnych słupów
-    const zs = Array.from({ length: n }, (_, k) => -span / 2 + span * k / (n - 1));
-    return { form: 'slupy', t: d, d, n, zs, capH: g.isFoot ? 0.7 : 1.0, capW: d + 0.6 };
+// Pole wielokąta (wzór Gaussa) — do objętości betonu z obrysów
+export function polyArea(pts) {
+  let a = 0;
+  pts.forEach(([x1, y1], i) => { const [x2, y2] = pts[(i + 1) % pts.length]; a += x1 * y2 - x2 * y1; });
+  return Math.abs(a) / 2;
+}
+
+// Przyczółek na końcu x = 0 (s = −1) albo x = L (s = +1), x wzdłuż osi mostu. Przekrój jak na karcie Z8-PH9
+// (kładka: Z8-PK): korpus z ławą podłożyskową, ścianka zaplecza, wspornik pod płytę przejściową, ława fundamentowa;
+// z boków skrzydła podwieszone (Z8-SM), przed korpusem stożek nasypu 1:1,5.
+export function abutmentShape(g, s) {
+  const k = g.isFoot ? WRM.foot : WRM.road;
+  const xe = s < 0 ? 0 : g.L;
+  const at = d => xe + s * d;                       // punkt d metrów od osi łożysk w stronę nasypu
+  const lev = g.levelAt(xe), seat = g.bottomAt(xe);
+  const deckTop = lev - SURFACING;                  // wierzch płyty = góra ścianki zaplecza
+  const shelf = seat - k.cios;                      // ława podłożyskowa (pod łożyskami i ciosami)
+  const footA = at(-k.footFront), footB = at(k.footBack);
+  // ława fundamentowa: wierzch 1,0 m pod najniższym terenem nad nią (jak na kartach Z8)
+  let low = Infinity;
+  for (let i = 0; i <= 10; i++) low = Math.min(low, g.groundAt(footA + (footB - footA) * i / 10));
+  const base = Math.min(low - WRM.groundOverFoot, shelf - 0.5);
+  // przekrój korpusu (d, y) — od lica przez ławę podłożyskową, ściankę zaplecza i wspornik do tyłu korpusu
+  const yc = y => Math.max(base, y);
+  const sec = [[-k.front, base], [-k.front, shelf], [k.wallA, shelf], [k.wallA, deckTop], [k.wallB, deckTop]];
+  let ppTop = null;
+  if (k.bracket) {
+    const bT = deckTop - k.bracketTop, bB = bT - k.bracketH;
+    sec.push([k.wallB, yc(bT)], [k.bracket, yc(bT)], [k.bracket, yc(bB)], [k.back, yc(bB - k.bracketSlope)]);
+    ppTop = bT;
   }
-  const t = g.isFoot ? 0.6 : 1.0;
-  return { form: 'sciana', t, w: Math.max(1.0, g.B * (g.isFoot ? 0.5 : 0.6)), n: 1, zs: [0], capH: 0.6, capW: 1.8 };
+  sec.push([k.back, base]);
+  const outline = sec.map(([d, y]) => [at(d), y]);
+  // płyta przejściowa (most drogowy): na wsporniku, Lpp ≥ 0,6·Hpp i ≥ 4,0 m (fundament bezpośredni),
+  // spadek 10% względem niwelety w stronę nasypu. Hpp — od terenu przed przyczółkiem do niwelety.
+  let pp = null;
+  if (ppTop != null) {
+    const Hpp = Math.max(0, lev - g.groundAt(at(-k.front)));
+    const Lpp = Math.ceil(Math.max(WRM.pp.min, WRM.pp.k * Hpp) * 10 - 1e-9) / 10;
+    const dy = d => (s * (g.grade / 100) - WRM.pp.fall) * d;   // zmiana wysokości spodu płyty na odległości d
+    const x0 = at(k.wallB), x1 = at(k.wallB + Lpp);
+    pp = { Hpp, Lpp, thk: WRM.pp.thk, x0, x1,
+      outline: [[x0, ppTop], [x1, ppTop + dy(Lpp)], [x1, ppTop + dy(Lpp) + WRM.pp.thk], [x0, ppTop + WRM.pp.thk]] };
+  }
+  // stożek nasypu: wierzchołek (koniec korony nasypu przy skrzydle) tak daleko za osią łożysk, żeby tworząca 1:1,5
+  // przechodziła ≥ 0,5 m pod ławą podłożyskową; skrzydło sięga 1,2 m za wierzchołek (obsypanie ≥ 1,0 m)
+  const dc = Math.max(k.wallB + 0.5, WRM.slope * (deckTop - (shelf - WRM.shelfGap)) - k.front);
+  const xc = at(dc);
+  const wingLen = dc - k.wallA + WRM.wingCover;
+  const xWallA = at(k.wallA), xWingEnd = at(k.wallA + wingLen);
+  const wTop = x => g.levelAt(x) + 0.10;            // góra skrzydła w linii kapy
+  const xFlat = at(k.wallA + wingLen - WRM.wingEndH);
+  const wing = [[xWallA, wTop(xWallA)], [xWingEnd, wTop(xWingEnd)], [xWingEnd, wTop(xWingEnd) - WRM.wingEndH],
+    [xFlat, wTop(xFlat) - WRM.wingEndH],
+    [xWallA, Math.max(base, wTop(xFlat) - WRM.wingEndH - (wingLen - WRM.wingEndH))]];   // spód 1:1 (karta Z8-SM)
+  // podnóże stożka przed przyczółkiem (w stronę przęsła): tworząca 1:1,5 od wierzchołka do terenu
+  const coneAt = x => deckTop - Math.abs(x - xc) / WRM.slope;
+  let xToe = xc;
+  for (let d = 0; d < 200; d += 0.1) {
+    const x = xc - s * d;
+    xToe = x;
+    if (coneAt(x) <= g.groundAt(x)) break;
+  }
+  return { s, xe, k, card: k.card, lev, seat, shelf, deckTop, base, hAb: Math.max(0.3, lev - base),
+    xFront: at(-k.front), xBack: at(k.back), xWallA, xWallB: at(k.wallB), deckEnd: k.deckEnd, xDeckEnd: at(k.deckEnd),
+    outline, pp, footA, footB, footTop: base, footH: k.footH,
+    wing, wingLen, xWingEnd, wingT: WRM.wingT, xc, coneAt, xToe };
+}
+
+// Podpora pośrednia wg kart Z9: 'sciana' = filar pełnościenny P1 (Z9-FP1: gr. 1,00 m, końce zaostrzone pod kątem 90°,
+// szerokość = rozstaw skrajnych łożysk + 1,70 m), 'slupy' = filar słupowy: 2 słupy Ø1,3 (Z9-FS3) albo 3 słupy Ø1,2
+// (Z9-FS1) wprost pod łożyskami; przy większej liczbie dźwigarów słupy dostają oczep (wymiary oczepu przyjęte —
+// katalog go nie ma). Kładka: jeden słup Ø1,0 z głowicą 2,40 × 1,20 m (Z9-FSK).
+export const PIER_FORMS = { sciana: 'ściana (filar)', slupy: 'słupy' };
+export function pierShape(m, g, i) {
+  const x = g.supports[i + 1];
+  const cios = (g.isFoot ? WRM.foot : WRM.road).cios;
+  const top = g.bottomAt(x) - cios;                  // wierzch podpory (pod ciosami łożysk)
+  const footTop = g.groundAt(x) - WRM.groundOverPierFoot;
+  const bz = bearingZs(g);
+  const spread = bz.length > 1 ? bz[bz.length - 1] - bz[0] : 0;   // rozstaw skrajnych łożysk
+  const Bp = Math.min(g.B, spread + 1.70);
+  const base = { x, top, footTop, cios, bz };
+  if (m.pierForm === 'slupy') {
+    if (g.isFoot) {
+      return { ...base, form: 'slupy', card: 'Z9-FSK', d: 1.0, n: 1, zs: [0], t: 1.0,
+        head: { w: 2.4, l: 1.2, h: 0.95, flare: 0.70 }, capH: 0.95, capW: 1.2, capL: 2.4,
+        foot: { L: 3.5, b: 3.0, h: 1.0 } };
+    }
+    const direct = bz.length <= 3;                 // 2–3 łożyska: słupy wprost pod łożyskami, bez oczepu
+    const nc = direct ? bz.length : spread <= 7.0 ? 2 : Math.max(3, Math.ceil(spread / 5) + 1);
+    const d = nc === 2 ? 1.3 : 1.2;
+    const zs = direct ? bz.slice() : Array.from({ length: nc }, (_, k) => -spread / 2 + spread * k / (nc - 1));
+    const capH = direct ? 0 : 1.2;
+    return { ...base, form: 'slupy', card: nc === 2 ? 'Z9-FS3' : 'Z9-FS1', cap: !direct, d, n: nc, zs, t: d,
+      capH, capW: d + 0.6, capL: Bp,
+      foot: { L: spread + (nc === 2 ? 4.3 : 3.1), b: 4.0, h: nc === 2 ? 1.2 : 1.1 } };
+  }
+  const t = 1.0;
+  return { ...base, form: 'sciana', card: 'Z9-FP1', t, w: Math.max(Bp, 2 * t), nose: t / 2, n: 1, zs: [0],
+    capH: 0, capW: t, capL: Bp, foot: { L: Bp + 1.5, b: 4.0, h: 1.0 } };
+}
+
+// Obrys filara-ściany w planie (x wzdłuż mostu, z w poprzek): prostokąt z zaostrzonymi końcami (90°)
+export function pierWallPlan(p) {
+  const h = p.t / 2, zw = p.w / 2 - p.nose;
+  return [[p.x - h, -zw], [p.x, -p.w / 2], [p.x + h, -zw], [p.x + h, zw], [p.x, p.w / 2], [p.x - h, zw]];
 }
 
 // ---------- Ilości ----------
@@ -236,33 +336,33 @@ export function quantities(m) {
   }
   if (steelTypes) q.stal_konstr_kg = g.n * steelGirderKgPerM(g.h, g.slab) * g.L;
 
-  // Podpory pośrednie: ściana/słupy + oczep + fundament
+  // Podpory pośrednie wg kart Z9: ściana albo słupy (+ oczep, głowica) + ława fundamentowa
   // każda podpora ma swoją wysokość (przy spadku podłużnym są różne)
-  // przy moście skośnym podpory i przyczółki leżą ukośnie — są dłuższe: Bs = B / cos(skos)
-  const cosS = g.B / g.Bs;                       // przy skosie wymiary w poprzek są dłuższe o 1/cos
-  q.podpory_m3 = g.pierHeights.reduce((a, ph, i) => {
-    const p = pierShape(m, g, i), hh = Math.max(0.5, ph);
-    const body = p.form === 'slupy' ? p.n * Math.PI * p.d * p.d / 4 * hh : p.t * p.w / cosS * hh;
-    return a + body + p.capH * p.capW * g.Bs;    // + oczep
-  }, 0);
-  q.fund_podpor_m3 = nPiers * (g.Bs * 0.8 * 4.0 * 1.5);
-
-  // Przyczółki: korpus + ścianka zaplecza + 2 skrzydła + fundament (lewy i prawy mogą mieć inną wysokość)
-  q.przyczolki_m3 = 0; q.fund_przycz_m3 = 0;
-  [-1, 1].forEach(s => {
-    const a = abutmentShape(g, s);
-    // korpus: ława podłożyskowa 2,0 m × 1,0 m wys. + ściana czołowa gr. 1,0 m poniżej
-    const body = (2.0 * 1.0 + 1.0 * Math.max(0, a.seat - a.base - 1.0)) * g.Bs;
-    const wall = 0.4 * Math.max(0, a.lev - SURFACING - a.seat) * g.Bs;
-    // skrzydło = trapez: przy przyczółku pełna wysokość, na końcu ~1 m
-    const wings = 2 * a.wingT * (1.5 + a.wingLen) * (a.hAb + 1.0) / 2;
-    q.przyczolki_m3 += body + wall + wings;
-    q.fund_przycz_m3 += a.footH * Math.abs(a.footB - a.footA) * (g.Bs + 1);
+  // przy moście skośnym podpory i przyczółki leżą ukośnie — są dłuższe o 1/cos(skos)
+  const cosS = g.B / g.Bs;
+  q.podpory_m3 = 0; q.fund_podpor_m3 = 0;
+  g.supports.slice(1, -1).forEach((x, i) => {
+    const p = pierShape(m, g, i);
+    const hh = Math.max(0.5, p.top - p.capH - p.footTop);          // wysokość trzonu (ściany / słupów)
+    const body = p.form === 'slupy' ? p.n * Math.PI * p.d * p.d / 4 * hh
+      : ((p.w - p.t) * p.t + p.t * p.t / 2) / cosS * hh;           // ściana z zaostrzonymi końcami
+    const cap = p.head ? 0.75 * p.head.h * p.head.w * p.head.l : p.capH * p.capW * p.capL / cosS;
+    q.podpory_m3 += body + cap;
+    q.fund_podpor_m3 += p.foot.L / cosS * p.foot.b * p.foot.h;
   });
 
-  q.beton_m3 = q.plyta_m3 + q.belki_m3 + q.podpory_m3 + q.fund_podpor_m3 + q.przyczolki_m3 + q.fund_przycz_m3;
+  // Przyczółki wg Z8: korpus z obrysu przekroju × szerokość, 2 skrzydła podwieszone, ława, płyty przejściowe
+  q.przyczolki_m3 = 0; q.fund_przycz_m3 = 0; q.plyty_przejsciowe_m3 = 0;
+  [-1, 1].forEach(s => {
+    const a = abutmentShape(g, s);
+    q.przyczolki_m3 += polyArea(a.outline) * g.Bs + 2 * a.wingT * polyArea(a.wing);
+    q.fund_przycz_m3 += a.footH * Math.abs(a.footB - a.footA) * (g.Bs + 1.7);   // ława dłuższa o 1,7 m (Z8-PH9)
+    if (a.pp) q.plyty_przejsciowe_m3 += a.pp.thk * a.pp.Lpp * g.Bs;
+  });
+
+  q.beton_m3 = q.plyta_m3 + q.belki_m3 + q.podpory_m3 + q.fund_podpor_m3 + q.przyczolki_m3 + q.fund_przycz_m3 + q.plyty_przejsciowe_m3;
   q.stal_zbr_kg = q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.podpory_m3 * REBAR.podpory
-    + q.przyczolki_m3 * REBAR.przyczolki + (q.fund_podpor_m3 + q.fund_przycz_m3) * REBAR.fundamenty
+    + (q.przyczolki_m3 + q.plyty_przejsciowe_m3) * REBAR.przyczolki + (q.fund_podpor_m3 + q.fund_przycz_m3) * REBAR.fundamenty
     + q.prefabr_m3 * 60; // zbrojenie miękkie w prefabrykatach
 
   // Wyposażenie
@@ -313,8 +413,9 @@ export function costBreakdown(m) {
       + q.prefabr_m3 * P('prefabr') + q.stal_spr_kg * P('stal_spr') + q.stal_konstr_kg * P('stal_konstr') },
     { key: 'podpory', label: 'Podpory pośrednie', value:
       conc(q.podpory_m3 + q.fund_podpor_m3) + reb(q.podpory_m3 * REBAR.podpory + q.fund_podpor_m3 * REBAR.fundamenty) },
-    { key: 'przyczolki', label: 'Przyczółki i roboty ziemne', value:
-      conc(q.przyczolki_m3 + q.fund_przycz_m3) + reb(q.przyczolki_m3 * REBAR.przyczolki + q.fund_przycz_m3 * REBAR.fundamenty)
+    { key: 'przyczolki', label: 'Przyczółki, płyty przejściowe i roboty ziemne', value:
+      conc(q.przyczolki_m3 + q.fund_przycz_m3 + q.plyty_przejsciowe_m3)
+      + reb((q.przyczolki_m3 + q.plyty_przejsciowe_m3) * REBAR.przyczolki + q.fund_przycz_m3 * REBAR.fundamenty)
       + q.ziemne_m3 * P('ziemne') },
     { key: 'wyposazenie', label: 'Wyposażenie (łożyska, dylatacje, nawierzchnia, bariery…)', value:
       ['lozyska', 'dylatacje', 'izolacja', 'nawierzchnia', 'bariery', 'balustrady', 'odwodnienie']
@@ -705,7 +806,7 @@ export function checks(m) {
     if (g.water && g.water.mode !== 'nmt') {
       // zalew sięga przyczółka, gdy przyczółek jest w zasięgu wody i teren przy nim jest niżej niż woda
       const wetL = g.water.from <= 0.5 && g.waterRel > g.groundAt(0), wetR = g.water.to >= g.L - 0.5 && g.waterRel > g.groundAt(g.L);
-      if (wetL || wetR) add('warn', `Woda ${g.water.label} (${fmt(g.water.abs)} m n.p.m.) sięga ${wetL && wetR ? 'obu przyczółków' : wetL ? 'lewego przyczółka' : 'prawego przyczółka'} — zalew jest szerszy niż most. Rozważ dłuższy most, przepusty w nasypie albo umocnienia.`);
+      if (wetL || wetR) add('warn', `Woda ${g.water.label} (${fmt(g.water.abs)} m n.p.m.) sięga ${wetL && wetR ? 'obu przyczółków' : wetL ? 'lewego przyczółka' : 'prawego przyczółka'} — zalew jest szerszy niż most. Rozważ dłuższy most, przepusty w nasypie albo umocnienia. Na obszarach szczególnie zagrożonych powodzią WR-M-11 6.3 (6) nie zaleca skrzydeł wspornikowych — przyjmij ściany boczne stojące.`);
     }
     if (g.underside < ob.clearance) add('err', `Prześwit pod mostem ${fmt(g.underside)} m < wymagane ${fmt(ob.clearance)} m${src}. Podnieś niweletę albo obniż konstrukcję.`);
     else add('ok', `Prześwit ${fmt(g.underside)} m ≥ wymagane ${fmt(ob.clearance)} m${src}.`);
@@ -726,6 +827,27 @@ export function checks(m) {
   if (g.skew > 35) add('warn', `Skos ${fmt(g.skew)}° — bardzo duży: duże reakcje w narożach rozwartych, skręcanie i odrywanie w narożach ostrych. QuickMost liczy jak most prosty — potrzebna analiza płytowa/rusztowa; rozważ mniejszy skos (dłuższy most).`);
   else if (g.skew > 20) add('warn', `Skos ${fmt(g.skew)}° — rozkład sił wyraźnie inny niż w moście prostym (większe reakcje w narożach rozwartych). Statyka QuickMost to przybliżenie mostu prostego.`);
   else if (g.skew > 0) add('ok', `Skos ${fmt(g.skew)}° — mały; zwykle liczy się jak most prosty. Podpory i przyczółki są dłuższe: ${fmt(g.Bs)} m zamiast ${fmt(g.B)} m.`);
+  // --- Podpory i otoczenie wg WR-M-11 v02 i kart WR-M-21-1 ---
+  const aL = abutmentShape(g, -1), aR = abutmentShape(g, 1);
+  if (aL.pp) add('ok', `Płyty przejściowe: ${fmt(aL.pp.Lpp)} / ${fmt(aR.pp.Lpp)} m, gr. 0,30 m, spadek 10% względem niwelety (WR-M-11 6.6: Lpp ≥ 0,6·Hpp i ≥ 4,0 m przy fundamencie bezpośrednim; na palach ≥ 6,0 m).`);
+  const longWing = Math.max(aL.wingLen, aR.wingLen);
+  if (longWing > WRM.wingMax + 1e-6) add('warn', `Skrzydło podwieszone ${fmt(longWing)} m — dłuższe niż zalecane 5,0 m (WR-M-11 6.3 (5)). Wysoki ustrój nośny podnosi stożek; rozważ ścianę boczną stojącą na fundamencie (karta Z8-SM).`);
+  const x1st = g.supports.length > 2 ? g.supports[1] : null, xLast = g.supports.length > 2 ? g.supports[g.supports.length - 2] : null;
+  if (g.spans.length === 1 && aL.xToe > aR.xToe) add('warn', `Stożki nasypów 1:1,5 spotykają się pod przęsłem (WR-M-11 6.3 (8)) — przęsło za krótkie do tej wysokości nasypu. Wydłuż przęsło albo obniż niweletę.`);
+  else if (x1st != null && (aL.xToe > x1st || aR.xToe < xLast)) add('warn', `Stożek nasypu 1:1,5 sięga do podpory pośredniej (WR-M-11 6.3 (8)) — podpora zostanie częściowo zasypana; wydłuż przęsło skrajne.`);
+  // stożek na drodze pod mostem (nad rzeką umocniony stożek przy brzegu to typowe rozwiązanie — bez ostrzeżenia)
+  if (OBSTACLES[ob.type] && OBSTACLES[ob.type].road) {
+    const x0 = ob.center - ob.width / 2, x1 = ob.center + ob.width / 2;
+    if (aL.xToe > x0 || aR.xToe < x1) add('err',
+      `Podnóże stożka nasypu (1:1,5) wchodzi na drogę pod mostem (lewe x = ${fmt(aL.xToe)} m, prawe x = ${fmt(aR.xToe)} m) — wydłuż most.`);
+  }
+  if (ob.type === 'rzeka') {
+    if (g.spans.length > 1 && ob.width <= 30) add('warn', `Koryto ${fmt(ob.width)} m ≤ 30 m — WR-M-11 4.2 (3) zaleca przekroczyć je jednym przęsłem i unikać podpór w nurcie.`);
+    if (m.pierForm === 'slupy' && g.spans.length > 1) {
+      const wetCols = g.supports.slice(1, -1).some(x => (g.water ? x >= g.water.from && x <= g.water.to : x > ob.center - ob.width / 2 && x < ob.center + ob.width / 2));
+      if (wetCols) add('warn', 'Podpora słupowa w zasięgu wody — WR-M-11 4.2 (4): podpory w zasięgu oddziaływania wody miarodajnej powinny być pełnościenne (wybierz „ściana (filar)”).');
+    }
+  }
   const lowPier = Math.min(...g.pierHeights, Infinity);
   if (lowPier < 1.0) add('warn', `Podpora niższa niż 1 m (${fmt(lowPier)} m) — sprawdź, czy most nie powinien być przepustem lub nasypem.`);
   if (g.minUnderside < 0.3) add('err', `Spód konstrukcji schodzi do ${fmt(g.minUnderside)} m nad terenem przy przyczółku — podnieś niweletę albo zmniejsz spadek.`);

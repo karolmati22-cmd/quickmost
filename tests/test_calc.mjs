@@ -238,7 +238,42 @@ for (const t of TEMPLATES) {
   // przyczółek: fundament zawsze poniżej terenu, ścianka zaplecza za końcem płyty (płyta wystaje 0,3 m za oś łożysk)
   const aL = C.abutmentShape(g, -1), aR = C.abutmentShape(g, 1);
   truthy('przyczółki: spód poniżej terenu, ścianka za końcem płyty, skrzydła na zewnątrz',
-    aL.base < g.groundAt(0) && aR.base < g.groundAt(g.L) && aL.xWallA < -0.3 && aR.xWallA > g.L + 0.3 && aL.xWingEnd < aL.xBack && aR.xWingEnd > aR.xBack);
+    aL.base < g.groundAt(0) && aR.base < g.groundAt(g.L) && aL.xWallA < -aL.deckEnd && aR.xWallA > g.L + aR.deckEnd && aL.xWingEnd < aL.xBack && aR.xWingEnd > aR.xBack);
+}
+
+// Podpory wg kart WR-M-21-1 (Z8, Z9) i reguł WR-M-11
+{
+  const m = { ...C.defaultModel(), spans: [24, 30, 24] };
+  const g = C.geometry(m);
+  const a = C.abutmentShape(g, -1);
+  // Z8-PH9: korpus 1,10 m, ścianka zaplecza 0,30 m, ława 5,50 × 1,10 m, teren 1,0 m nad ławą
+  truthy(`Z8-PH9: korpus ${C.round(a.xFront - a.xBack, 2)} m, ścianka ${C.round(a.xWallA - a.xWallB, 2)} m, ława ${C.round(a.footA - a.footB, 2)} × ${a.footH} m`,
+    Math.abs(a.xFront - a.xBack - 1.10) < 1e-9 && Math.abs(a.xWallA - a.xWallB - 0.30) < 1e-9 && Math.abs(a.footA - a.footB - 5.50) < 1e-9 && a.footH === 1.10
+    && a.base <= g.groundAt(0) - 1.0 + 1e-9);
+  // WR-M-11 6.6: Lpp ≥ 0,6·Hpp i ≥ 4,0 m, gr. 0,30
+  truthy(`płyta przejściowa Lpp = ${a.pp.Lpp} m (Hpp = ${C.round(a.pp.Hpp, 2)} m)`, a.pp.Lpp >= 4.0 && a.pp.Lpp >= 0.6 * a.pp.Hpp - 1e-9 && a.pp.thk === 0.30);
+  // stożek 1:1,5 przechodzi ≥ 0,5 m pod ławą podłożyskową (WR-M-11 6.3 (7)), skrzydło obsypane ≥ 1,0 m
+  truthy(`stożek pod ławą podłożyskową: ${C.round(a.shelf - a.coneAt(a.xFront), 2)} m ≥ 0,5 m`, a.shelf - a.coneAt(a.xFront) >= 0.5 - 1e-9);
+  const wingBottomAtApex = a.wing[3][1] - (Math.abs(a.wing[3][0] - a.xc));
+  truthy('skrzydło: spód 1:1, obsypane gruntem ≥ 1,0 m przy wierzchołku stożka', a.coneAt(a.xc) - wingBottomAtApex >= 1.0 - 1e-9);
+  // filary Z9
+  const wall = C.pierShape(m, g, 0), bz = C.bearingZs(g), spread = bz[bz.length - 1] - bz[0];
+  truthy(`Z9-FP1: ściana gr. 1,0 m, szer. = rozstaw łożysk + 1,70 (${C.round(wall.w, 2)} m)`, wall.card === 'Z9-FP1' && wall.t === 1.0 && Math.abs(wall.w - Math.min(g.B, spread + 1.7)) < 1e-9);
+  const cols = C.pierShape({ ...m, pierForm: 'slupy' }, g, 0);
+  truthy(`słupy przy ${g.n} dźwigarach: ${cols.card} ${cols.n} × Ø${cols.d} z oczepem`, cols.cap && (cols.d === 1.2 || cols.d === 1.3));
+  const foot = { ...m, type: 'kladka', lanes: 0, sidewalkL: 1.5, sidewalkR: 1.5, spans: [20, 20], pierForm: 'slupy' };
+  const gf = C.geometry(foot), pf = C.pierShape(foot, gf, 0), af = C.abutmentShape(gf, -1);
+  truthy(`kładka: słup ${pf.card} Ø${pf.d} z głowicą 2,4 m, przyczółek ${af.card} bez płyty przejściowej`, pf.card === 'Z9-FSK' && pf.n === 1 && pf.head.w === 2.4 && af.card === 'Z8-PK' && !af.pp);
+  // 2 dźwigary -> 2 słupy Ø1,3 wprost pod łożyskami (Z9-FS3)
+  const two = { ...m, type: 'zespolony', girderCount: 2, pierForm: 'slupy' };
+  const p2 = C.pierShape(two, C.geometry(two), 0);
+  truthy(`2 dźwigary: ${p2.card} ${p2.n} × Ø${p2.d} bez oczepu`, p2.card === 'Z9-FS3' && p2.n === 2 && p2.d === 1.3 && !p2.cap);
+  // kontrola WR-M-11 4.2 (4): słupy w korycie rzeki
+  const riv = { ...m, pierForm: 'slupy', obstacle: { type: 'rzeka', center: 24, width: 10, clearance: 1 } };
+  truthy('słupy w korycie -> ostrzeżenie WR-M-11 4.2 (4)', C.checks(riv).some(c => c.text.includes('4.2 (4)')));
+  // krótkie przęsło przy wysokim nasypie -> stożki się spotykają
+  const short = { ...C.defaultModel(), spans: [12], deckLevel: 8, obstacle: { type: 'brak' } };
+  truthy('przęsło 12 m przy nasypie 8 m -> stożki się spotykają', C.checks(short).some(c => c.text.includes('spotykają się')));
 }
 
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');

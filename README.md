@@ -108,6 +108,21 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   Zapytanie z geometrią przyciętą do prostokąta ±250 m (cały wielokąt rzeki to kilometry punktów i przekroczenie czasu);
   główny serwer overpass-api.de bywa przeciążony (2026-12-21: 32–40 s albo 502), więc po 6 s pytamy też
   serwer zapasowy maps.mail.ru i bierzemy pierwszą poprawną odpowiedź (limit 60 s).
+- **Podpory wg WR-M** (`calc.js`: `WRM`, `abutmentShape`, `pierShape` — jeden opis dla 3D, elewacji, DXF, ilości i raportu).
+  Wymiary z kart „Katalogu typowych drogowych obiektów mostowych i przepustów” WR-M-21-1, odczytane z rysunków kart
+  w projekcie `~/kreator-mostow/zrodla/WR-M-21-1.pdf`: przyczółek masywny typ 1 **Z8-PH9** (s. 198: korpus 1,10 m,
+  cios 0,35 m, ścianka zaplecza 0,30 m, wspornik pod płytę przejściową, ława 5,50 × 1,10 m, teren 1,0 m nad ławą),
+  przyczółek kładki **Z8-PK** (s. 203), skrzydło podwieszone **Z8-SM** (s. 204: gr. 0,5 m, spód 1:1, koniec 1,0 m),
+  filary **Z9-FP1** (s. 210: ściana gr. 1,00 m, zaostrzone końce, szerokość = rozstaw skrajnych łożysk + 1,70 m),
+  **Z9-FS1** (s. 213: 3 słupy Ø1,2), **Z9-FS3** (s. 215: 2 słupy Ø1,3), **Z9-FSK** (s. 216: słup kładki Ø1,0
+  z głowicą 2,40 × 1,20 m). Przy więcej niż 3 łożyskach słupy dostają oczep — jego wymiary są przyjęte (katalog go nie ma).
+  Reguły z WR-M-11 v02 (sprawdzone w tekście 2026-12-21): stożek nasypu 1:1,5 (6.3 (8)) przechodzący ≥ 0,5 m pod ławą
+  podłożyskową (6.3 (7)), skrzydło ≤ 5,0 m (6.3 (5)), bez skrzydeł wspornikowych na terenach zalewowych (6.3 (6)),
+  płyta przejściowa Lpp ≥ 0,6·Hpp i ≥ 4,0 m, gr. 0,30 m, spadek 10% (6.6; fundament bezpośredni), jedno przęsło
+  przy świetle ≤ 30 m (4.2 (3)), podpory w wodzie pełnościenne (4.2 (4)). Karty są dla wysokości 7–9 m i piasku
+  średniego ID = 0,5 — przekrój karty przenosimy na wysokość z terenu, fundamenty są orientacyjne.
+  W 3D nasyp jest powierzchnią nad terenem: korona drogi między skrzydłami + stożek (naroża jako ćwiartki stożka),
+  pod pomostem umocniony kostką, dalej trawa.
 - **Podgląd linku** (Open Graph): `img/og.png` 1200×630 i opisy w `index.html` / `app.html`.
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
