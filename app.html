@@ -53,7 +53,10 @@
   <div class="menu-h">Eksport</div>
   <button id="btnCsv" class="menu-i" role="menuitem">Kosztorys z zestawieniem <small>CSV</small></button>
   <button id="btnDxf" class="menu-i" role="menuitem" title="Elewacja i przekrój do AutoCAD-a (metry, 1:1)">Rysunki do AutoCAD-a <small>DXF</small></button>
+  <button id="btnKreator" class="menu-i" role="menuitem" title="Skrypt dla nakładki Kreator Mostów: przekrój, podłużny, filar, przepust z kart WR-M-21-1">Skrypt do nakładki Kreator Mostów <small>SCR</small></button>
+  <button id="btnOpis" class="menu-i" role="menuitem" title="Opis techniczny koncepcji z modelu — otwórz w Wordzie i edytuj">Opis techniczny <small>Word (RTF)</small></button>
   <button id="btnPng" class="menu-i" role="menuitem">Obraz modelu 3D <small>PNG</small></button>
+  <button id="btnSheet" class="menu-i" role="menuitem" title="Jedna strona A3 poziomo: rysunki w skali, 3D, dane, koszt, uwagi i tabliczka">Arkusz koncepcji <small>PDF A3</small></button>
 </div>
 
 <main class="editor view-all">
@@ -88,6 +91,9 @@
     <label class="f">Podpory pośrednie <span class="help" data-help="pierForm" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="pierHint"></span>
       <select data-key="pierForm"><option value="sciana">ściana (filar)</option><option value="slupy">słupy</option></select>
     </label>
+    <label class="f">Punkt stały (łożyska nieprzesuwne) <span class="help" data-help="joints" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
+      <select data-key="joints.fixed" id="jFixed"></select>
+    </label>
     </div>
     </details>
 
@@ -109,6 +115,7 @@
       <label class="f">Liczba pasów ruchu <span class="help" data-help="lanes" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="1" min="0" max="6" data-key="lanes"></label>
       <label class="f">Szerokość pasa [m] <span class="help" data-help="laneWidth" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="2.5" data-key="laneWidth"></label>
       <label class="f">Opaska [m] <span class="help" data-help="shoulder" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="0" data-key="shoulder"></label>
+      <label class="f bridge-only">Klasa drogi na obiekcie <span class="help" data-help="roadClass" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><select data-key="hydro.road" id="brRoad"></select></label>
     </div>
     <label class="f"><span class="foot-swap">Chodnik lewy [m]</span> <span class="help" data-help="sidewalk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="0" data-key="sidewalkL"></label>
     <label class="f">Chodnik prawy [m]<input type="number" step="0.25" min="0" data-key="sidewalkR"></label>
@@ -141,6 +148,24 @@
       <label class="f">Wlot<select data-key="hydro.inlet" id="hyInlet"></select></label>
       <label class="f">Klasa drogi <span class="hint">najmniejszy przewód</span><select data-key="hydro.road" id="hyRoad"></select></label>
       <p class="hint" id="hyRes"></p>
+    </div>
+    </details>
+
+    <details class="sec bridge-only river-only" open data-sec="bhydro">
+    <summary>Hydraulika mostu (WR-M-12) <span class="help" data-help="bhydro" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
+    <div class="sec-b">
+      <label class="f">Przepływ Q0,5% [m³/s] <span class="hint">0 = bez obliczeń</span><input type="number" step="1" min="0" data-key="bhydro.Q"></label>
+      <label class="f">Głębokość średnia przy Qm [m] <span class="help" data-help="bhydroHm" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = z terenu</span><input type="number" step="0.1" min="0" data-key="bhydro.hm"></label>
+      <label class="f">Zwierciadło Qm nad dnem koryta [m] <span class="hint">0 = z poziomu wody</span><input type="number" step="0.1" min="0" data-key="bhydro.hw"></label>
+      <label class="f">Szerokość zwierciadła przed mostem Bo [m] <span class="help" data-help="bhydroBo" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = koryto / teren</span><input type="number" step="1" min="0" data-key="bhydro.Bo"></label>
+      <label class="f">Dno pod mostem<select data-key="bhydro.bed"><option value="rozmywalne">naturalne, rozmywalne (5.3.1)</option><option value="nierozmywalne">nierozmywalne / umocnione (5.3.2)</option></select></label>
+      <label class="f bed-erod">Fundament (dopuszczalne rozmycie)<select data-key="bhydro.fund" id="bhFund"></select></label>
+      <label class="f bed-fixed">Grunt / umocnienie dna<select data-key="bhydro.soil" id="bhSoil"></select></label>
+      <label class="f bed-fixed">Skrzydła przyczółków (μm)<select data-key="bhydro.wings" id="bhWings"></select></label>
+      <label class="f">Ciek<select data-key="bhydro.river" id="bhRiver"></select></label>
+      <label class="f">Spływ lodu przy Qm<select data-key="bhydro.ice"><option value="false">nie</option><option value="true">tak (+15%)</option></select></label>
+      <p class="hint" id="bhRes"></p>
+      <button type="button" class="btn small" id="bhFit">Dopasuj most: długość i niweletę</button>
     </div>
     </details>
 
@@ -202,7 +227,7 @@
     </div>
 
     <section class="rpane active" data-rpane="checks" role="tabpanel">
-    <p class="pane-note"><span><i class="lg ok"></i>w porządku <i class="lg warn"></i>do sprawdzenia <i class="lg err"></i>błąd</span> <span class="help" data-help="checks" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></p>
+    <p class="pane-note"><span><i class="lg ok"></i>w porządku <i class="lg warn"></i>do sprawdzenia <i class="lg err"></i>błąd</span> <label class="only-issues"><input type="checkbox" id="onlyIssues"> tylko uwagi</label> <span class="help" data-help="checks" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></p>
     <ul id="checks" class="checks"></ul>
     </section>
 
@@ -299,6 +324,7 @@
 
 <div id="toast" class="toast" role="status"></div>
 <div id="report" class="report" aria-hidden="true"></div>
+<div id="sheet" class="sheet" aria-hidden="true"></div>
 <nav class="mtabs" aria-label="Zakładki">
   <button data-mtab="params">Parametry</button>
   <button data-mtab="draw" class="active">Rysunek</button>

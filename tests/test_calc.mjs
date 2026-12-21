@@ -409,5 +409,182 @@ for (const t of TEMPLATES) {
   truthy('normalize: zły grunt -> katalog, pale 3 m -> 6 m', (() => { const f = normalize({ ...base, found: { soil: 'x', pileL: 3 } }).found; return f.soil === 'katalog' && f.pileL === 6; })());
 }
 
+// 16) Hydraulika mostu wg WR-M-12 (runda 21)
+{
+  const { normalize } = await import('../js/model.js');
+  const BH = await import('../js/bridgehydro.js');
+  const riv = TEMPLATES.find(t => t.id === 'rzeka').model;
+  const mk = bh => normalize({ ...riv, bhydro: bh });
+  truthy('bez Q0,5% -> brak obliczeń i ostrzeżenie', C.bridgeHydro(mk({})) === null && C.checks(mk({})).some(c => c.level === 'warn' && c.text.includes('Q0,5%')));
+  // dno rozmywalne, koryto zwarte: P = (L/Bo)^(−2/3), Lmin = Bo·Pmax^(−3/2) (5.3.1.16, tab. 5.2.1)
+  const a = C.bridgeHydro(mk({ Q: 900, hm: 3, hw: 4, Bo: 150, fund: 'masywne' }));
+  near('P = (L/Bo)^(−2/3)', a.P, Math.pow(a.L / 150, -2 / 3), 1e-9);
+  near('Lmin = Bo · 1,30^(−3/2) = 101,2 m', a.Lmin, 150 * Math.pow(1.3, -1.5), 1e-9);
+  truthy('most 135 m przy Bo 150 m i fundamencie masywnym -> światło OK', a.L >= a.Lmin && !C.checks(mk({ Q: 900, hm: 3, hw: 4, Bo: 150, fund: 'masywne' })).some(c => c.level === 'err' && c.text.includes('WR-M-12')));
+  truthy('Bo 300 m, fundament bezpośredni -> błąd światła (P > 1,00)', C.checks(mk({ Q: 900, hm: 3, hw: 4, Bo: 300, fund: 'bezposr' })).some(c => c.level === 'err' && c.text.includes('5.3.1')));
+  // dno nierozmywalne: L = Q/(μ·h·v) (5.3.2.1), v = min(vkr, vd)
+  const b = C.bridgeHydro(mk({ Q: 900, hm: 3, hw: 4, bed: 'nierozmywalne', soil: 'narzut20' }));
+  near('5.3.2.1: Lmin = Q/(μm·hmn·v)', b.Lmin, 900 / (b.mu * 3 * Math.min(3.9, Math.sqrt(9.81 * 3))), 1e-9);
+  near('filary zaostrzone, L > 100 m -> μm = 0,99', b.mu, 0.99, 1e-12);
+  near('vnr piasku średniego przy h = 3 m = 0,45·3^(1/5)', C.bridgeHydro(mk({ Q: 900, hm: 3, bed: 'nierozmywalne' })).vnr, 0.45 * Math.pow(3, 0.2), 1e-9);
+  // wzniesienie spodu nad wodą (4.5 (1)): 1,0 m nizinna, 2,0 m podgórska
+  const gm = TEMPLATES.find(t => t.id === 'gminny').model;
+  const cg = bh => C.checks(normalize({ ...gm, bhydro: bh }));
+  truthy('rzeka nizinna, spód 1,45 m nad wodą -> OK', cg({ Q: 25, hm: 1, hw: 1.0 }).some(c => c.level === 'ok' && c.text.includes('4.5 (1)')));
+  truthy('rzeka podgórska, ta sama woda -> błąd (wymagane 2,0 m)', cg({ Q: 25, hm: 1, hw: 1.0, river: 'podgorska' }).some(c => c.level === 'err' && c.text.includes('4.5 (1)')));
+  near('ciek podgórski: światło +15% (4.11 (3) a)', C.bridgeHydro(normalize({ ...gm, bhydro: { Q: 25, hm: 1, river: 'podgorska' } })).Lmin,
+    1.15 * C.bridgeHydro(normalize({ ...gm, bhydro: { Q: 25, hm: 1 } })).Lmin, 1e-9);
+  truthy('stożki w korycie -> błąd 4.2 (14)', cg({ Q: 25, hm: 1, hw: 1.0, Bo: 6 }) && C.checks(normalize({ ...gm, obstacle: { ...gm.obstacle, width: 11.5 }, bhydro: { Q: 25, hm: 1 } })).some(c => c.level === 'err' && c.text.includes('4.2 (14)')));
+  // lód: przepływ +15% przy L < 30 m (4.9 (1)) i μm − 0,05
+  const ice = C.bridgeHydro(normalize({ ...gm, bhydro: { Q: 25, hm: 1, ice: 'true', bed: 'nierozmywalne' } }));
+  truthy('spływ lodu: Q × 1,15 i μm − 0,05', Math.abs(ice.Qd - 28.75) < 1e-9 && Math.abs(ice.mu - 0.81) < 1e-9);
+  truthy('normalize: zły rodzaj dna -> rozmywalne, ice z tekstu „false” -> false', BH.bridgeHydroSettings({ bhydro: { bed: 'x', ice: 'false' } }).bed === 'rozmywalne' && BH.bridgeHydroSettings({ bhydro: { ice: 'false' } }).ice === false);
+  truthy('przepust nie liczy hydrauliki mostu', C.bridgeHydro(normalize({ ...TEMPLATES.find(t => t.id === 'przepust').model, bhydro: { Q: 5 } })) === null);
+}
+
+// 17) Skrypt dla nakładki AutoCAD-a „Kreator Mostów” (runda 21). Te same skrypty przeszły w accoreconsole (AutoCAD 2024).
+{
+  const { kreatorScript, scrText } = await import('../js/cadexport.js');
+  const { normalize } = await import('../js/model.js');
+  const T = id => JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === id).model));
+  const body = r => r.lines.filter(l => !l.startsWith(';'));
+  const one = kreatorScript(normalize({ ...T('wiadukt'), spans: [17], obstacle: { type: 'brak' } }));
+  truthy('Z5 17 m: przekrój własny 800 cm i podłużny', body(one).join('|').startsWith('MOST_PRZEKROJ|17|_Wlasny|800|200|200|_D|0,0|MOST_PODLUZNY|17|_Bezposredni|1|35,0'));
+  const three = kreatorScript(normalize({ ...T('wiadukt'), spans: [20, 23, 20], found: { soil: 'slaby' } }));
+  truthy('Z5 trzy przęsła: karta największego przęsła, filar, bez podłużnego', body(three).join('|') === 'MOST_PRZEKROJ|23|_Wlasny|800|200|200|_D|0,0|MOST_FILAR|_D|_Oba|0,-20|_.ZOOM|_E'
+    && three.notes.some(n => n.level === 'warn' && n.text.includes('wieloprzęsłowy')));
+  const near = kreatorScript(normalize({ ...T('wiadukt'), spans: [16.4] }));
+  truthy('Z5 16,4 m → najbliższa karta 17 m z ostrzeżeniem', body(near)[1] === '17' && near.notes.some(n => n.text.includes('16,4 m nie ma karty')));
+  truthy('Z5 30 m poza katalogiem → bez przekroju', !body(kreatorScript(normalize({ ...T('wiadukt'), spans: [30] }))).includes('MOST_PRZEKROJ'));
+  truthy('Z6-RL 30 m', body(kreatorScript(normalize({ ...T('rzeka'), spans: [30] }))).join('|').startsWith('MOST_Z6|30|0,0'));
+  const cv = kreatorScript(normalize(T('przepust')));
+  truthy('przepust 2,0 × 1,5 m → Z1-3 wariant 5, naziom', body(cv).slice(0, 4).join('|') === 'MOST_PRZEPUST|_Prostokatny|5|0,0' && Number(body(cv)[4]) > 0);
+  const pl = kreatorScript(normalize(T('plytowy')));
+  truthy('płytowy: tylko ostrzeżenie i ZOOM', body(pl).join('|') === '_.ZOOM|_E' && pl.notes.every(n => n.level === 'warn'));
+  const txt = scrText(kreatorScript(normalize({ ...T('wiadukt'), name: 'Most ąęłóż', spans: [17] })));
+  truthy('plik .scr: ASCII, CRLF, bez pustych linii', /^[\x20-\x7e\r\n]*$/.test(txt) && !txt.includes('\r\n\r\n') && txt.includes('Most aelo'));
+}
+
+// 18) Opis techniczny (runda 21): bloki z modelu i zapis RTF (sprawdzony w Wordzie przez eksport do PDF)
+{
+  const { opisBlocks, opisRtf } = await import('../js/opis.js');
+  const { normalize } = await import('../js/model.js');
+  const T = id => JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === id).model));
+  const txt = b => b.map(x => x.text || (x.items || []).join(' ') || (x.rows || []).flat().join(' ')).join('\n');
+  const r = normalize({ ...T('rzeka'), bhydro: { Q: 400, hm: 2.5, Bo: 60, fund: 'masywne' } });
+  const b = opisBlocks(r), t = txt(b);
+  truthy('opis mostu: przęsła, karta przyczółka, hydraulika Q0,5%, koszt, zastrzeżenia',
+    t.includes('40 + 55 + 40 m') && t.includes('Z8-PH9') && t.includes('Q0,5% = 400') && t.includes('Razem netto') && t.includes('Zastrzeżenia'));
+  truthy('opis: każdy błąd kontroli trafia do „Do poprawienia”', (() => {
+    const m = normalize({ ...T('gminny'), bhydro: { Q: 40, hm: 1.2, hw: 1.6, Bo: 18 } });
+    const errs = C.checks(m).filter(c => c.level === 'err');
+    const tt = txt(opisBlocks(m));
+    return errs.length > 0 && errs.every(c => tt.includes(c.text));
+  })());
+  const cv = txt(opisBlocks(normalize(T('przepust'))));
+  truthy('opis przepustu: karta Z1-3 i hydraulika Q1%', cv.includes('Z1-3') && cv.includes('Q1%') && !cv.includes('Obliczenia wstępne'));
+  const rtf = opisRtf(normalize({ ...T('wiadukt'), name: 'Most {ąę} \\ test' }));
+  truthy('RTF: nagłówek, tylko ASCII, polskie litery jako \\u, nawiasy i ukośnik zabezpieczone', rtf.startsWith('{\\rtf1') && rtf.trim().endsWith('}')
+    && /^[\x00-\x7f]*$/.test(rtf) && rtf.includes('\\u261?') && rtf.includes('Most \\{\\u261?\\u281?\\} \\\\ test'));
+}
+
+// 19) Dylatacje wg WR-M-71 tab. 5.2.1 / 5.2.2 (runda 21)
+{
+  const { normalize } = await import('../js/model.js');
+  const { jointType } = await import('../js/joints.js');
+  const T = id => JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === id).model));
+  const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+  // wiadukt 24+30+24, beton: punkt stały na podporze najbliżej środka (x = 24 albo 54) -> dłuższy koniec 54 m
+  const w = C.joints(normalize(T('wiadukt')));
+  truthy('beton: α = 10·10⁻⁶, Δt = 65 °C', w.mat.alpha === 10e-6 && w.mat.dt === 65);
+  truthy('punkt stały auto = podpora pośrednia, przesuw końców 24 i 54 m', [24, 54].includes(w.fixedX) && near(w.ends[0].Ld + w.ends[1].Ld, 78));
+  const e54 = w.ends.find(e => near(e.Ld, 54));
+  truthy('54 m × 10·10⁻⁶ × 65 = 35,1 mm, przęsło < 50 m bez obrotu → przekrycie asfaltowe (≤ 40)', near(e54.u, 35.1, 1e-9) && e54.uRot === 0 && e54.type.key === 'asfaltowe');
+  // rzeka 40+55+40, zespolona, punkt stały lewy -> prawy koniec 135 m: 135 mm + obrót (przęsło 40 < 50 -> brak)
+  const r = C.joints(normalize({ ...T('rzeka'), joints: { fixed: 'lewy' } }));
+  truthy('zespolona Δt = 100 °C; 135 m → 135 mm → wielomodułowe 2 × 80', near(r.ends[1].u, 135, 1e-9) && r.ends[1].type.key === 'wielomod' && r.ends[1].type.n === 2 && r.ends[0].u === 0);
+  const one = C.joints(normalize({ ...T('rzeka'), spans: [60] }));
+  truthy('przęsło 60 m ≥ 50: dodany obrót 0,003 × wysokość', one.ends[1].uRot > 0 && near(one.ends[1].uRot, 3 * C.geometry(normalize({ ...T('rzeka'), spans: [60] })).depth, 1e-9));
+  truthy('tab. 5.2.2: 5 / 40 / 70 / 80 mm, 150 tylko kładka, > 800 błąd', jointType(5, false).key === 'uciaglenie' && jointType(40, false).key === 'asfaltowe'
+    && jointType(70, false).key === 'mech_asf' && jointType(80, false).key === 'jednomod' && jointType(120, true).key === 'jednomod150'
+    && jointType(120, false).key === 'wielomod' && jointType(900, false).key === 'za_duze');
+  truthy('kontrole: komunikat o dylatacji z typem', C.checks(normalize(T('wiadukt'))).some(c => c.text.startsWith('Dylatacja — ') && c.text.includes('5.2.2')));
+  truthy('przepust: bez dylatacji; zła wartość → auto', C.joints(normalize(T('przepust'))) === null && normalize({ ...T('wiadukt'), joints: { fixed: 'xx' } }).joints.fixed === 'auto');
+}
+
+// 20) Odwodnienie pomostu wg WR-M-71 10.2.2 (7)-(8) (runda 21)
+{
+  const d = (L, grade) => C.deckDrainage({ L, grade });
+  truthy('spadek 0%: co 15 m → 78 m = 6 na stronę, 12 szt.', d(78, 0).s === 15 && d(78, 0).n === 12);
+  truthy('spadek 2,0% (granica): nadal 15 m', d(78, 2).s === 15);
+  truthy('spadek 3%: co 25 m → 4 na stronę, 8 szt.', d(78, -3).s === 25 && d(78, -3).n === 8);
+  truthy('spadek 6%: + po 2 przed dylatacją → 2 × (4 + 2) = 12', d(78, 6).n === 12 && d(78, 6).extra === 2);
+  const { normalize } = await import('../js/model.js');
+  const m = normalize({ ...TEMPLATES.find(t => t.id === 'wiadukt').model, grade: 3 });
+  truthy('kosztorys bierze liczbę wpustów z WR-M-71', C.quantities(m).q.odwodnienie_szt === C.deckDrainage(C.geometry(m)).n
+    && C.checks(m).some(c => c.text.startsWith('Odwodnienie:') && c.text.includes('10.2.2 (7)')));
+}
+
+// 21) Łożyska wg WR-M-71 rozdz. 4 (runda 21)
+{
+  const { normalize } = await import('../js/model.js');
+  const T = id => JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === id).model));
+  const m = normalize(T('wiadukt')), g = C.geometry(m), env = C.envelope(m), b = C.bearings(m, g);
+  truthy('linie podpór = przęsła + 1, łożyska jak w kosztorysie', b.length === g.spans.length + 1 && b[0].nb * b.length === C.quantities(m).q.lozyska_szt);
+  // ciężar własny (γ = 1,35) rozkłada się na podpory: suma Rmax ≥ 1,35·gk·L (ruch tylko dokłada)
+  const sumR = b.reduce((a, r) => a + r.R, 0);
+  truthy('suma reakcji max ≥ 1,35·gk·L', sumR >= 1.35 * env.loads.gk * g.L - 1);
+  truthy('Rmin ≤ Rmax na każdej podporze', b.every(r => r.Rmin <= r.R + 1e-6));
+  truthy('jedna linia z punktem stałym, przesuw 0 na niej', b.filter(r => r.fixed).length === 1 && b.find(r => r.fixed).u === 0);
+  // most 2 przęsła: 40 + 8 m -> krótkie przęsło skrajne, ruch na 40 m podnosi prawy koniec -> odrywanie
+  const up = normalize({ ...T('wiadukt'), spans: [40, 8] });
+  const ub = C.bearings(up);
+  truthy('przęsło 40 + 8 m: odrywanie na krótkim końcu -> błąd 4.3 (12)', ub[2].Rmin < 0 && C.checks(up).some(c => c.level === 'err' && c.text.startsWith('Odrywanie: przyczółek prawy')), `Rmin = ${ub[2].Rmin.toFixed(0)} kN`);
+  truthy('wiadukt typowy: bez odrywania', b.every(r => r.Rmin > 0));
+  truthy('przepust: brak zestawienia łożysk', C.bearings(normalize(T('przepust'))) === null);
+  const { opisBlocks } = await import('../js/opis.js');
+  const tb = opisBlocks(m).find(b => b.t === 'table' && b.rows[0][0] === 'Linia podpór');
+  truthy('opis techniczny: tabela łożysk z wierszem na każdą linię podpór', tb && tb.rows.length === b.length + 1);
+}
+
+// 22) Bariery ochronne wg WR-M-71 12.2 (runda 21)
+{
+  const { normalize } = await import('../js/model.js');
+  const T = id => JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === id).model));
+  const W = (m) => C.checks(m).filter(c => c.text.startsWith('Bariera po'));
+  const base = normalize(T('wiadukt'));
+  truthy('bariery: wiadukt z chodnikami, opaska 0,5 m → bez ostrzeżeń (12.2 (4))', W(base).length === 0, W(base).map(c => c.text).join(' | '));
+  const noWalk = normalize({ ...T('wiadukt'), sidewalkL: 0, sidewalkR: 0, hydro: { ...T('wiadukt').hydro, road: 'GPGZ' } });
+  truthy('bariery: brak chodników, klasa G, opaska 0,5 → 2 ostrzeżenia (wymagane 1,00 m)', W(noWalk).length === 2 && W(noWalk)[0].text.includes('1,00 m'));
+  const ld = normalize({ ...T('wiadukt'), sidewalkL: 0, shoulder: 0.75, hydro: { ...T('wiadukt').hydro, road: 'LD' } });
+  truthy('bariery: klasa L/D, opaska 0,75 → OK', W(ld).length === 0);
+  const okTxt = C.checks(base).find(c => c.text.startsWith('Bariery: długość czynna'));
+  truthy('bariery: długość czynna podana z 12.2 (6)', okTxt && okTxt.text.includes('12.2 (6)'), okTxt && okTxt.text.slice(0, 160));
+  truthy('kładka: bez kontroli barier', !C.checks(normalize(T('kladka'))).some(c => c.text.startsWith('Bariery')));
+}
+
+// 23) Schody i chodnik dla obsługi (WR-M-71 rozdz. 18, WR-M-11 8.3) — runda 21
+{
+  const { normalize } = await import('../js/model.js');
+  const { accessStairs, steps } = await import('../js/access.js');
+  const { opisBlocks } = await import('../js/opis.js');
+  const T = id => JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === id).model));
+  const m = normalize(T('wiadukt')), st = accessStairs(m, C.geometry(m));
+  truthy('schody: po jednym biegu przy każdym przyczółku', st.length === 2 && st.every(e => e.main.n > 0));
+  truthy('schody: stopień ≤ 18 cm i ≥ 27 cm (18.2 (5))', st.every(e => [e.main, e.shelf].filter(Boolean).every(x => x.rise <= 0.18 + 1e-9 && x.tread >= 0.27 - 1e-9)));
+  truthy('schody: balustrada przy H > 1,0 m (18.2 (7))', st.every(e => e.main.rail === (e.main.H > 1)));
+  truthy('odmiana: 1 stopień, 3 stopnie, 12 stopni, 22 stopnie, 25 stopni', [1, 3, 12, 22, 25].map(steps).join('|') === '1 stopień|3 stopnie|12 stopni|22 stopnie|25 stopni');
+  truthy('przepust: bez schodów', accessStairs(normalize(T('przepust')), C.geometry(normalize(T('przepust')))) === null);
+  const noWalk = normalize({ ...T('wiadukt'), sidewalkL: 0, sidewalkR: 0 });
+  truthy('brak chodników → ostrzeżenie o chodniku dla obsługi (WR-M-11 8.3)', C.checks(noWalk).some(c => c.level === 'warn' && c.text.includes('chodnik dla obsługi')));
+  truthy('opis techniczny: rozdział „Dostęp dla utrzymania”', opisBlocks(m).some(b => b.t === 'h' && b.text.endsWith('Dostęp dla utrzymania')));
+  const { equipment } = await import('../js/equipment.js');
+  const eq = equipment(m), lz = eq.find(r => r[0] === 'Łożyska');
+  truthy('wyposażenie: łożyska = kosztorys, podział 1 + prowadzone + swobodne = całość', lz && Number(lz[1].split(' ')[0]) === C.quantities(m).q.lozyska_szt
+    && (() => { const [a, b, c] = lz[2].match(/(\d+) nieprzesuwne, (\d+) jedno\D+(\d+) wielo/).slice(1).map(Number); return a + b + c === C.quantities(m).q.lozyska_szt; })(), lz && lz[2]);
+  truthy('wyposażenie: dwie dylatacje, bariery, wpusty, schody', ['Dylatacja — początek obiektu', 'Dylatacja — koniec obiektu', 'Bariery ochronne skrajne', 'Wpusty mostowe', 'Schody skarpowe dla obsługi'].every(k => eq.some(r => r[0] === k)));
+  truthy('opis techniczny: tabela wyposażenia (3 kolumny)', opisBlocks(m).some(b => b.t === 'table' && b.rows[0][0] === 'Element' && b.rows[0].length === 3));
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

@@ -1,6 +1,8 @@
 // model.js — szablony mostów, zapis/odczyt projektu (przeglądarka, plik, link).
 import { defaultModel } from './calc.js';
 import { CULVERTS, CULVERT_KINDS, hydroSettings } from './culvert.js';
+import { bridgeHydroSettings } from './bridgehydro.js';
+import { jointsSettings } from './joints.js';
 
 export const TEMPLATES = [
   {
@@ -73,6 +75,8 @@ export function normalize(m) {
   const cv = m.culvert || {};
   out.culvert = { kind: CULVERT_KINDS[cv.kind] ? cv.kind : 'auto', size: CULVERTS.some(c => c.id === cv.size) ? cv.size : 'auto' };
   out.hydro = hydroSettings(m);   // hydraulika przepustu (WR-M-12)
+  out.bhydro = bridgeHydroSettings(m);   // hydraulika mostu (WR-M-12)
+  out.joints = jointsSettings(m);         // punkt stały do dylatacji (WR-M-71)
   const fd = m.found || {};
   out.found = { soil: fd.soil === 'slaby' ? 'slaby' : 'katalog', pileL: num(fd.pileL, 15, [6, 40]) };
   if (!['sciana', 'slupy'].includes(out.pierForm)) out.pierForm = 'sciana';

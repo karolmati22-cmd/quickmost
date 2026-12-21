@@ -200,12 +200,16 @@ export function envelopeFor(U, { g = 0, gS = 0, q = 0, P = 0, gamG = 1, gamQ = 1
     const perm = gamG * (g * Vg + gS * simple.V[i]);
     Vabs[i] = Math.max(Math.abs(perm + gamQ * (qp + tp)), Math.abs(perm + gamQ * (qn + tn)));
   }
+  // Rmin: do sprawdzenia odrywania łożysk — stałe ze współczynnikiem 1,0 (działają korzystnie),
+  // ruch tylko tam, gdzie zmniejsza reakcję (gamQ)
+  const Rmin = new Float64Array(nS);
   for (let s = 0; s < nS; s++) {
-    let Rg = 0, qp = 0;
-    udl.forEach(c => { Rg += c.R[s]; if (c.R[s] * q > 0) qp += c.R[s] * q; });
+    let Rg = 0, qp = 0, qn = 0;
+    udl.forEach(c => { Rg += c.R[s]; if (c.R[s] * q > 0) qp += c.R[s] * q; else qn += c.R[s] * q; });
     Rmax[s] = gamG * (g * Rg + gS * simple.R[s]) + gamQ * (qp + tsEnv('R', s)[0]);
+    Rmin[s] = (g * Rg + gS * simple.R[s]) + gamQ * (qn + tsEnv('R', s)[1]);
   }
-  return { Mmax, Mmin, Vabs, Rmax, ylive };
+  return { Mmax, Mmin, Vabs, Rmax, Rmin, ylive };
 }
 
 // Pierwsza częstotliwość drgań pionowych (metoda Rayleigha), EI w kNm², ciężar w kN/m.

@@ -1,6 +1,6 @@
 // elevation.js — widok z boku (SVG) z uchwytami do przeciągania + wykres momentów.
 // Rysunek jest modelem: przeciągnięcie podpory zmienia rozpiętości przęseł w projekcie.
-import { geometry, round, abutmentShape, pierShape } from './calc.js';
+import { geometry, round, abutmentShape, pierShape, bridgeHydro, joints } from './calc.js';
 import { culvertShape } from './culvert.js';
 import { renderCulvertElevation } from './culvertdraw.js';
 
@@ -172,6 +172,14 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     // napis w prawym dolnym rogu skrajni (linia prześwitu jest przy lewej krawędzi)
     txt(world, a + ob.width - 0.4, Y(z + 0.4), `skrajnia ${fmt(ob.clearance)} m`, 'lbl small muted end');
   }
+  // woda miarodajna Q0,5% z sekcji „Hydraulika mostu” (WR-M-12) — przerywana linia między stożkami
+  if (ob.type === 'rzeka') {
+    const bh = bridgeHydro(m, g);
+    if (bh && !bh.err) {
+      el('line', { x1: bh.xl, y1: Y(bh.yw), x2: bh.xr, y2: Y(bh.yw), class: 'water-q05' }, world);
+      txt(world, bh.xl + u * 4, Y(bh.yw) + u * 11, `Q0,5% (WR-M-12)${Number.isFinite(bh.fbMin) ? `, spód +${fmt(bh.fbMin)} m` : ''}`, 'lbl small water-t');
+    }
+  }
   if (ob.type !== 'brak' && interactive) {
     handle(world, ob.center, gr(ob.center) + 1.6, 'obstacle', 0, 'Przesuń przeszkodę');
   }
@@ -227,6 +235,19 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   el('line', { x1: -de, y1: Y(lev(-de) + 1.1), x2: g.L + de, y2: Y(lev(g.L + de) + 1.1), class: 'rail' }, world);
   for (let x = 0; x <= g.L; x += 2.5) el('line', { x1: x, y1: Y(lev(x)), x2: x, y2: Y(lev(x) + 1.1), class: 'post' }, world);
 
+  // Łożyska: trójkąt pełny = nieprzesuwne (punkt stały), trójkąt z kreską pod spodem = przesuwne wzdłuż mostu;
+  // na końcach ustroju — przesuw dylatacji wg WR-M-71 (js/joints.js)
+  const jt = joints(m, g);
+  if (jt) {
+    const r = u * 5;
+    g.supports.forEach(x => {
+      const yb = Y(g.bottomAt(x)) + u * 1.5;                // tuż pod spodem ustroju
+      const fixedHere = Math.abs(x - jt.fixedX) < 1e-6;
+      el('path', { d: `M${x},${yb} L${x - r},${yb + r * 1.6} L${x + r},${yb + r * 1.6} Z`, class: fixedHere ? 'brg-fixed' : 'brg-free' }, world);
+      if (!fixedHere) el('line', { x1: x - r * 1.2, y1: yb + r * 2.1, x2: x + r * 1.2, y2: yb + r * 2.1, class: 'brg-line' }, world);
+    });
+  }
+
   // Wymiary przęseł (nad najwyższym punktem)
   const dimY = Y(Math.max(lev(0), lev(g.L)) + 2.6);
   g.spans.forEach((s, i) => {
@@ -236,6 +257,10 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     el('line', { x1: b, y1: dimY - u * 5, x2: b, y2: dimY + u * 5, class: 'dim' }, world);
     if (s / u > 48) txt(world, (a + b) / 2, dimY - u * 4, `${fmt(s)} m`, 'lbl center dimtxt'); // napis tylko, gdy się zmieści
   });
+  // W małej skali (np. arkusz 1:1000) napis wymiaru jest wyższy niż zapas 4 m nad niweletą — wtedy powiększamy
+  // pole rysunku w górę, żeby napis nie był ucięty
+  const needTop = dimY - u * 20;
+  if (needTop < yTop) svg.setAttribute('viewBox', `${x0} ${needTop} ${w} ${hView + (yTop - needTop)}`);
   if (g.grade) txt(world, g.supports[1] / 2, Y(lev(g.supports[1] / 2) - g.depth) + u * 14, `spadek ${fmt(g.grade)}%`, 'lbl small center muted');
 
   // Prześwit pod mostem — w najniższym punkcie nad przeszkodą
@@ -244,6 +269,12 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   const zc = g.water && ob.type === 'rzeka' ? Math.max(gr(xc), g.waterRel) : gr(xc), uc = g.bottomAt(xc) - zc;
   el('line', { x1: xc, y1: Y(zc), x2: xc, y2: Y(zc + uc), class: 'dim clr' }, world);
   txt(world, xc + u * 6, Y(zc + uc * 0.72), `prześwit ${fmt(g.underside)} m`, 'lbl small');
+  // przesuw dylatacji przy końcach (pod łożyskiem, do środka mostu); pomijamy, gdy obok jest napis prześwitu
+  if (jt) jt.ends.forEach(e => {
+    const x = e.side === 'lewy' ? 0 : g.L;
+    if (e.u < 0.5 || Math.abs(xc - x) < u * 150) return;
+    txt(world, x + (e.side === 'lewy' ? u * 9 : -u * 9), Y(g.bottomAt(x)) + u * 14, `dylatacja ±${Math.round(e.u / 2)} mm`, `lbl small muted${e.side === 'lewy' ? '' : ' end'}`);
+  });
 
   // Uchwyty
   if (interactive) {

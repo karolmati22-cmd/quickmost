@@ -84,6 +84,20 @@ await page.waitForTimeout(1200);
 const cost = await page.textContent('#costTotal');
 ok('edytor: koszt policzony', /zł/.test(cost), cost);
 ok('edytor: kontrole są', (await page.locator('#checks li').count()) > 0);
+// model z błędem (chodnik 0,8 m) i ostrzeżeniem (bariera bez chodnika, opaska 0,5 < 0,75 m) — żeby sortowanie miało co sortować
+const mBefore = await page.evaluate(() => JSON.stringify(window.__qm.model));
+await page.evaluate(() => window.__qm.setModel({ ...window.__qm.model, sidewalkL: 0.8, sidewalkR: 0, lanes: 2, shoulder: 0.5 }));
+await page.waitForTimeout(300);
+const lv = await page.$$eval('#checks li', ls => ls.map(l => l.className));
+const rk = { err: 0, warn: 1, ok: 2 };
+ok('kontrole: najpierw błędy, potem ostrzeżenia, na końcu „w porządku”', lv.includes('err') && lv.includes('warn') && lv.every((c, i) => i === 0 || rk[lv[i - 1]] <= rk[c]), lv.join(','));
+await page.check('#onlyIssues');
+const visOk = await page.$$eval('#checks li.ok', ls => ls.filter(l => l.offsetParent !== null).length);
+const visIss = await page.$$eval('#checks li.warn, #checks li.err', ls => ls.filter(l => l.offsetParent !== null).length);
+ok('kontrole: „tylko uwagi” ukrywa pozycje w porządku', visOk === 0 && visIss === lv.filter(c => c !== 'ok').length, `${visOk}/${visIss}`);
+await page.uncheck('#onlyIssues');
+await page.evaluate(s => window.__qm.setModel(JSON.parse(s)), mBefore);
+await page.waitForTimeout(300);
 ok('edytor: tabela kosztów', (await page.locator('#boq tbody tr').count()) > 5);
 
 // 3D: czy canvas coś narysował (nie jest jednolity)
@@ -191,6 +205,8 @@ ok('menu plików: zamyka się po wyborze', !(await page.isVisible('#btnCsv')));
 const path = await dl.path();
 const csv = (await import('fs')).readFileSync(path, 'utf8');
 ok('edytor: CSV ma średniki i sumę', csv.includes(';') && csv.includes('Razem netto'), dl.suggestedFilename());
+ok('CSV: wycena projektu z fazami i brutto', csv.includes('Wycena projektu wg rozp. MRiT') && csv.includes('w tym: Projekt budowlany') && csv.includes('Projekt razem brutto'));
+ok('CSV: zestawienie wyposażenia (łożyska, dylatacje, schody)', csv.includes('"Zestawienie wyposażenia"') && csv.includes('"Łożyska"') && csv.includes('Dylatacja') && csv.includes('Schody skarpowe dla obsługi'));
 
 // walidacja: za szeroki pas i za krótkie przęsło są przycinane
 await page.fill('[data-key="laneWidth"]', '50');
@@ -223,6 +239,12 @@ await page.emulateMedia({ media: 'print' });
 await page.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); // jak przy prawdziwym drukowaniu
 const img = await page.evaluate(() => { const i = document.querySelector('#report .r-3d'); return i ? [i.naturalWidth, i.naturalHeight] : null; });
 ok('raport: obraz 3D ma sensowny rozmiar także podczas drukowania', img && img[0] > 200 && img[1] > 100, JSON.stringify(img));
+const feeRep = await page.textContent('#report');
+const rbRows = await page.$$eval('#rBearings tbody tr', rs => rs.length);
+ok('raport: zestawienie wyposażenia', (await page.$$eval('#rEquip tbody tr', rs => rs.length)) >= 6);
+ok('raport: zestawienie łożysk — wiersz na każdą linię podpór', rbRows === (await page.evaluate(() => window.__qm.model.spans.length)) + 1, String(rbRows));
+ok('raport: wycena projektu (kategoria, fazy, brutto) zgodna z kartą w wynikach', feeRep.includes('Wycena projektu (dokumentacji)') && feeRep.includes('Projekt budowlany')
+  && feeRep.includes('brutto') && feeRep.includes('Dz.U. 2021 poz. 2458'));
 await page.pdf({ path: OUT + 'raport.pdf', format: 'A4', printBackground: true });
 await page.emulateMedia({ media: 'screen' });
 const pdfBytes = (await import('fs')).readFileSync(OUT + 'raport.pdf');
@@ -307,6 +329,40 @@ ok('przepust: zmiana rodzaju na ramę -> wymiar wraca do „auto”', await page
 const dxfC = await page.evaluate(async () => (await import('/js/dxf.js')).bridgeDXF(window.__qm.model));
 ok('przepust: DXF bez NaN', dxfC.includes('Przekr') && !/NaN|undefined/.test(dxfC));
 await page.screenshot({ path: OUT + 'app_przepust.png' });
+
+// hydraulika mostu wg WR-M-12 (runda 21): Q0,5%, światło i spód nad wodą, przycisk „Dopasuj most”
+await page.click('#btnTemplates');
+await page.click('[data-tpl="gminny"]');
+await page.waitForTimeout(500);
+ok('hydraulika mostu: sekcja widoczna nad rzeką, bez Q — ostrzeżenie', await page.isVisible('[data-key="bhydro.Q"]') && ((await page.textContent('#checks')) || '').includes('Q0,5%'));
+await page.fill('[data-key="bhydro.Q"]', '40'); await page.press('[data-key="bhydro.Q"]', 'Tab');
+await page.fill('[data-key="bhydro.hm"]', '1.2'); await page.press('[data-key="bhydro.hm"]', 'Tab');
+await page.fill('[data-key="bhydro.hw"]', '1.6'); await page.press('[data-key="bhydro.hw"]', 'Tab');
+await page.fill('[data-key="bhydro.Bo"]', '18'); await page.press('[data-key="bhydro.Bo"]', 'Tab');
+await page.waitForTimeout(300);
+ok('hydraulika mostu: za krótki most -> błąd światła 5.3.1 i linia Q0,5% na elewacji',
+  ((await page.textContent('#checks')) || '').includes('5.3.1') && (await page.locator('#checks li.err').count()) >= 1 && (await page.locator('#elev .water-q05').count()) === 1);
+await page.click('#bhFit');
+await page.waitForTimeout(400);
+const fit = await page.evaluate(() => ({ L: window.__qm.model.spans.reduce((a, b) => a + b, 0), d: window.__qm.model.deckLevel }));
+ok('hydraulika mostu: „Dopasuj most” wydłuża most i podnosi niweletę, błędów WR-M-12 brak', fit.L > 12 && fit.d > 3.5
+  && !(await page.locator('#checks li.err').allTextContents()).some(t => t.includes('WR-M-12')), JSON.stringify(fit));
+await page.selectOption('[data-key="bhydro.bed"]', 'nierozmywalne');
+await page.waitForTimeout(200);
+ok('hydraulika mostu: dno nierozmywalne pokazuje grunt dna, chowa fundament', await page.isVisible('#bhSoil') && !(await page.isVisible('#bhFund')));
+await page.screenshot({ path: OUT + 'app_hydraulika_mostu.png' });
+
+// arkusz koncepcji A3 (runda 21): rysunki w skali, tabliczka, dane i koszt
+const sh = await page.evaluate(() => window.__qm_sheet());
+const shTxt = await page.textContent('#sheet');
+ok('arkusz A3: elewacja i przekrój w typowej skali, tabliczka z nazwą i skalą',
+  [20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].includes(sh.elev.S) && sh.sect.S > 0 && shTxt.includes('KONCEPCJA')
+  && shTxt.includes('Most na drodze gminnej') && shTxt.includes(`1:${sh.elev.S}`), JSON.stringify(sh));
+ok('arkusz A3: trzy rysunki z zawartością, koszt i uwagi', (await page.$$eval('#sheet svg.drawing', a => a.filter(s => s.childElementCount > 0).length)) === 3
+  && shTxt.includes('zł') && (await page.locator('#sheet .r-checks li').count()) > 0);
+const elevMM = await page.$eval('#sheet .sh-elev svg', s => ({ w: parseFloat(s.style.width), h: parseFloat(s.style.height), vb: s.getAttribute('viewBox').split(' ').map(Number) }));
+ok('arkusz A3: szerokość i wysokość elewacji w mm = metry · 1000 / skala', Math.abs(elevMM.w - elevMM.vb[2] * 1000 / sh.elev.S) < 0.01
+  && Math.abs(elevMM.h - elevMM.vb[3] * 1000 / sh.elev.S) < 0.01, JSON.stringify(elevMM));
 
 // most płytowy z szablonu
 await page.click('#btnTemplates');
@@ -413,6 +469,36 @@ await page.click('#btnFile');
 const [dxf] = await Promise.all([page.waitForEvent('download'), page.click('#btnDxf')]);
 const dxfTxt = (await import('fs')).readFileSync(await dxf.path(), 'utf8');
 ok('DXF: plik z sekcjami i warstwami', dxfTxt.includes('AC1009') && dxfTxt.includes('QM_KONSTR') && dxfTxt.trim().endsWith('EOF'), dxf.suggestedFilename());
+await page.click('#btnFile');
+const [scr] = await Promise.all([page.waitForEvent('download'), page.click('#btnKreator')]);
+const scrTxt = (await import('fs')).readFileSync(await scr.path(), 'utf8');
+ok('skrypt Kreator Mostów: plik .scr, tylko ASCII, bez pustych linii, kończy się ZOOM', scr.suggestedFilename().endsWith('_kreator.scr')
+  && /^[\x20-\x7e\r\n]*$/.test(scrTxt) && !/\r\n\r\n/.test(scrTxt) && scrTxt.includes('_.ZOOM\r\n_E\r\n') && (await page.textContent('#toast')).includes('SCRIPT'), scr.suggestedFilename());
+await page.click('#btnFile');
+const [rtf] = await Promise.all([page.waitForEvent('download'), page.click('#btnOpis')]);
+const rtfTxt = (await import('fs')).readFileSync(await rtf.path(), 'utf8');
+// dylatacje (WR-M-71): punkt stały zmienia przesuwy końców
+await page.selectOption('#jFixed', 'lewy');
+await page.waitForTimeout(300);
+const jTxt = await page.locator('#checks li', { hasText: 'Dylatacja — prawy' }).first().textContent().catch(() => '');
+ok('dylatacje: punkt stały na lewym przyczółku → cały przesuw na prawym końcu', jTxt.includes('lewy przyczółek') && jTxt.includes('tab. 5.2.1'), jTxt.slice(0, 120));
+await page.selectOption('#jFixed', 'auto');
+await page.waitForTimeout(200);
+await page.selectOption('#brRoad', 'AS');
+await page.waitForTimeout(200);
+const brTxt = await page.textContent('#checks');
+ok('bariery: pole „Klasa drogi na obiekcie” widoczne przy moście i zmienia kontrolę 12.2 (6)', await page.isVisible('#brRoad')
+  && (await page.evaluate(() => window.__qm.model.hydro.road)) === 'AS' && brTxt.includes('klasy A lub S ≥ 60 m'), brTxt.match(/Bariery:[^.]*/)?.[0]);
+await page.selectOption('#brRoad', 'LD');
+await page.waitForTimeout(200);
+await page.click('[data-rtab="statics"]');
+const brows = await page.$$eval('#bearingTab tbody tr', rs => rs.map(r => r.textContent));
+ok('statyka: zestawienie łożysk — linia na podporę, jeden punkt stały, reakcje w kN', brows.length === (await page.evaluate(() => window.__qm.model.spans.length)) + 1
+  && brows.filter(t => t.includes('nieprzesuwne')).length === 1 && brows.every(t => /kN/.test(t)), brows[0]);
+await page.screenshot({ path: OUT + 'app_lozyska.png' });
+await page.click('[data-rtab="checks"]').catch(() => {});
+ok('opis techniczny: plik RTF z tytułem i sekcjami', rtf.suggestedFilename().endsWith('_opis_techniczny.rtf') && rtfTxt.startsWith('{\\rtf1')
+  && rtfTxt.includes('Przedmiot opracowania') && rtfTxt.includes('Zastrze'), rtf.suggestedFilename());
 
 // moje ceny: zapisz w jednym projekcie, wstaw w innym
 await page.click('[data-rtab="cost"]');

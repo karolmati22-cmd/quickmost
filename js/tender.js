@@ -249,6 +249,9 @@ export function applyTender(model, res, chosen, { fitSpans, TYPES, files = [] } 
 
   const skew = get('skew');
   if (skew != null) m.skew = skew;
+  // klasa drogi (A, S, GP, G, Z, L, D) -> grupa używana w modelu (bariery WR-M-71 12.2, przepust WR-M-12, filar Kreatora)
+  const rcl = get('roadClass');
+  if (rcl) m.hydro = { ...(m.hydro || {}), road: /^[AS]$/.test(rcl) ? 'AS' : /^(GP|G|Z)$/.test(rcl) ? 'GPGZ' : 'LD' };
 
   // przeszkoda
   const river = get('river'), overroad = get('overroad'), clr = get('clearance');

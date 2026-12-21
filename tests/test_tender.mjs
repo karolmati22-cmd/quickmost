@@ -49,6 +49,7 @@ const m1 = normalize(T.applyTender(base, r1, new Set(r1.items.map(i => i.key)), 
 truthy('model: zespolony, przęsła z OPZ, 2 pasy 3,5, chodniki 2+2, skos 4, rzeka',
   m1.type === 'zespolony' && m1.spans.join() === '12.5,17,12.5' && m1.lanes === 2 && m1.laneWidth === 3.5 && m1.sidewalkL === 2 && m1.sidewalkR === 2 && m1.skew === 4 && m1.obstacle.type === 'rzeka',
   JSON.stringify({ t: m1.type, s: m1.spans, l: m1.lanes, w: m1.laneWidth, sw: [m1.sidewalkL, m1.sidewalkR], sk: m1.skew, ob: m1.obstacle.type }));
+truthy('model: klasa drogi Z z OPZ → grupa GP/G/Z (bariery, filar)', m1.hydro.road === 'GPGZ', m1.hydro.road);
 truthy('model: zakres przetargu zapisany, wycena bez koncepcji', m1.tender && m1.tender.scope.includes('pb') && m1.fee.concept === false);
 
 // wycena projektu wg Dz.U. 2021 poz. 2458

@@ -2,19 +2,26 @@
 import * as C from './calc.js';
 import { TEMPLATES, clone, normalize, saveLocal, loadLocal, toHash, fromHash, download, saveHistory, loadHistory } from './model.js';
 import { buildReport } from './report.js';
+import { buildSheet } from './sheet.js';
+import { kreatorScript, scrText } from './cadexport.js';
+import { opisRtf } from './opis.js';
 import { setupSite } from './site.js';
 import { setupVariants } from './variants.js';
 import { setupHelp, q as helpQ } from './help.js';
 import { costChartHTML } from './chart.js';
 import { bridgeDXF } from './dxf.js';
 import { renderPlan } from './plan.js';
-import { feeHTML, wireFee } from './feeui.js';
+import { feeHTML, wireFee, wrbOf } from './feeui.js';
+import * as FE from './fee.js';
 import { setupTender } from './tenderui.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D, orthoState, getTerrainStyle } from './view3d.js';
 import { CULVERTS, CULVERT_KINDS, culvertShape, culvertStatics } from './culvert.js';
 import { INLETS, ROAD_CLASSES } from './hydro.js';
+import { FOUNDS, BED_SOILS, WINGS, RIVER_KINDS } from './bridgehydro.js';
+import { FIXED } from './joints.js';
+import { equipment } from './equipment.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -60,6 +67,13 @@ Object.entries(CULVERT_KINDS).forEach(([k, t]) => cvKind.add(new Option(`${t.lab
 // hydraulika przepustu (WR-M-12): kształt wlotu i klasa drogi
 Object.entries(INLETS).forEach(([k, t]) => $('#hyInlet').add(new Option(t.label, k)));
 Object.entries(ROAD_CLASSES).forEach(([k, t]) => $('#hyRoad').add(new Option(`klasa ${t}`, k)));
+Object.entries(ROAD_CLASSES).forEach(([k, t]) => $('#brRoad').add(new Option(`klasa ${t}`, k)));   // to samo pole dla mostu (bariery, filar)
+// hydraulika mostu (WR-M-12): fundament (tab. 5.2.1), grunt dna (tab. 5.2.2–5.2.4), skrzydła (tab. 5.3.2.1), rodzaj cieku
+Object.entries(FOUNDS).forEach(([k, t]) => $('#bhFund').add(new Option(t.P ? `${t.label} (P ≤ ${String(t.P).replace('.', ',')})` : t.label, k)));
+Object.entries(BED_SOILS).forEach(([k, t]) => $('#bhSoil').add(new Option(`${t.label} (${String(t.v[0]).replace('.', ',')} m/s)`, k)));
+Object.entries(WINGS).forEach(([k, t]) => $('#bhWings').add(new Option(`${t.label} (μ = ${String(t.mu).replace('.', ',')})`, k)));
+Object.entries(RIVER_KINDS).forEach(([k, t]) => $('#bhRiver').add(new Option(`${t.label} (spód ≥ ${String(t.fb.toFixed(1)).replace('.', ',')} m nad wodą)`, k)));
+Object.entries(FIXED).forEach(([k, t]) => $('#jFixed').add(new Option(t, k)));   // punkt stały do dylatacji (WR-M-71)
 
 // Dozwolone zakresy pól: [min, max, opis]. 0 w polach "auto" znaczy "dobierz automatycznie".
 const LIMITS = {
@@ -69,7 +83,9 @@ const LIMITS = {
   'obstacle.center': [-500, 2000, 'Środek przeszkody'], 'obstacle.width': [1, 500, 'Szerokość przeszkody'],
   'obstacle.clearance': [0, 20, 'Wymagany prześwit'], grade: [-8, 8, 'Spadek podłużny'], settlement: [0, 100, 'Osiadanie podpory'], skew: [0, 45, 'Kąt skosu'], 'water.manual': [-100, 3000, 'Rzędna wody'],
   'hydro.Q': [0, 500, 'Przepływ Q1%'], 'hydro.H2': [0, 20, 'Woda za przepustem'], 'hydro.H1max': [0, 20, 'Dopuszczalna woda przed przepustem'],
-  'hydro.slope': [0, 20, 'Spadek dna przepustu'], 'found.pileL': [6, 40, 'Długość pali'],
+  'hydro.slope': [0, 20, 'Spadek dna przepustu'],
+  'bhydro.Q': [0, 20000, 'Przepływ Q0,5%'], 'bhydro.hm': [0, 30, 'Głębokość średnia'], 'bhydro.hw': [0, 30, 'Zwierciadło nad dnem'],
+  'bhydro.Bo': [0, 5000, 'Szerokość zwierciadła'], 'found.pileL': [6, 40, 'Długość pali'],
 };
 const AUTO = new Set(['girderH', 'girderCount']);
 function clampField(key, v) {
@@ -130,6 +146,14 @@ function syncForm() {
       : 'Wpisz Q1% z operatu hydrologicznego — QuickMost dobierze przepust także z warunku prędkości i spiętrzenia.';
   }
   document.body.classList.toggle('obst-river', model.obstacle.type === 'rzeka');
+  document.body.classList.toggle('bed-erod-on', model.bhydro.bed === 'rozmywalne');
+  if (!isCulvert && model.obstacle.type === 'rzeka') {
+    const bh = C.bridgeHydro(model);
+    $('#bhRes').textContent = !bh ? 'Wpisz Q0,5% z operatu hydrologicznego — QuickMost sprawdzi światło mostu i wzniesienie spodu nad wodą.'
+      : bh.err ? bh.err
+      : `Wynik: światło ${fmt(bh.L, 1)} m, wymagane ${fmt(bh.Lmin, 1)} m; spód ${Number.isFinite(bh.fbMin) ? fmt(bh.fbMin) : '—'} m nad wodą (wymagane ${fmt(bh.fbReq, 1)} m).`;
+    $('#bhFit').disabled = !bh || !!bh.err || (bh.L >= bh.Lmin - 1e-6 && !(bh.fbMin < bh.fbReq - 1e-6));
+  }
   document.body.classList.toggle('on-piles', model.found.soil === 'slaby');
   $$('[data-key]').forEach(inp => {
     const v = getPath(model, inp.dataset.key);
@@ -198,6 +222,37 @@ const elev = $('#elev'), sect = $('#sect');
 const v3d = createView3D($('#view3d'));
 setupElevation(elev, () => model, (m, o) => setModel(m, { commit: !!o.commit, live: !!o.live }));
 $('#showMoments').addEventListener('change', () => render());
+// Hydraulika mostu: wydłuż przęsła proporcjonalnie, aż światło spełni wymaganie WR-M-12 (najwyżej 60 kroków).
+// Bez terenu z Geoportalu rzeka zostaje na środku (przesuwamy jej oś o połowę przyrostu); z terenem most rośnie w prawo.
+// Potem podnosi niweletę, aż spód będzie dość wysoko nad wodą (4.5 (1)); wyższa niweleta przesuwa stożki, więc powtarzamy.
+$('#bhFit').addEventListener('click', () => {
+  const m = clone(model);
+  const len = () => m.spans.reduce((a, b) => a + b, 0);
+  const L0 = len(), D0 = m.deckLevel;
+  for (let round = 0; round < 6; round++) {
+    for (let i = 0; i < 60; i++) {
+      const bh = C.bridgeHydro(m);
+      if (!bh || bh.err || bh.L >= bh.Lmin - 1e-6) break;
+      const f = Math.min(1.5, Math.max(1.02, bh.Lmin / bh.L));
+      const before = len();
+      m.spans = m.spans.map(s => Math.min(300, Math.ceil(s * f * 2) / 2));
+      const dL = len() - before;
+      if (dL <= 0) break;
+      if (!m.terrain) m.obstacle.center = C.round(m.obstacle.center + dL / 2, 2);
+    }
+    const bh = C.bridgeHydro(m);
+    if (!bh || bh.err || !Number.isFinite(bh.fbMin) || bh.fbMin >= bh.fbReq - 1e-6) break;
+    m.deckLevel = Math.min(60, Math.ceil((m.deckLevel + bh.fbReq - bh.fbMin) * 20) / 20);   // w górę, co 5 cm
+  }
+  const bh = C.bridgeHydro(m), L1 = len();
+  if (L1 === L0 && m.deckLevel === D0) return toast('Most już spełnia warunki — bez zmian.');
+  setModel(m);
+  const parts = [];
+  if (L1 !== L0) parts.push(`długość ${fmt(L0, 1)} → ${fmt(L1, 1)} m`);
+  if (m.deckLevel !== D0) parts.push(`niweleta ${fmt(D0)} → ${fmt(m.deckLevel)} m`);
+  const left = bh && !bh.err && (bh.L < bh.Lmin - 1e-6 || bh.fbMin < bh.fbReq - 1e-6);
+  toast(`Dopasowano: ${parts.join(', ')}${left ? ' — nadal nie spełnia wszystkiego, zobacz kontrole' : ''}. Sprawdź smukłość i koszt.`);
+});
 $('#btnCam').addEventListener('click', () => v3d.resetCamera(model));
 // Teren z Geoportalu w 3D: proste kolory (domyślnie) albo zdjęcie lotnicze; wybór pamięta przeglądarka
 const markTerrain = () => $$('[data-terrain]').forEach(x => x.classList.toggle('active', x.dataset.terrain === getTerrainStyle()));
@@ -316,7 +371,9 @@ function renderResults(k, env, live) {
   $('#kpis').innerHTML = kp.map(([a, b]) => `<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join('');
 
   const ch = C.checks(model);
-  $('#checks').innerHTML = ch.map(c => `<li class="${c.level}">${c.text}</li>`).join('');
+  // najpierw błędy, potem ostrzeżenia, na końcu „w porządku” (sort stabilny — kolejność w grupie bez zmian)
+  const rank = { err: 0, warn: 1, ok: 2 };
+  $('#checks').innerHTML = [...ch].sort((a, b) => rank[a.level] - rank[b.level]).map(c => `<li class="${c.level}">${c.text}</li>`).join('');
   // licznik na zakładce „Kontrole”: błędy na czerwono, same ostrzeżenia na żółto, nic = pusty
   const nErr = ch.filter(c => c.level === 'err').length, nWarn = ch.filter(c => c.level === 'warn').length;
   const badge = $('#checkBadge');
@@ -394,6 +451,10 @@ function renderBridgeStatics(env, g) {
     <div class="st-row"><span>Nośność: zginanie / ścinanie ${H('util')}</span><b><i class="u ${ucls(G.cap.bend)}">${pct(G.cap.bend)}</i> / <i class="u ${ucls(G.cap.shear)}">${pct(G.cap.shear)}</i></b></div>
     <div class="st-row"><span>Ugięcie od ruchu (max) ${H('defl')}</span><b>${worst && Number.isFinite(worst.ratio) ? `${fmt(worst.y * 1000, 0)} mm = L/${Math.round(worst.ratio)}` : '—'}</b></div>
     <div class="st-row"><span>Częstotliwość drgań f<sub>1</sub> ${H('freq')}</span><b>${Number.isFinite(env.freq) ? fmt(env.freq, 2) + ' Hz' : '—'}</b></div>
+    ${(b => b ? `<div class="st-sub">Łożyska (WR-M-71 rozdz. 4) ${H('bearings')}</div>
+    <table class="st-tab" id="bearingTab"><thead><tr><th>Linia podpór</th><th class="num">R max / min na łożysko</th><th class="num">Przesuw</th></tr></thead><tbody>
+    ${b.map(r => `<tr${r.Rmin < 0 ? ' class="err"' : ''}><td>${r.name}${r.fixed ? ' <b title="punkt stały">●</b>' : ''}<small>${r.nb} szt.: ${r.layout}</small></td><td class="num">${fmt(r.perMax, 0)} / ${fmt(r.perMin, 0)} kN</td><td class="num">${r.u < 0.5 ? '0' : `±${fmt(r.u / 2, 0)}`} mm</td></tr>`).join('')}
+    </tbody></table>` : '')(C.bearings(model, g))}
     <p class="hint">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${L.qNote}. Belka ciągła liczona MES, obciążenia ruchome ustawiane w najgorszych miejscach, kombinacja 1,35·g + 1,35·q. ${g.isSlab ? 'Płyta liczona pasmem 1 m; tandem rozłożony na szerokość pasa umownego (~3 m). ' : 'Rozdział na dźwigary metodą Courbona (sztywny pomost). '}${model.spans.length > 1 ? 'Osiadanie (γ = 1,2, każda podpora osobno) i różnica temperatur góra–dół (PN-EN 1991-1-5, γ·ψ₀ = 0,9) dodane do obwiedni. ' : ''}Nośność bardzo uproszczona; bez skurczu, pełzania i zmęczenia.</p>`;
 }
 // „Moje ceny”: zestaw własnych cen zapamiętany w przeglądarce, do wstawiania w kolejnych projektach
@@ -464,6 +525,19 @@ $('#btnDxf').addEventListener('click', () => {
   download(`${safeName()}.dxf`, bridgeDXF(model), 'application/dxf');
   toast('Zapisano DXF: elewacja i przekrój, metry, skala 1:1 — otwórz w AutoCAD-zie.');
 });
+// Skrypt .scr dla nakładki AutoCAD-a „Kreator Mostów”: polecenia MOST_… z kartami katalogu najbliższymi modelowi
+$('#btnKreator').addEventListener('click', () => {
+  const r = kreatorScript(model);
+  download(`${safeName()}_kreator.scr`, scrText(r), 'text/plain');
+  const warns = r.notes.filter(n => n.level === 'warn');
+  toast(`Zapisano skrypt (${r.notes.filter(n => n.level === 'ok').length} poleceń). W AutoCAD-zie: APPLOAD kreator-mostow.lsp, potem SCRIPT i ten plik.`
+    + (warns.length ? ` Uwaga: ${warns[0].text}` : ''), warns.length ? 9000 : 5000);
+});
+// Opis techniczny: RTF (Word otwiera go jak dokument; „Zapisz jako” .docx)
+$('#btnOpis').addEventListener('click', () => {
+  download(`${safeName()}_opis_techniczny.rtf`, opisRtf(model), 'application/rtf');
+  toast('Zapisano opis techniczny — otwórz w Wordzie, uzupełnij i zapisz jako .docx.', 5000);
+});
 $('#btnPng').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = v3d.toPNG(); a.download = `${safeName()}_3d.png`; a.click();
@@ -479,6 +553,21 @@ function prepareReport() {
   buildReport($('#report'), model, last3d.key === key ? last3d.png : null);
 }
 $('#btnReport').addEventListener('click', () => { prepareReport(); window.print(); });
+// Arkusz koncepcji A3: osobny blok #sheet; klasa print-sheet mówi CSS-owi, co drukować (zdejmujemy ją po wydruku)
+function prepareSheet() {
+  const key = JSON.stringify(model);
+  const box = $('#view3d');
+  if (box.clientWidth > 50 && box.clientHeight > 50) last3d = { key, png: v3d.toPNG() };
+  return buildSheet($('#sheet'), model, last3d.key === key ? last3d.png : null);
+}
+$('#btnSheet').addEventListener('click', () => {
+  prepareSheet();
+  document.body.classList.add('print-sheet');
+  toast('W oknie drukowania wybierz „Zapisz jako PDF” — strona A3 pozioma ustawi się sama.');
+  window.print();
+});
+window.addEventListener('afterprint', () => document.body.classList.remove('print-sheet'));
+window.__qm_sheet = prepareSheet; // do testów
 window.addEventListener('beforeprint', prepareReport); // także Ctrl+P
 window.__qm_report = prepareReport; // do testów
 
@@ -489,15 +578,32 @@ $('#btnCsv').addEventListener('click', () => {
   k.rows.forEach(r => lines.push([r.label, num(r.qty), r.unit, num(r.price), num(r.value)]));
   lines.push(['Rezerwa 15%', '', '', '', num(k.reserve)]);
   lines.push(['Razem netto', '', '', '', num(k.total)]);
+  // wycena projektu (dokumentacji) — te same liczby co karta w wynikach (js/fee.js)
+  const fe = FE.designFee(model, wrbOf(k), C.geometry(model));
+  lines.push([], [`Wycena projektu wg ${FE.FEE_ACT}`, '', '', '', ''],
+    [`${fe.catInfo.label}, W = ${num(fe.W)}% planowanego kosztu robót`, num(fe.wrb), 'zł', '', num(fe.bridge)]);
+  if (fe.road) lines.push([`${fe.road.label}, W = ${num(fe.road.W)}%`, num(fe.road.wrb), 'zł', '', num(fe.road.value)]);
+  fe.phases.forEach(p => lines.push([`  w tym: ${p.label} (${num(p.pct)}%)`, '', '', '', num(p.value)]));
+  fe.extras.filter(e => e.value > 0).forEach(e => lines.push([e.label, '', '', '', num(e.value)]));
+  lines.push(['Projekt razem netto', '', '', '', num(fe.net)], ['Projekt razem brutto (VAT 23%)', '', '', '', num(fe.gross)]);
+  // zestawienie wyposażenia (js/equipment.js): element, ilość, uwagi — w kolumnach Pozycja / Ilość / J.m.
+  const eq = equipment(model);
+  if (eq) lines.push([], ['Zestawienie wyposażenia', 'Ilość', 'Uwagi', '', ''], ...eq.map(r => [r[0], r[1], r[2], '', '']));
   // średnik + BOM, żeby polski Excel otworzył plik poprawnie
   const csv = '﻿' + lines.map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   download(`${safeName()}_kosztorys.csv`, csv, 'text/csv');
 });
 
-function toast(msg) {
+// „tylko uwagi”: ukrywa kontrole „w porządku”; wybór pamiętany w przeglądarce
+const ONLY = 'quickmost.onlyIssues';
+const setOnly = on => { $('#checks').classList.toggle('hide-ok', on); $('#onlyIssues').checked = on; };
+try { setOnly(localStorage.getItem(ONLY) === '1'); } catch (e) { /* */ }
+$('#onlyIssues').addEventListener('change', e => { setOnly(e.target.checked); try { localStorage.setItem(ONLY, e.target.checked ? '1' : '0'); } catch (er) { /* */ } });
+
+function toast(msg, ms = 3200) {
   const t = $('#toast');
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // Start: lokalizacja (Geoportal), warianty, podpowiedzi

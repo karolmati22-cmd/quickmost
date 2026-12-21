@@ -8,9 +8,29 @@ import { costChartHTML } from './chart.js';
 import { siteMapUrls } from './site.js';
 import { renderPlan } from './plan.js';
 import { culvertStatics } from './culvert.js';
+import { designFee, FEE_ACT, LEVELS } from './fee.js';
+import { wrbOf } from './feeui.js';
+import { equipment } from './equipment.js';
 
 const fmt = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Sekcja „Wycena projektu (dokumentacji)” — te same liczby co karta w panelu wyników (js/fee.js)
+function feeSection(m, k, g) {
+  const r = designFee(m, wrbOf(k), g);
+  const row = (a, b) => `<tr><td>${a}</td><td class="num">${b}</td></tr>`;
+  return `
+  <h2>Wycena projektu (dokumentacji)</h2>
+  <table class="r-tab two">
+    ${row(`${r.catInfo.label} (${esc(r.cat === r.auto.cat ? r.auto.why : r.catInfo.desc)}), ${LEVELS[r.level]}`, `W = ${fmt(r.W, 2)}%`)}
+    ${row('Planowany koszt robót obiektu (bez rezerwy)', C.fmtPLN(r.wrb))}
+    ${r.road ? row(`${esc(r.road.label)}: ${fmt(r.road.W, 2)}% × ${C.fmtPLN(r.road.wrb)}`, C.fmtPLN(r.road.value)) : ''}
+    ${r.phases.map(p => row(`${p.label} (${fmt(p.pct, 1)}%)`, C.fmtPLN(p.value))).join('')}
+    ${r.extras.filter(e => e.value > 0).map(e => row(esc(e.label), C.fmtPLN(e.value))).join('')}
+    <tr class="sumrow total"><td>Razem netto (VAT 23%: ${C.fmtPLN(r.vat)}, brutto ${C.fmtPLN(r.gross)})</td><td class="num">${C.fmtPLN(r.net)}</td></tr>
+  </table>
+  <p class="r-small">Szacunek wg ${FEE_ACT}: koszt prac projektowych = W% × planowany koszt robót, podział na fazy wg § 10 ust. 6. Rozporządzenie służy zamawiającemu do oszacowania wartości zamówienia — oferty bywają niższe lub wyższe. Mapy, geologia, operaty i inwentaryzacje nie wchodzą w tę kwotę (§ 10 ust. 5)${r.extrasSum > 0 ? ' — wpisane osobno powyżej' : ''}.</p>`;
+}
 
 // Sekcja „Lokalizacja”: ortofotomapa z działkami (Geoportal, pobierana przy druku) i lista działek
 function siteSection(s) {
@@ -102,6 +122,17 @@ export function buildReport(container, m, png3d) {
     ${row('Częstotliwość drgań f<sub>1</sub>', Number.isFinite(env.freq) ? `${fmt(env.freq, 2)} Hz` : '—')}
   </table>
   <p class="r-small">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${esc(L.qNote)}. MES, kombinacja 1,35·g + 1,35·q, ${g.isSlab ? 'płyta liczona pasmem 1 m.' : 'rozdział poprzeczny metodą Courbona.'} ${g.spans.length > 1 ? 'Uwzględniono osiadanie podpór (γ = 1,2) i różnicę temperatur (γ·ψ₀ = 0,9). ' : ''}Pominięto: skurcz i pełzanie, zmęczenie, naprężenia SLS.</p>
+  ${(bs => bs ? `<h3>Łożyska (WR-M-71 rozdz. 4)</h3>
+  <table class="r-tab boq" id="rBearings">
+    <thead><tr><th>Linia podpór</th><th>Układ łożysk</th><th class="num">R max / min na łożysko</th><th class="num">Przesuw</th></tr></thead>
+    <tbody>${bs.map(r => `<tr><td>${esc(r.name)}${r.fixed ? ' (punkt stały)' : ''}</td><td>${r.nb} szt.: ${esc(r.layout)}</td><td class="num">${fmt(r.perMax, 0)} / ${fmt(r.perMin, 0)} kN</td><td class="num">${r.u < 0.5 ? '0' : `±${fmt(r.u / 2, 0)}`} mm</td></tr>`).join('')}</tbody>
+  </table>
+  <p class="r-small">Reakcje ULS z obwiedni MES podzielone równo na łożyska linii (dźwigar skrajny w praktyce więcej). R min: stałe × 1,0 i ruch tam, gdzie odciąża — ujemna oznacza odrywanie (4.3 (12)). Przesuw = α·Δt·odległość od punktu stałego (tab. 5.2.1).</p>` : '')(C.bearings(m, g))}
+  ${(eq => eq ? `<h3>Zestawienie wyposażenia</h3>
+  <table class="r-tab boq" id="rEquip">
+    <thead><tr><th>Element</th><th class="num">Ilość</th><th>Uwagi</th></tr></thead>
+    <tbody>${eq.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${esc(r[1])}</td><td class="r-small">${esc(r[2])}</td></tr>`).join('')}</tbody>
+  </table>` : '')(equipment(m))}
 
   <h2>Zestawienie i szacunek kosztów (netto)</h2>
   <table class="r-tab boq">
@@ -115,6 +146,7 @@ export function buildReport(container, m, png3d) {
   <p class="r-small">Ceny jednostkowe z robocizną to założenia orientacyjne${k.rows.some(r => r.custom) ? '; * = cena wpisana przez użytkownika' : ''}. Ilości ze wskaźników. Szacunek obejmuje sam obiekt; dla porównania ${(g.isFoot ? C.BENCHMARK.foot : C.BENCHMARK.road).text} — tam z dojazdami, objazdem i rozbiórką.</p>
   <h2>Z czego składa się koszt</h2>
   <div class="cost-chart r-chart">${costChartHTML(C.costBreakdown(m))}</div>
+  ${feeSection(m, k, g)}
   `;
   renderElevation(container.querySelector('.r-elev'), m, env, { showMoments: true, interactive: false });
   renderSection(container.querySelector('.r-sect'), m);
@@ -190,6 +222,7 @@ function buildCulvertReport(container, m, png3d, g, k, ch) {
   <p class="r-small">Ceny jednostkowe z robocizną to założenia orientacyjne${k.rows.some(r => r.custom) ? '; * = cena wpisana przez użytkownika' : ''}. Szacunek obejmuje sam przepust z głowicami — bez nasypu drogi, nawierzchni, umocnień koryta i objazdu.</p>
   <h2>Z czego składa się koszt</h2>
   <div class="cost-chart r-chart">${costChartHTML(C.costBreakdown(m))}</div>
+  ${feeSection(m, k, g)}
   `;
   renderElevation(container.querySelector('.r-elev'), m, null, { interactive: false });
   renderSection(container.querySelector('.r-sect'), m);

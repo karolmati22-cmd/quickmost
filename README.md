@@ -166,6 +166,85 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   Rozporządzenie Dz.U. 2022 poz. 1518 (tekst otwarty 2026-12-21, z poprawką Dz.U. 2025 poz. 1352) dzieli przepusty
   na hydrauliczne, techniczne i dla zwierząt (§ 98 ust. 3), ale nie podaje wymagań hydraulicznych — stąd WR-M-12.
   Most nad ciekiem ≤ 5 m dostaje podpowiedź „porównaj z przepustem” (diagram doboru WR-M-21-1, 1–5 m → Z1).
+- **Hydraulika mostu** (runda 21, `js/bridgehydro.js`, `calc.bridgeHydro`, sekcja „Hydraulika mostu” nad rzeką) wg
+  WR-M-12 (tekst sprawdzony 2026-12-21): przepływ miarodajny Q0,5% (4.4 (1)); światło brutto liczone między skarpami
+  stożków 1:1,5 na poziomie wody (definicja s. 10), światło = brutto − filary w wodzie. Dwa przypadki:
+  **dno rozmywalne** (domyślne) — 5.3.1 dla koryta zwartego (5.1 (8)): przy Qg = Qm wzór 5.3.1.16 daje stopień
+  rozmycia P = (L/Bo)^(−2/3), warunek P ≤ Pmax z tab. 5.2.1 (kolumna „fundament nieopływowy”) → L ≥ Bo·Pmax^(−3/2);
+  **dno nierozmywalne / umocnione** — wzór 5.3.2.1 L = Qm/(μm·hmn·v), μm z tab. 5.3.2.1 albo dla filarów
+  (0,78 + 0,021√L zaokrąglone, 0,85 + 0,014√L zaostrzone, 0,99 przy L > 100 m, −0,05 przy lodzie i L < 30 m),
+  v = min(vkr = √(g·h), vnr·h^(1/5) z tab. 5.2.2/5.2.3 albo vd z tab. 5.2.4) — z przedziałów tablic bierzemy dolną
+  wartość. Do tego: spód konstrukcji ≥ 1,0 m (nizinne) / 2,0 m (podgórskie, górskie) nad wodą (4.5 (1)), światło
+  brutto ≥ szerokość koryta (4.2 (14)), +15% światła na ciekach górskich i podgórskich, jedno przęsło do 25 m i przęsło
+  ≥ 25 m nad korytem (4.11 (3)), lód: Q +15% przy L < 30 m i przęsła ≥ 1/10 koryta (4.9), długość umocnień brzegów (4.8 (1)).
+  Przycisk **„Dopasuj most”** wydłuża przęsła (rzeka zostaje na środku) i podnosi niweletę co 5 cm, aż warunki
+  są spełnione. Elewacja pokazuje wodę Q0,5% przerywaną linią z zapasem pod spodem. **Uproszczenia:** koryto zwarte
+  zamiast pełnej metody z terenami zalewowymi (5.3.1 (5)–(6) — daje dłuższy most, po bezpiecznej stronie), μm z bieżącego
+  światła bez iteracji, bez wybojów przy filarach (5.4) i spiętrzenia (5.5).
+- **Arkusz koncepcji A3** (runda 21, `js/sheet.js`, menu „Pliki i eksport” → „Arkusz koncepcji PDF A3”): jedna
+  strona A3 pozioma (`@page sheetA3`, nazwana strona CSS) — elewacja / widok na wlot i przekrój **w prawdziwej skali**
+  (rysunki SVG są w metrach; wybierana najmniejsza typowa skala 1:20…1:5000, przy której rysunek mieści się w polu;
+  przy przewyższeniu pionowym podpis „skala pozioma”), rzut schematyczny, obraz 3D, dane obiektu, koszt z podziałem,
+  uwagi z kontroli (najpierw błędy i ostrzeżenia) i tabliczka (obiekt, stadium KONCEPCJA, nr K-01, skale, data,
+  puste pola Opracował / Sprawdził). Test: `tests/sheet_pdf.mjs` drukuje arkusz przez Chromium do PDF,
+  `run_browser.sh` sprawdza `pdfinfo`: 1 strona, A3 pozioma.
+- **Skrypt do nakładki Kreator Mostów** (runda 21, `js/cadexport.js`, menu „Pliki i eksport” → „Skrypt … SCR”):
+  plik `.scr` z odpowiedziami na pytania poleceń nakładki AutoCAD-a `~/kreator-mostow` — MOST_PRZEKROJ (belki Z5,
+  układ własny: jezdnia i chodniki z modelu), MOST_PODLUZNY (jedno przęsło, posadowienie, spadek ≥ 1%), MOST_FILAR
+  (Z9-FP1), MOST_Z6 (Z6-RL 20–40 m), MOST_PRZEPUST (Z1-2 / Z1-3, wariant i naziom). Nakładka zna tylko karty katalogu,
+  więc wybierana jest najbliższa karta (Z5 ± 1,5 m, Z6 ± 2,5 m) z ostrzeżeniem; reszta (płytowy, żelbetowy, kładka,
+  Z1-4, Z1-5) — komunikat „do narysowania ręcznie”. Plik: ASCII, CRLF, bez pustych linii (w AutoCAD-zie pusta linia =
+  Enter). Użycie: `APPLOAD` → kreator-mostow.lsp, `SCRIPT` → plik (AutoCAD zapyta o plik spoza zaufanych lokalizacji —
+  „Wczytaj raz”). **Sprawdzone 2026-12-21 w AutoCAD 2024 (accoreconsole)** na kopii szablonu biura: 5 skryptów,
+  każda odpowiedź trafia w swoje pytanie, rysunki bez błędów LISP (audyt ezdxf 0 błędów). Klasa drogi do filara
+  bierze się z pola „klasa drogi” hydrauliki przepustu (domyślnie D).
+- **Opis techniczny** (runda 21, `js/opis.js`, menu „Pliki i eksport” → „Opis techniczny Word (RTF)”): opis koncepcji
+  z modelu — przedmiot (z działkami z Geoportalu), podstawy (tylko dokumenty, z których program faktycznie korzysta),
+  uwarunkowania, rozwiązanie konstrukcyjne (układ, przekrój, ustrój, karty podpór, posadowienie, niweleta), hydraulika
+  WR-M-12, obliczenia wstępne, koszt, wszystkie błędy i ostrzeżenia z kontroli, zastrzeżenia. RTF = zwykły tekst ze
+  znacznikami, Word otwiera go jak dokument (polskie litery jako `\uNNNN?`). Sprawdzone 2026-12-21: Word (COM) →
+  PDF, 2 strony A4, nagłówki, listy i tabele poprawne.
+- **Dylatacje wg WR-M-71** (runda 21, `js/joints.js`, pole „Punkt stały” w sekcji Przęsła i podpory): przesuw
+  każdego końca = α · Δt · odległość od punktu stałego (tab. 5.2.1: beton 10·10⁻⁶ / 65 °C, stal 12·10⁻⁶ / 100 °C,
+  zespolona 10·10⁻⁶ / 100 °C), przy przęśle ≥ 50 m + obrót 0,003 rad × wysokość ustroju (5.2 (4)–(5)); typ
+  zabezpieczenia z tab. 5.2.2 (uciąglenie 5, asfaltowe 40, mechaniczno-asfaltowe 70, jednomodułowe 80,
+  wielomodułowe n × 80 / palczaste do 800 mm; 150 mm tylko dla kładek — przypis 1). Wynik w kontrolach i w opisie
+  technicznym. Pominięte: skurcz/pełzanie (5.2 (6) — przy montażu po 3/6 mies.), hamowanie i wiatr. Cena dylatacji
+  w kosztorysie bez zmian (jedna stawka za metr). Na elewacji: symbole łożysk (pełny trójkąt = nieprzesuwne,
+  trójkąt z kreską = przesuwne) i przesuw dylatacji przy końcach. Przy okazji: napisy wymiarów mają białą obwódkę,
+  a w małej skali (arkusz 1:1000) pole rysunku powiększa się w górę, żeby napisy nie były ucięte; arkusz A3 po
+  takim powiększeniu ponownie ustawia wymiary w mm, więc skala zostaje dokładna w obu kierunkach (test).
+- **Odwodnienie pomostu wg WR-M-71 10.2.2** (runda 21, `deckDrainage` w `js/calc.js`): wpusty przy obu krawężnikach
+  co ≤ 15 m (spadek ≤ 2,0%) albo ≤ 25 m (spadek > 2,0%), przy pochyleniu > 5% po 2 dodatkowe przed dylatacją;
+  liczba trafia do kosztorysu (wcześniej stałe 15 m) i do kontroli. **Uwaga:** w wytycznych oba warunki p. (7)
+  zapisano „większym niż 2,0%” — to literówka, przyjęta interpretacja jest napisana w komunikacie.
+- **Zestawienie łożysk wg WR-M-71 rozdz. 4** (runda 21, `js/bearings.js`): w zakładce Statyka i w opisie
+  technicznym (4.7) tabela dla każdej linii podpór — liczba łożysk, układ wg 4.2 (6) (na linii punktu stałego
+  1 nieprzesuwne + prowadzone wzdłuż osi podpory; na pozostałych 1 prowadzone wzdłuż mostu + swobodne), reakcja
+  max/min na łożysko z obwiedni MES (równy podział) i przesuw od temperatury. Nowa kontrola: **odrywanie** —
+  R min < 0 (stałe × 1,0, ruch tylko tam, gdzie odciąża) to błąd wg 4.3 (12) „nie dopuszcza się naprężeń
+  rozciągających w łożyskach” (np. przęsła 40 + 8 m). Generator RTF obsługuje teraz tabele z dowolną liczbą kolumn.
+  Tabela jest też w raporcie PDF, a w DXF elewacji opisy „łoż. nieprzesuwne / przesuwne ±X mm” nad każdą podporą
+  i typ dylatacji przy końcach (warstwa QM_OPIS).
+- **Bariery ochronne wg WR-M-71 12.2** (runda 21, `js/barriers.js`): nowe pole „Klasa drogi na obiekcie” w sekcji
+  Przekrój (to samo pole co klasa drogi przepustu; ustawia je też odczyt przetargu, np. „klasa Z” → GP/G/Z).
+  Kontrole: lico bariery od krawędzi pasa ruchu (= opaska) ≥ 1,00 m (A, S, GP, G, Z) / 0,75 m (L, D) na krawędzi
+  obiektu, ≥ 0,50 m gdy bariera oddziela chodnik (12.2 (3)–(4)); długość czynna bariery skrajnej 60 / 40 / 28–48–60 m
+  wg klasy i prędkości (12.2 (6)) i ile trzeba dołożyć na dojazdach. Klasa trafia też do filara w skrypcie Kreatora.
+- **Dostęp dla utrzymania** (runda 21, `js/access.js`): schody skarpowe dla obsługi wg WR-M-71 rozdz. 18 przy każdym
+  przyczółku — z pobocza do podnóża skarpy i (gdy pod obiektem jest stożek) z terenu do odsadzki dla dostępu do
+  łożysk (18.1 (4)); liczba stopni ≤ 18 cm / ≥ 27 cm, długość biegu na skarpie 1:1,5, balustrada przy H > 1,0 m.
+  W kontrolach i w opisie technicznym (4.8); bez ceny w kosztorysie (brak źródła ceny). Gdy na obiekcie nie ma
+  chodnika — ostrzeżenie o chodniku dla obsługi ≥ 0,90 × 1,90 m (WR-M-11 8.3).
+- **Zestawienie wyposażenia** (runda 21, `js/equipment.js`): jedna tabela — łożyska z podziałem na nieprzesuwne /
+  prowadzone / swobodne, dylatacje (typ, długość, przesuw), bariery na obiekcie i dołożenie na dojazdach,
+  balustrady, wpusty, izolacja, nawierzchnia, schody dla obsługi. W raporcie PDF, w opisie technicznym (4.9)
+  i na końcu CSV. Nic nie liczy od nowa — zbiera wyniki modułów, które mają źródła.
+- **Kontrole: najpierw problemy** (runda 21): lista sortowana błędy → ostrzeżenia → w porządku, a przełącznik
+  „tylko uwagi” chowa pozycje w porządku (wybór pamiętany w przeglądarce).
+- **Wycena projektu w raporcie PDF i CSV** (runda 21): sekcja „Wycena projektu (dokumentacji)” w raporcie mostu
+  i przepustu (kategoria, W%, fazy, dodatki, netto/VAT/brutto) i te same pozycje na końcu CSV — liczone tą samą
+  funkcją `designFee` co karta w wynikach.
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
   na średnich ekranach pasek przycisków przewija się zamiast chować przyciski.
 
@@ -209,6 +288,7 @@ rynkowe.** Wskaźniki zbrojenia i przekroje belek też są uproszczone — to na
 - `js/calc.js` — obliczenia (bez przeglądarki, testowalne w Node).
 - `js/elevation.js`, `js/section.js`, `js/view3d.js` — rysunki i 3D.
 - `js/culvert.js` (katalog przepustów Z1, dobór, ilości, kontrole), `js/culvertdraw.js` (rysunki i DXF przepustu),
+- `js/hydro.js` (hydraulika przepustu), `js/bridgehydro.js` (hydraulika mostu) — obie wg WR-M-12.
   `js/hydro.js` (hydraulika przepustu wg WR-M-12).
 - `js/model.js` — szablony, zapis, link.
 - `vendor/three/` — lokalna kopia Three.js r170 (licencja MIT).

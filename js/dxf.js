@@ -1,7 +1,7 @@
 // dxf.js — eksport rysunku do DXF (AutoCAD i inne programy CAD).
 // Format R12 (AC1009) — najprostszy, czyta go każdy CAD. Jednostki: metry, skala 1:1, bez przewyższenia.
 // Elewacja w punkcie (0,0) = lewy przyczółek na poziomie terenu; przekrój poprzeczny pod elewacją.
-import { geometry, round, CAP_W, SURFACING, steelDims, abutmentShape, pierShape } from './calc.js';
+import { geometry, round, CAP_W, SURFACING, steelDims, abutmentShape, pierShape, joints } from './calc.js';
 import { bands } from './section.js';
 import { culvertDXF } from './culvertdraw.js';
 
@@ -98,6 +98,19 @@ export function bridgeDXF(m) {
     rect('QM_KONSTR', x - p.foot.b / 2, p.footTop - p.foot.h, p.foot.b, p.foot.h);
     text('QM_OPIS', x, p.footTop - p.foot.h - 1.0, TH, `P${i + 1} ${p.card}`, 1);
   });
+  // łożyska i dylatacje (WR-M-71): opis nad balustradą przy każdej linii podpór, typ dylatacji na końcach
+  const jt = joints(m, g);
+  if (jt) {
+    g.supports.forEach(x => {
+      const fixed = Math.abs(x - jt.fixedX) < 1e-6;
+      const u = jt.mat.alpha * jt.mat.dt * Math.abs(x - jt.fixedX) * 1000 / 2;
+      text('QM_OPIS', x, lev(x) + 1.5, TH * 0.7, fixed ? 'łoż. nieprzesuwne' : `łoż. przesuwne ±${Math.round(u)} mm`, 1);
+    });
+    jt.ends.forEach(e => {
+      const xe = e.side === 'lewy' ? -de - 0.5 : g.L + de + 0.5;
+      text('QM_OPIS', xe, lev(e.side === 'lewy' ? 0 : g.L) - 0.6, TH * 0.7, `dylatacja ±${Math.round(e.u / 2)} mm: ${e.type.label}`, e.side === 'lewy' ? 2 : 0);
+    });
+  }
   // wymiary przęseł i opisy
   const yDim = Math.max(lev(0), lev(g.L)) + 2.5;
   g.spans.forEach((s, i) => dimH(g.supports[i], g.supports[i + 1], yDim, `${fmt(s)} m`, TH));

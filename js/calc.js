@@ -3,6 +3,18 @@
 import { unitCases, envelopeFor, firstFrequency } from './fe.js';
 import { interp } from './geo.js';
 import { culvertQuantities, culvertBreakdown, culvertChecks } from './culvert.js';
+import { bridgeHydraulics, bridgeHydroChecks } from './bridgehydro.js';
+import { expansionJoints, jointChecks } from './joints.js';
+import { bearingSchedule, bearingChecks } from './bearings.js';
+import { barrierChecks } from './barriers.js';
+import { accessChecks } from './access.js';
+
+// Hydraulika mostu wg WR-M-12 (null, gdy nie rzeka albo brak Q0,5%)
+export function bridgeHydro(m, g = geometry(m)) {
+  if (m.type === 'przepust' || (m.obstacle || {}).type !== 'rzeka') return null;
+  const piers = g.supports.slice(1, -1).map((x, i) => pierShape(m, g, i));
+  return bridgeHydraulics(m, g, abutmentShape(g, -1), abutmentShape(g, 1), piers);
+}
 
 // ---------- Typy mostów ----------
 // ratio = typowa smukłość L/h (rozpiętość / wysokość dźwigara), range = rozsądny zakres,
@@ -78,7 +90,9 @@ export function defaultModel() {
     pierForm: 'sciana',  // podpory pośrednie: 'sciana' (filar) albo 'slupy' (słupy z oczepem)
     culvert: { kind: 'auto', size: 'auto' },   // tylko typ „przepust”: rodzaj i wymiar z kart Z1 (auto = dobór)
     hydro: { Q: 0, H2: 0, H1max: 0, slope: 0.5, inlet: 'portal', road: 'LD' },   // hydraulika przepustu (WR-M-12, js/hydro.js)
+    bhydro: { Q: 0, hm: 0, hw: 0, soil: 'piasek_sr', river: 'nizinna', wings: 'rownolegle', ice: false },   // hydraulika mostu (WR-M-12, js/bridgehydro.js)
     found: { soil: 'katalog', pileL: 15 },   // posadowienie: 'katalog' = ławy jak w WR-M (piasek średni), 'slaby' = pale
+    joints: { fixed: 'auto' },   // punkt stały (łożyska nieprzesuwne) do doboru dylatacji, js/joints.js
     obstacle: { type: 'droga_as', center: 39, width: 14, clearance: 5.0 },
     prices: {},          // nadpisania cen: { beton: 2100, ... }
   };
@@ -330,6 +344,21 @@ export function pierWallPlan(p) {
 }
 
 // ---------- Ilości ----------
+// Odwodnienie pomostu wg WR-M-71 p. 10.2.2 (tekst sprawdzony 2026-12-21 w ~/kreator-mostow/zrodla/WR-M-71.txt):
+//  (7) rozstaw wpustów wzdłuż jezdni maks. 15 m albo 25 m zależnie od spadku podłużnego ścieku. W wytycznych OBA
+//      warunki zapisano „większym niż 2,0%” (literówka) — przyjęto 15 m przy spadku ≤ 2,0% (wolniejszy spływ)
+//      i 25 m przy spadku > 2,0%;
+//  (8) przy pochyleniu niwelety > 5% — po dwa wpusty przed urządzeniem dylatacyjnym od strony napływu wody
+//      (pochylenie dojazdów nieznane, przyjmujemy pochylenie niwelety na moście).
+// Wpusty po obu stronach jezdni (przy obu krawężnikach).
+export function deckDrainage(g) {
+  const slope = Math.abs(g.grade || 0);
+  const s = slope > 2.0 ? 25 : 15;
+  const perSide = Math.max(1, Math.ceil(g.L / s));
+  const extra = slope > 5 ? 2 : 0;
+  return { slope, s, perSide, extra, n: 2 * (perSide + extra) };
+}
+
 export function quantities(m) {
   const g = geometry(m);
   if (m.type === 'przepust') { const { s, q } = culvertQuantities(m, g); return { g, q, culvert: s }; }
@@ -397,7 +426,7 @@ export function quantities(m) {
   q.nawierzchnia_m2 = (g.carriageway + g.walk) * g.L;
   q.bariery_m = g.isFoot ? 0 : 2 * g.L;
   q.balustrady_m = 2 * g.L;
-  q.odwodnienie_szt = g.isFoot ? 0 : 2 * Math.max(1, Math.ceil(g.L / 15));
+  q.odwodnienie_szt = g.isFoot ? 0 : deckDrainage(g).n;
   q.ziemne_m3 = (q.fund_podpor_m3 + q.fund_przycz_m3) * 2.5;
   return { g, q, piles };
 }
@@ -881,7 +910,7 @@ export function envelope(m) {
   const MEdPos = Math.max(...whole.Mmax), MEdNeg = Math.min(...whole.Mmin);
   lastRes = {
     points: U.xs.map((X, i) => ({ X, max: whole.Mmax[i], min: whole.Mmin[i] })),
-    MEdPos, MEdNeg, Rmax: Array.from(whole.Rmax), loads: Ld, girder: G, section: sec, freq, indirect: ind,
+    MEdPos, MEdNeg, Rmax: Array.from(whole.Rmax), Rmin: Array.from(whole.Rmin), loads: Ld, girder: G, section: sec, freq, indirect: ind,
     perGirder: Math.max(G.MEdPos, -G.MEdNeg),
   };
   lastKey = key;
@@ -1014,6 +1043,16 @@ export function checks(m) {
     else if (g.isFoot && env.freq < 5) add('warn', `Częstotliwość drgań f₁ = ${f} Hz < 5 Hz — wg PN-EN 1990 zał. A2 trzeba sprawdzić komfort pieszych.`);
     else add('ok', `Częstotliwość drgań pionowych f₁ ≈ ${f} Hz.`);
   }
+  // hydraulika mostu nad rzeką (WR-M-12) — js/bridgehydro.js
+  bridgeHydroChecks(m, bridgeHydro(m, g)).forEach(c => out.push(c));
+  jointChecks(joints(m, g)).forEach(c => out.push(c));   // dylatacje wg WR-M-71 (js/joints.js)
+  bearingChecks(m, g, bearings(m, g)).forEach(c => out.push(c));   // łożyska wg WR-M-71 rozdz. 4 (js/bearings.js)
+  barrierChecks(m, g, g.L + 2 * abutmentShape(g, 1).deckEnd).forEach(c => out.push(c));   // bariery wg WR-M-71 12.2 (js/barriers.js)
+  accessChecks(m, g).forEach(c => out.push(c));   // schody i chodnik dla obsługi (js/access.js)
+  if (!g.isFoot) {
+    const d = deckDrainage(g);
+    out.push({ level: 'ok', text: `Odwodnienie: spadek podłużny ${String(round(d.slope, 2)).replace('.', ',')}% → wpusty co ≤ ${d.s} m przy obu krawężnikach, ${d.perSide} szt. na stronę${d.extra ? ' + po 2 przed dylatacją od strony napływu (pochylenie > 5%, 10.2.2 (8))' : ''} = ${d.n} szt. (WR-M-71 10.2.2 (7); w wytycznych oba warunki zapisano „> 2,0%” — przyjęto 15 m przy spadku ≤ 2,0%).` });
+  }
   return out;
 }
 
@@ -1026,4 +1065,15 @@ export const BENCHMARK = {
 
 export function fmtPLN(v) {
   return Math.round(v).toLocaleString('pl-PL') + ' zł';
+}
+
+// Dylatacje płyty pomostu wg WR-M-71 (js/joints.js): przemieszczenia końców od punktu stałego i typ zabezpieczenia
+export function joints(m, g = geometry(m)) {
+  return expansionJoints(m, g);
+}
+
+// Zestawienie łożysk w liniach podpór (js/bearings.js): reakcje z obwiedni MES, przesuwy od punktu stałego
+export function bearings(m, g = geometry(m)) {
+  if (m.type === 'przepust') return null;
+  return bearingSchedule(m, g, envelope(m), joints(m, g));
 }
