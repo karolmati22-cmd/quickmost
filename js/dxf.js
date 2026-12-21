@@ -3,6 +3,7 @@
 // Elewacja w punkcie (0,0) = lewy przyczółek na poziomie terenu; przekrój poprzeczny pod elewacją.
 import { geometry, round, CAP_W, SURFACING, steelDims, abutmentShape, pierShape } from './calc.js';
 import { bands } from './section.js';
+import { culvertDXF } from './culvertdraw.js';
 
 // warstwy: nazwa -> kolor AutoCAD (ACI)
 const LAYERS = { QM_KONSTR: 7, QM_TEREN: 34, QM_PRZESZKODA: 5, QM_WYMIARY: 1, QM_OPIS: 3 };
@@ -35,6 +36,16 @@ export function bridgeDXF(m) {
     line('QM_WYMIARY', x2, y - h * 0.6, x2, y + h * 0.6);
     text('QM_WYMIARY', (x1 + x2) / 2, y + h * 0.4, h, label, 1);
   };
+  // składanie pliku (nagłówek z warstwami + narysowane obiekty)
+  const finish = () => {
+    const head = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '6', '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', String(Object.keys(LAYERS).length)];
+    Object.entries(LAYERS).forEach(([name, color]) => head.push('0', 'LAYER', '2', name, '70', '0', '62', String(color), '6', 'CONTINUOUS'));
+    head.push('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
+    return [...head, ...out, '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n';
+  };
+  // przepust: własny rysunek (widok na wlot + przekrój podłużny)
+  if (m.type === 'przepust') { culvertDXF({ line, poly, rect, text, dimH }, m); return finish(); }
 
   // ---------- ELEWACJA ----------
   const TH = 0.5;                              // wysokość tekstu na elewacji (≈ 2,5 mm w skali 1:200)
@@ -135,10 +146,5 @@ export function bridgeDXF(m) {
   text('QM_OPIS', cx - B / 2, cy + 2.2, TS * 1.6, `Przekrój poprzeczny — ${g.isSlab ? `płyta h = ${fmt(g.h)} m` : `${g.n} dźwigary, h = ${fmt(g.h)} m`}`);
   text('QM_OPIS', x0, gMin - 4, TH, 'QuickMost — koncepcja, wymiary w metrach. Nie jest projektem budowlanym.');
 
-  // ---------- składanie pliku ----------
-  const head = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '6', '0', 'ENDSEC',
-    '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', String(Object.keys(LAYERS).length)];
-  Object.entries(LAYERS).forEach(([name, color]) => head.push('0', 'LAYER', '2', name, '70', '0', '62', String(color), '6', 'CONTINUOUS'));
-  head.push('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
-  return [...head, ...out, '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n';
+  return finish();
 }

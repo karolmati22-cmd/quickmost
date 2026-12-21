@@ -102,6 +102,9 @@ body.app { height: 100vh; overflow: hidden; display: flex; flex-direction: colum
 .span-in input { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; width: 100%; font-variant-numeric: tabular-nums; }
 .row2 { display: flex; gap: 6px; margin: 8px 0 12px; }
 body.is-foot .road-only { display: none; }
+/* przepust: bez przęseł, dźwigarów i oddziaływań mostu; pola przepustu tylko wtedy */
+body.is-culvert .bridge-only { display: none; }
+body:not(.is-culvert) .culvert-only { display: none; }
 body.no-obst .obst-only { display: none; }
 
 /* sekcje parametrów: nagłówek zwija i rozwija (zwykły <details>, działa też z klawiatury) */
@@ -168,6 +171,12 @@ body.no-obst .obst-only { display: none; }
 .cone-line { fill: none; stroke: #7d725d; stroke-width: .06; }
 .approach-slab { fill: none; stroke: #6f6a61; stroke-width: .05; stroke-dasharray: .3 .2; }
 .deck-slab { fill: #bfb9ae; stroke: #7d776d; stroke-width: .04; }
+/* przepust: wnętrze otworu, części ukryte w nasypie (linia przerywana), podsypka */
+.culvert-in { fill: #4d5359; }
+.culvert-t { fill: #fff; font-weight: 600; }
+.hidden-line { fill: none; stroke: #6f6a61; stroke-width: calc(var(--u, 0.1) * 1px); stroke-dasharray: calc(var(--u, 0.1) * 5px) calc(var(--u, 0.1) * 3px); }
+.bed { fill: #e3d3a8; stroke: #b9a67a; stroke-width: .02; }
+.plan-embank { fill: #a7bf7e; }
 .girder { fill: #d9d4ca; stroke: #8f8a80; stroke-width: .04; }
 .steel { fill: #3d6e8f; stroke: #24465c; stroke-width: .02; }
 .asphalt { fill: #44474b; }

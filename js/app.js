@@ -13,6 +13,7 @@ import { setupTender } from './tenderui.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D, orthoState, getTerrainStyle } from './view3d.js';
+import { CULVERTS, CULVERT_KINDS, culvertShape, culvertStatics } from './culvert.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -51,6 +52,10 @@ const obSel = $('[data-key="obstacle.type"]');
 Object.entries(C.OBSTACLES).forEach(([k, t]) => obSel.add(new Option(t.label, k)));
 const waterSel = $('[data-key="water.mode"]');
 Object.entries(C.WATER_MODES).forEach(([k, t]) => waterSel.add(new Option(t, k)));
+// przepust: rodzaj (karta Z1) i wymiar — lista wymiarów zależy od rodzaju, więc budujemy ją w syncForm
+const cvKind = $('#cvKind'), cvSize = $('#cvSize');
+cvKind.add(new Option('auto — najmniej betonu', 'auto'));
+Object.entries(CULVERT_KINDS).forEach(([k, t]) => cvKind.add(new Option(`${t.label} (${t.card})`, k)));
 
 // Dozwolone zakresy pól: [min, max, opis]. 0 w polach "auto" znaczy "dobierz automatycznie".
 const LIMITS = {
@@ -84,11 +89,36 @@ $$('[data-key]').forEach(inp => {
     if (key === 'obstacle.type') m.obstacle.clearance = C.OBSTACLES[v].clearance;
     if (key === 'type' && v === 'kladka') { m.lanes = 0; if (m.sidewalkL + m.sidewalkR < 2.5) m.sidewalkL = 3.5; }
     if (key === 'type' && v !== 'kladka' && m.lanes === 0) { m.lanes = 2; }
+    if (key === 'culvert.kind') m.culvert.size = 'auto';          // inny rodzaj = inne wymiary
+    if (key === 'type' && v === 'przepust' && model.type !== 'przepust') {
+      // przejście na przepust: niweleta mostu bywa za wysoka (naziom > hn max) — ustaw 1 m ziemi nad przepustem
+      const g = C.geometry(m), s = culvertShape(m, g);
+      if (s.hn < 0 || s.hn > s.it.hnMax) {
+        m.deckLevel = C.round(Math.max(1, s.top + 1.0 - (Number(m.grade) || 0) / 100 * s.xc), 1);
+        toast(`Przepust ${s.it.label}: niweleta ustawiona na ${String(m.deckLevel).replace('.', ',')} m (ok. 1 m ziemi nad przepustem).`);
+      }
+    }
     setModel(m);
   });
 });
 
 function syncForm() {
+  // przepust: lista wymiarów dla wybranego rodzaju (przed wpisaniem wartości do pól)
+  const isCulvert = model.type === 'przepust';
+  document.body.classList.toggle('is-culvert', isCulvert);
+  if (isCulvert) {
+    const kind = model.culvert.kind;
+    const list = CULVERTS.filter(c => !CULVERT_KINDS[kind] || c.kind === kind);
+    const key = kind + '|' + list.length;
+    if (cvSize.dataset.list !== key) {
+      cvSize.innerHTML = '';
+      cvSize.add(new Option('auto — dobór z kart', 'auto'));
+      list.forEach(c => cvSize.add(new Option(`${CULVERT_KINDS[kind] ? '' : CULVERT_KINDS[c.kind].card + ' '}${c.label}`, c.id)));
+      cvSize.dataset.list = key;
+    }
+    const s = culvertShape(model, C.geometry(model));
+    $('#cvHint').textContent = `(${s.kind.card}: ${s.it.label}, hn ≤ ${String(s.it.hnMax).replace('.', ',')} m)`;
+  }
   $$('[data-key]').forEach(inp => {
     const v = getPath(model, inp.dataset.key);
     inp.value = (inp.dataset.key === 'girderH' || inp.dataset.key === 'girderCount') && !v ? '' : v;
@@ -246,9 +276,12 @@ function renderResults(k, env, live) {
   const g = k.g;
   $('#costTotal').textContent = C.fmtPLN(k.total);
   $('#mtCost').textContent = k.total >= 1e6 ? `${fmt(k.total / 1e6, 1)} mln zł` : `${fmt(k.total / 1e3, 0)} tys. zł`;
-  $('#costPer').textContent = `${C.fmtPLN(k.perM2)} / m² pomostu · netto, z rezerwą 15%`;
+  const cv = k.culvert;   // przepust (albo undefined dla mostu)
+  $('#costPer').textContent = cv ? `${C.fmtPLN(k.total / cv.Lp)} / m długości przepustu · netto, z rezerwą 15%`
+    : `${C.fmtPLN(k.perM2)} / m² pomostu · netto, z rezerwą 15%`;
   const bm = g.isFoot ? C.BENCHMARK.foot : C.BENCHMARK.road;
-  $('#costBench').textContent = `Dla porównania ${bm.text}. Ten szacunek obejmuje sam obiekt — bez dojazdów, objazdu, rozbiórki i projektu.`;
+  $('#costBench').textContent = cv ? 'Szacunek obejmuje sam przepust z głowicami — bez nasypu drogi, nawierzchni, umocnień koryta, objazdu i projektu. Ceny prefabrykatów i podsypki są przyjęte (bez źródła) — wpisz własne.'
+    : `Dla porównania ${bm.text}. Ten szacunek obejmuje sam obiekt — bez dojazdów, objazdu, rozbiórki i projektu.`;
   // "Przesuń podporę. Zobacz, co się zmieni." — różnica względem stanu sprzed przeciągania
   const base = hist[hIdx] ? C.costs(hist[hIdx]).total : k.total;
   const diff = k.total - (live ? base : (prevTotal ?? k.total));
@@ -259,7 +292,11 @@ function renderResults(k, env, live) {
   } else { d.textContent = ''; d.className = 'delta'; }
   if (!live) prevTotal = k.total;
 
-  const kp = [
+  const kp = cv ? [
+    ['Światło', `${cv.it.label}`], ['Długość', `${fmt(cv.Lp, 2)} m`], ['Naziom hn', `${fmt(cv.hn)} m`],
+    ['Beton monolit.', `${fmt(k.q.beton_m3, 1)} m³`], ['Stal zbr.', `${fmt(k.q.stal_zbr_kg / 1000, 1)} t`],
+    cv.kind.precast ? ['Prefabrykaty', `${cv.nElem} szt.`] : ['Karta', cv.kind.card],
+  ] : [
     ['Długość', `${fmt(g.L, 1)} m`], ['Szerokość', `${fmt(g.B)} m`], ['Pow. pomostu', `${fmt(g.B * g.L, 0)} m²`],
     ['Beton', `${fmt(k.q.beton_m3, 0)} m³`], ['Stal zbr.', `${fmt(k.q.stal_zbr_kg / 1000, 1)} t`],
     k.q.stal_konstr_kg > 0 ? ['Stal konstr.', `${fmt(k.q.stal_konstr_kg / 1000, 1)} t`] : ['Prefabrykaty', `${fmt(k.q.prefabr_m3, 0)} m³`],
@@ -275,6 +312,46 @@ function renderResults(k, env, live) {
   badge.className = 'badge' + (nErr ? ' err' : nWarn ? ' warn' : '');
   badge.title = nErr + nWarn ? `${nErr} błędów, ${nWarn} ostrzeżeń` : '';
 
+  if (cv) renderCulvertStatics(); else renderBridgeStatics(env, g);
+  $('#costChart').innerHTML = costChartHTML(C.costBreakdown(model));
+  $('#fee').innerHTML = feeHTML(model, k, g);
+  wireFee($('#fee'), () => model, m => setModel(m));
+
+  const rows = k.rows.map(r => `<tr>
+      <td>${r.label}</td>
+      <td class="num">${fmt(r.qty, r.unit === 'kg' ? 0 : 1)} ${r.unit}</td>
+      <td class="num"><input class="price${r.custom ? ' custom' : ''}" data-price="${r.key}" type="number" step="any" value="${r.price}" title="Cena za ${r.unit} — wpisz własną"></td>
+      <td class="num">${C.fmtPLN(r.value)}</td></tr>
+      <tr><td colspan="4" class="ref">porównanie: ${r.ref}</td></tr>`).join('');
+  $('#boq').innerHTML = `<thead><tr><th>Pozycja</th><th>Ilość</th><th>zł/j.m.</th><th>Wartość</th></tr></thead><tbody>${rows}
+    <tr class="sumrow"><td colspan="3">Rezerwa 15% (projekt, zaplecze, ruch zastępczy, nieprzewidziane)</td><td class="num">${C.fmtPLN(k.reserve)}</td></tr>
+    <tr class="sumrow total"><td colspan="3">Razem netto</td><td class="num">${C.fmtPLN(k.total)}</td></tr></tbody>`;
+  $$('[data-price]').forEach(inp => inp.addEventListener('change', () => {
+    const m = clone(model);
+    const v = Number(inp.value);
+    if (inp.value === '' || !Number.isFinite(v)) delete m.prices[inp.dataset.price];
+    else m.prices[inp.dataset.price] = v;
+    setModel(m);
+  }));
+}
+
+// Statyka przepustu: wartości z tablic katalogu (QuickMost nie liczy przepustu MES)
+function renderCulvertStatics() {
+  const st = culvertStatics(model, C.geometry(model)), s = st.s, it = s.it;
+  const pct = u => Math.round(u * 100) + '%';
+  const ucls = u => (u > 1 ? 'err' : u > 0.85 ? 'warn' : 'ok');
+  $('#statics').innerHTML = `
+    <div class="st-sub">${s.kind.label} ${it.label} — karta ${s.kind.card}</div>
+    <div class="st-row"><span>Grubość ścianki G</span><b>${fmt(it.G)} m</b></div>
+    <div class="st-row"><span>Naziom hn / dopuszczalny</span><b>${fmt(s.hn)} / ${fmt(it.hnMax)} m</b></div>
+    <div class="st-row"><span>Wykorzystanie naziomu hn / hn max</span><b><i class="u ${ucls(st.util)}">${pct(Math.max(0, st.util))}</i></b></div>
+    <div class="st-sub">Momenty obliczeniowe na 1 m (Tab. ${st.tab})</div>
+    ${st.moments.map(x => `<div class="st-row"><span>${x.name}</span><b>${x.value} kNm/m</b></div>`).join('')}
+    <div class="st-row"><span>Zbrojenie (karta)</span><b>${it.rebar} kg/m³</b></div>
+    <p class="hint">Wartości z katalogu WR-M-21-1, zeszyt Z1 (klasa obciążenia I, beton C40/50, zasypka φ = 32°, γ = 19 kN/m³). Katalog sprawdził nośność dla naziomu do hn max — QuickMost porównuje tylko naziom i nie liczy przepustu MES. ${it.M.length > 1 ? 'M1, M2, M3 — przekroje jak na rys. Z1-5 katalogu.' : ''}</p>`;
+}
+
+function renderBridgeStatics(env, g) {
   const L = env.loads, G = env.girder;
   const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
   const pct = u => Math.round(u * 100) + '%';
@@ -299,27 +376,6 @@ function renderResults(k, env, live) {
     <div class="st-row"><span>Ugięcie od ruchu (max) ${H('defl')}</span><b>${worst && Number.isFinite(worst.ratio) ? `${fmt(worst.y * 1000, 0)} mm = L/${Math.round(worst.ratio)}` : '—'}</b></div>
     <div class="st-row"><span>Częstotliwość drgań f<sub>1</sub> ${H('freq')}</span><b>${Number.isFinite(env.freq) ? fmt(env.freq, 2) + ' Hz' : '—'}</b></div>
     <p class="hint">${L.phased ? `Fazy budowy: belki i płyta (g₁ = ${fmt(L.g1, 1)} kN/m) jako przęsła swobodne, wyposażenie (g₂ = ${fmt(L.g2, 1)} kN/m) i ruch na belce ciągłej. ` : ''}${L.qNote}. Belka ciągła liczona MES, obciążenia ruchome ustawiane w najgorszych miejscach, kombinacja 1,35·g + 1,35·q. ${g.isSlab ? 'Płyta liczona pasmem 1 m; tandem rozłożony na szerokość pasa umownego (~3 m). ' : 'Rozdział na dźwigary metodą Courbona (sztywny pomost). '}${model.spans.length > 1 ? 'Osiadanie (γ = 1,2, każda podpora osobno) i różnica temperatur góra–dół (PN-EN 1991-1-5, γ·ψ₀ = 0,9) dodane do obwiedni. ' : ''}Nośność bardzo uproszczona; bez skurczu, pełzania i zmęczenia.</p>`;
-
-  $('#costChart').innerHTML = costChartHTML(C.costBreakdown(model));
-  $('#fee').innerHTML = feeHTML(model, k, g);
-  wireFee($('#fee'), () => model, m => setModel(m));
-
-  const rows = k.rows.map(r => `<tr>
-      <td>${r.label}</td>
-      <td class="num">${fmt(r.qty, r.unit === 'kg' ? 0 : 1)} ${r.unit}</td>
-      <td class="num"><input class="price${r.custom ? ' custom' : ''}" data-price="${r.key}" type="number" step="any" value="${r.price}" title="Cena za ${r.unit} — wpisz własną"></td>
-      <td class="num">${C.fmtPLN(r.value)}</td></tr>
-      <tr><td colspan="4" class="ref">porównanie: ${r.ref}</td></tr>`).join('');
-  $('#boq').innerHTML = `<thead><tr><th>Pozycja</th><th>Ilość</th><th>zł/j.m.</th><th>Wartość</th></tr></thead><tbody>${rows}
-    <tr class="sumrow"><td colspan="3">Rezerwa 15% (projekt, zaplecze, ruch zastępczy, nieprzewidziane)</td><td class="num">${C.fmtPLN(k.reserve)}</td></tr>
-    <tr class="sumrow total"><td colspan="3">Razem netto</td><td class="num">${C.fmtPLN(k.total)}</td></tr></tbody>`;
-  $$('[data-price]').forEach(inp => inp.addEventListener('change', () => {
-    const m = clone(model);
-    const v = Number(inp.value);
-    if (inp.value === '' || !Number.isFinite(v)) delete m.prices[inp.dataset.price];
-    else m.prices[inp.dataset.price] = v;
-    setModel(m);
-  }));
 }
 // „Moje ceny”: zestaw własnych cen zapamiętany w przeglądarce, do wstawiania w kolejnych projektach
 const MYP = 'quickmost.myprices';

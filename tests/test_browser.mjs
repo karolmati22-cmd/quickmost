@@ -71,7 +71,7 @@ const s1 = await page.textContent('#dSpans');
 const t1 = await page.textContent('#dTotal');
 ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
 ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
-ok('landing: 5 kart szablonów', (await page.locator('.tpl-card').count()) === 5);
+ok('landing: 6 kart szablonów (z przepustem)', (await page.locator('.tpl-card').count()) === 6);
 await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
 
 // ---------- Edytor ----------
@@ -247,6 +247,34 @@ await page.keyboard.press('Escape');
 
 // wykres kosztów
 ok('wykres kosztów: 5 części', (await page.locator('#costChart li').count()) === 5);
+
+// przepust z kart WR-M Z1 (runda 19)
+await page.click('#btnTemplates');
+await page.click('[data-tpl="przepust"]');
+await page.waitForTimeout(600);
+ok('przepust: szablon wczytany, pola mostu ukryte, pola przepustu widoczne',
+  await page.evaluate(() => window.__qm.model.type === 'przepust' && document.body.classList.contains('is-culvert'))
+  && !(await page.isVisible('#addSpan')) && await page.isVisible('#cvSize') && !(await page.isVisible('[data-key="girderH"]')));
+ok('przepust: widok na wlot (otwór + głowica) i przekrój podłużny',
+  (await page.locator('#elev .culvert-in').count()) === 1 && (await page.locator('#sect .culvert-in').count()) === 1 && (await page.locator('#elev .hidden-line').count()) > 1);
+ok('przepust: wymiar dobrany z kart (Z1-3 2,0 × 1,5)', ((await page.textContent('#cvHint')) || '').includes('Z1-3: 2,0 × 1,5'), await page.textContent('#cvHint'));
+ok('przepust: wykres kosztów 5 części, bez błędów w kontrolach', (await page.locator('#costChart li').count()) === 5 && (await page.locator('#checks li.err').count()) === 0);
+await page.click('[data-rtab="statics"]');
+ok('przepust: statyka z tablicy Z1-10 (M −100/+75)', ((await page.textContent('#statics')) || '').includes('Tab. Z1-10') && (await page.textContent('#statics')).includes('−100/+75'));
+await page.click('[data-rtab="checks"]');
+const cd0 = await page.evaluate(() => window.__qm.model.deckLevel);
+await dragHandle('#elev [data-handle="cdeck"]', 0, -60);
+const cd1 = await page.evaluate(() => window.__qm.model.deckLevel);
+ok('przepust: przeciągnięcie niwelety podnosi drogę', cd1 > cd0, `${cd0} -> ${cd1}`);
+await page.selectOption('#cvSize', 'skrzynkowy-1x1');
+await page.waitForTimeout(300);
+ok('przepust: ręcznie za mały wymiar -> błąd światła', ((await page.textContent('#checks')) || '').includes('Światło 1 m < szerokość przeszkody'));
+await page.selectOption('#cvKind', 'ramowy');
+await page.waitForTimeout(300);
+ok('przepust: zmiana rodzaju na ramę -> wymiar wraca do „auto”', await page.evaluate(() => window.__qm.model.culvert.kind === 'ramowy' && window.__qm.model.culvert.size === 'auto'));
+const dxfC = await page.evaluate(async () => (await import('/js/dxf.js')).bridgeDXF(window.__qm.model));
+ok('przepust: DXF bez NaN', dxfC.includes('Przekr') && !/NaN|undefined/.test(dxfC));
+await page.screenshot({ path: OUT + 'app_przepust.png' });
 
 // most płytowy z szablonu
 await page.click('#btnTemplates');

@@ -65,12 +65,18 @@
     <label class="f">Typ konstrukcji <span class="help" data-help="type" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
       <select data-key="type"></select>
     </label>
+    <div class="culvert-only">
+      <label class="f">Rodzaj przepustu <span class="help" data-help="culvert" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
+        <select data-key="culvert.kind" id="cvKind"></select>
+      </label>
+      <label class="f">Wymiar w świetle <span class="hint" id="cvHint"></span><select data-key="culvert.size" id="cvSize"></select></label>
+    </div>
 
     <label class="f">Kąt skosu [°] <span class="help" data-help="skew" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = most prosty</span><input type="number" step="1" min="0" max="45" data-key="skew"></label>
     </div>
     </details>
 
-    <details class="sec" open data-sec="spans">
+    <details class="sec bridge-only" open data-sec="spans">
     <summary>Przęsła i podpory <span class="help" data-help="spans" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
     <div class="sec-b">
     <p class="hint sec-note">Długości wpisz tutaj albo przeciągnij podpory na rysunku.</p>
@@ -88,11 +94,11 @@
     <details class="sec" open data-sec="height">
     <summary>Wysokość i ustrój</summary>
     <div class="sec-b">
-    <label class="f">Niweleta na lewym przyczółku [m] <span class="help" data-help="deckLevel" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="1" data-key="deckLevel"></label>
+    <label class="f"><span class="bridge-only">Niweleta na lewym przyczółku [m]</span><span class="culvert-only">Niweleta drogi [m]</span> <span class="help" data-help="deckLevel" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="1" data-key="deckLevel"></label>
     <label class="f">Spadek podłużny [%] <span class="help" data-help="grade" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">+ w górę w prawo</span><input type="number" step="0.1" min="-8" max="8" data-key="grade"></label>
-    <label class="f">Wysokość dźwigarów h [m] <span class="help" data-help="girderH" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoH"></span><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></label>
-    <label class="f girders-only">Liczba dźwigarów <span class="help" data-help="girderCount" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoN"></span><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></label>
-    <label class="f girders-only">Grubość płyty [m] <span class="help" data-help="slabThk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.01" min="0.15" data-key="slabThk"></label>
+    <label class="f bridge-only">Wysokość dźwigarów h [m] <span class="help" data-help="girderH" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoH"></span><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></label>
+    <label class="f girders-only bridge-only">Liczba dźwigarów <span class="help" data-help="girderCount" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoN"></span><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></label>
+    <label class="f girders-only bridge-only">Grubość płyty [m] <span class="help" data-help="slabThk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.01" min="0.15" data-key="slabThk"></label>
     </div>
     </details>
 
@@ -125,7 +131,7 @@
     </div>
     </details>
 
-    <details class="sec" open data-sec="loads">
+    <details class="sec bridge-only" open data-sec="loads">
     <summary>Oddziaływania</summary>
     <div class="sec-b">
     <label class="f">Osiadanie podpory [mm] <span class="help" data-help="settlement" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">każda podpora osobno</span><input type="number" step="1" min="0" max="100" data-key="settlement"></label>
@@ -137,9 +143,9 @@
     <div class="card elev">
       <div class="card-h">
         <span class="mini-seg" role="tablist" aria-label="Rysunek">
-          <button class="mini-b active" data-draw="elev">Elewacja</button><button class="mini-b" data-draw="plan">Rzut z góry</button>
+          <button class="mini-b active" data-draw="elev"><span class="bridge-only">Elewacja</span><span class="culvert-only">Widok na wlot</span></button><button class="mini-b" data-draw="plan">Rzut z góry</button>
         </span>
-        <label class="chk elev-only"><input type="checkbox" id="showMoments" checked> momenty</label>
+        <label class="chk elev-only bridge-only"><input type="checkbox" id="showMoments" checked> momenty</label>
         <span class="hint">Shift = bez przyciągania</span>
       </div>
       <svg id="elev" class="drawing"></svg>
@@ -147,7 +153,7 @@
     </div>
     <div class="bottom">
       <div class="card sect">
-        <div class="card-h"><span>Przekrój poprzeczny</span></div>
+        <div class="card-h"><span class="bridge-only">Przekrój poprzeczny</span><span class="culvert-only">Przekrój podłużny (jak karta Z1-1)</span></div>
         <svg id="sect" class="drawing"></svg>
       </div>
       <div class="card v3d">
@@ -185,7 +191,8 @@
     </section>
 
     <section class="rpane" data-rpane="statics" role="tabpanel">
-    <p class="pane-note">Belka ciągła na podporach z modelu: obciążenia, obwiednie momentów, wytężenie dźwigara skrajnego i ugięcia.</p>
+    <p class="pane-note bridge-only">Belka ciągła na podporach z modelu: obciążenia, obwiednie momentów, wytężenie dźwigara skrajnego i ugięcia.</p>
+    <p class="pane-note culvert-only">Przepust z katalogu WR-M-21-1: naziom względem karty i momenty z tablic katalogu.</p>
     <div id="statics" class="statics"></div>
     </section>
 

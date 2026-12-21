@@ -5,6 +5,7 @@ import { bands } from './section.js';
 import { metresPerPx } from './elevation.js';
 import { to3857 } from './site.js';
 import { ROAD_W } from './osm.js';
+import { renderCulvertPlan } from './culvertdraw.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -33,6 +34,7 @@ function frameFor(m, g, margin) {
 }
 
 export function renderPlan(svg, m) {
+  if (m.type === 'przepust') return renderCulvertPlan(svg, m);
   const g = geometry(m);
   svg.innerHTML = '';
   const margin = Math.max(25, g.L * 0.12);

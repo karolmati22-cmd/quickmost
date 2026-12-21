@@ -1,6 +1,8 @@
 // elevation.js — widok z boku (SVG) z uchwytami do przeciągania + wykres momentów.
 // Rysunek jest modelem: przeciągnięcie podpory zmienia rozpiętości przęseł w projekcie.
 import { geometry, round, abutmentShape, pierShape } from './calc.js';
+import { culvertShape } from './culvert.js';
+import { renderCulvertElevation } from './culvertdraw.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -50,6 +52,11 @@ export function setupElevation(svg, getModel, onChange, opts = {}) {
       grade = Math.max(-8, Math.min(8, grade));
       m.grade = round(grade, 2);
       m.deckLevel = round(drag.kind === 'deckL' ? newLeft : newRight - grade / 100 * g.L, 2);
+    } else if (drag.kind === 'cdeck') {
+      // przepust: przeciągamy niweletę nad przepustem (spadek zostaje)
+      const xc = culvertShape(m, geometry(m)).xc;
+      const y = Math.max(1, Math.min(60, snap(p.y, ev, 0.1)));
+      m.deckLevel = round(y - (Number(m.grade) || 0) / 100 * xc, 2);
     } else if (drag.kind === 'obstacle') {
       m.obstacle.center = round(snap(p.x, ev), 2);
     }
@@ -82,6 +89,7 @@ export function verticalExaggeration(w, hModel) {
 }
 
 export function renderElevation(svg, m, env, { showMoments = true, interactive = true } = {}) {
+  if (m.type === 'przepust') return renderCulvertElevation(svg, m, { interactive });
   const g = geometry(m);
   svg.innerHTML = '';
   const pad = 8;

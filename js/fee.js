@@ -8,6 +8,9 @@
 //  załącznik, cz. III (obiekty inżynierskie) i cz. II.B (budownictwo drogowe) — zakresy W%.
 // Rozporządzenie służy zamawiającemu do oszacowania wartości zamówienia; oferty projektantów bywają niższe lub wyższe.
 
+import { geometry } from './calc.js';
+import { pickCulvert } from './culvert.js';
+
 export const FEE_ACT = 'rozp. MRiT z 20.12.2021 (Dz.U. 2021 poz. 2458)';
 
 export const FEE_CATS = {
@@ -48,6 +51,12 @@ export function defaultFee() {
 //  jedno przęsło = belka swobodnie podparta (statycznie wyznaczalna) -> I; kilka przęseł ciągłych -> II;
 //  wiadukt nad drogą o wysokości ≥ 8 m -> III.
 export function autoCategory(m, g) {
+  if (m.type === 'przepust') {
+    // rama Z1-5 jest statycznie niewyznaczalna (kat. II wymienia mosty ramowe); prefabrykowany przepust — założenie
+    const it = pickCulvert(m, g || geometry(m));
+    return it.kind === 'ramowy' ? { cat: 'II', why: 'mały most ramowy (rama monolityczna, statycznie niewyznaczalna)' }
+      : { cat: 'I', why: 'przepust prefabrykowany z katalogu — przyjęto kat. I; sprawdź klasyfikację w załączniku rozporządzenia' };
+  }
   const n = m.spans.length;
   // wysokość obiektu: niweleta nad najniższym terenem pod mostem (próbki co ~1/40 długości)
   let h = m.deckLevel;

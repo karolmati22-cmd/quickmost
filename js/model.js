@@ -1,5 +1,6 @@
 // model.js — szablony mostów, zapis/odczyt projektu (przeglądarka, plik, link).
 import { defaultModel } from './calc.js';
+import { CULVERTS, CULVERT_KINDS } from './culvert.js';
 
 export const TEMPLATES = [
   {
@@ -17,6 +18,14 @@ export const TEMPLATES = [
     model: { name: 'Most płytowy nad rowem', type: 'plytowy', spans: [10], deckLevel: 3.0, lanes: 2, laneWidth: 3.0, shoulder: 0.5,
       sidewalkL: 2.0, sidewalkR: 0, slabThk: 0.22, girderCount: 0, girderH: 0,
       obstacle: { type: 'rzeka', center: 5, width: 4, clearance: 1.0 }, prices: {} },
+  },
+  {
+    id: 'przepust',
+    title: 'Przepust pod drogą gminną',
+    desc: 'Potok 2 m: prefabrykowany przepust dobrany z kart WR-M Z1, dwa pasy po 3 m, nasyp 1:1,5.',
+    model: { name: 'Przepust pod drogą gminną', type: 'przepust', spans: [10], deckLevel: 3.5, lanes: 2, laneWidth: 3.0, shoulder: 0.5,
+      sidewalkL: 0, sidewalkR: 0, slabThk: 0.22, girderCount: 0, girderH: 0, culvert: { kind: 'auto', size: 'auto' },
+      obstacle: { type: 'rzeka', center: 5, width: 2, clearance: 1.0 }, prices: {} },
   },
   {
     id: 'gminny',
@@ -58,7 +67,9 @@ export function normalize(m) {
   const out = { ...d, ...m };
   for (const k in RANGES) out[k] = num(out[k], d[k], RANGES[k]);
   out.lanes = Math.round(out.lanes); out.girderCount = Math.round(out.girderCount);
-  if (!['plytowy', 'zelbet', 'sprezony', 'zespolony', 'kladka'].includes(out.type)) out.type = d.type;
+  if (!['plytowy', 'zelbet', 'sprezony', 'zespolony', 'kladka', 'przepust'].includes(out.type)) out.type = d.type;
+  const cv = m.culvert || {};
+  out.culvert = { kind: CULVERT_KINDS[cv.kind] ? cv.kind : 'auto', size: CULVERTS.some(c => c.id === cv.size) ? cv.size : 'auto' };
   if (!['sciana', 'slupy'].includes(out.pierForm)) out.pierForm = 'sciana';
   out.name = String(out.name || d.name).slice(0, 80);
   const ob = { ...d.obstacle, ...(m.obstacle || {}) };

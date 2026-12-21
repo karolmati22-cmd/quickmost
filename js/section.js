@@ -1,6 +1,7 @@
 // section.js — przekrój poprzeczny pomostu (SVG) z wymiarami.
 import { geometry, round, CAP_W, SURFACING, steelDims } from './calc.js';
 import { metresPerPx } from './elevation.js';
+import { renderCulvertSection } from './culvertdraw.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -27,6 +28,7 @@ export function bands(m) {
 }
 
 export function renderSection(svg, m) {
+  if (m.type === 'przepust') return renderCulvertSection(svg, m);
   const g = geometry(m);
   svg.innerHTML = '';
   const B = g.B;

@@ -130,6 +130,16 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   tylko „Raport PDF”. Lewy panel w zwijanych sekcjach `<details>` (stan zapamiętany w `localStorage`, klucz
   `qm-closed-secs`). Prawy panel: koszt i wskaźniki zawsze na górze, pod nimi zakładki Kontrole (z licznikiem ostrzeżeń
   i błędów) / Koszt / Projekt / Statyka. Ikony to własne SVG (jedna grubość linii), nie znaki Unicode.
+- **Przepust zamiast mostu** (runda 19, typ „Przepust / mały most (WR-M Z1)”, `js/culvert.js`, `js/culvertdraw.js`):
+  katalog WR-M-21-1, zeszyt Z1 (przeszkody 0,8–5 m szerokości, do 4 m wysokości, klasa obciążenia I, C40/50) —
+  karty Z1-2 okrągłe (s. 34), Z1-3 skrzynkowe (s. 35), Z1-4 dwudzielne 2 × U (s. 36), Z1-5 małe mosty ramowe (s. 37),
+  momenty z Tab. Z1-9…Z1-12 (s. 30); dane przepisane z tekstu i obrazów stron 2026-12-21, razem 29 pozycji.
+  „Auto” wybiera pozycję z najmniejszą ilością betonu na metr, która ma dość światła (szerokość przeszkody, wymagany
+  prześwit) i naziom hn ≤ hn max z karty. Długość = korona drogi + skarpy 1:1,5 do głowic, prefabrykaty w pełnych
+  elementach 0,99 m. Rysunki: widok na wlot (części w nasypie przerywaną), przekrój podłużny jak karta Z1-1, rzut
+  schematyczny, 3D, DXF, raport. **Przyjęte bez źródła** (`CULVERT_ASSUMED`): głowice gr. 0,40 m, szersze o 0,75 m,
+  podsypka 0,30 m, dno 0,30 m pod dnem cieku, ceny prefabrykatów i podsypki. Bez hydrauliki (następna runda: Q1%).
+  Most nad ciekiem ≤ 5 m dostaje podpowiedź „porównaj z przepustem” (diagram doboru WR-M-21-1, 1–5 m → Z1).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
   na średnich ekranach pasek przycisków przewija się zamiast chować przyciski.
 
@@ -171,6 +181,7 @@ rynkowe.** Wskaźniki zbrojenia i przekroje belek też są uproszczone — to na
 - `app.html` + `js/app.js` — edytor.
 - `js/calc.js` — obliczenia (bez przeglądarki, testowalne w Node).
 - `js/elevation.js`, `js/section.js`, `js/view3d.js` — rysunki i 3D.
+- `js/culvert.js` (katalog przepustów Z1, dobór, ilości, kontrole), `js/culvertdraw.js` (rysunki i DXF przepustu).
 - `js/model.js` — szablony, zapis, link.
 - `vendor/three/` — lokalna kopia Three.js r170 (licencja MIT).
 - `vendor/leaflet/` — lokalna kopia Leaflet 1.9.4 (mapa, licencja BSD-2).

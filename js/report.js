@@ -7,6 +7,7 @@ import { renderSection } from './section.js';
 import { costChartHTML } from './chart.js';
 import { siteMapUrls } from './site.js';
 import { renderPlan } from './plan.js';
+import { culvertStatics } from './culvert.js';
 
 const fmt = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -38,6 +39,7 @@ export function buildReport(container, m, png3d) {
   const k = C.costs(m);
   const env = C.envelope(m);
   const ch = C.checks(m);
+  if (k.culvert) return buildCulvertReport(container, m, png3d, g, k, ch);
   const G = env.girder, L = env.loads;
   const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
   const ob = m.obstacle;
@@ -113,6 +115,69 @@ export function buildReport(container, m, png3d) {
   <div class="cost-chart r-chart">${costChartHTML(C.costBreakdown(m))}</div>
   `;
   renderElevation(container.querySelector('.r-elev'), m, env, { showMoments: true, interactive: false });
+  renderSection(container.querySelector('.r-sect'), m);
+  renderPlan(container.querySelector('.r-plan'), m);
+}
+
+// Raport przepustu: te same sekcje, ale parametry i statyka z kart katalogu WR-M-21-1 (zeszyt Z1)
+function buildCulvertReport(container, m, png3d, g, k, ch) {
+  const st = culvertStatics(m, g), s = st.s, it = s.it, ob = m.obstacle;
+  const row = (a, b) => `<tr><td>${a}</td><td class="num">${b}</td></tr>`;
+  const today = new Date().toLocaleDateString('pl-PL');
+  container.innerHTML = `
+  <header class="r-head">
+    <div><b>QuickMost</b> · koncepcja przepustu</div>
+    <div>${today}</div>
+  </header>
+  <h1>${esc(m.name)}</h1>
+  <p class="r-note">Wstępna koncepcja z narzędzia QuickMost. Wyniki uproszczone — nie zastępują projektu budowlanego ani kosztorysu.</p>
+
+  <h2>Parametry</h2>
+  <table class="r-tab two">
+    ${row('Typ obiektu', `${s.kind.label} wg karty ${s.kind.card} (WR-M-21-1, zeszyt Z1, s. ${s.kind.page})${s.auto ? ', dobrany automatycznie' : ''}`)}
+    ${row('Światło B × H', `${it.label}, grubość ścianki G = ${fmt(it.G)} m`)}
+    ${row('Długość przepustu', `${fmt(s.Lp)} m${s.nElem ? ` (${s.nElem} prefabrykatów po 0,99 m)` : ''}`)}
+    ${row('Naziom hn (od nawierzchni do wierzchu)', `${fmt(s.hn)} m, dopuszczalny ${fmt(it.hnMax)} m`)}
+    ${row('Korona drogi', `${fmt(g.B)} m${m.lanes ? ` (${m.lanes} × ${fmt(m.laneWidth)} m, opaski ${fmt(m.shoulder)} m)` : ''}, skarpy 1:1,5`)}
+    ${row('Niweleta nad przepustem / dno w świetle', `${fmt(s.deck)} / ${fmt(s.invert)} m`)}
+    ${row('Przeszkoda', ob.type === 'brak' ? 'brak' : `${C.OBSTACLES[ob.type].label}, szer. ${fmt(ob.width, 1)} m, wymagany prześwit ${fmt(ob.clearance, 2)} m`)}
+  </table>
+  ${m.site ? '<p class="r-small">Teren z Geoportalu: dno przepustu przyjęte z wysokości terenu w osi cieku.</p>' : ''}
+
+  <h2>Widok na wlot</h2>
+  <svg class="r-elev drawing"></svg>
+  <div class="r-row">
+    <div class="r-col"><h2>Przekrój podłużny</h2><svg class="r-sect drawing"></svg></div>
+    <div class="r-col"><h2>Model 3D</h2>${png3d ? `<img class="r-3d" src="${png3d}" alt="Widok 3D">` : '<p class="r-small">Brak obrazu — przełącz widok na „3D” lub „Rysunek + 3D” i wygeneruj raport ponownie.</p>'}</div>
+  </div>
+  <h2>Rzut z góry</h2>
+  <svg class="r-plan drawing"></svg>
+
+  <h2>Kontrole</h2>
+  <ul class="checks r-checks">${ch.map(c => `<li class="${c.level}">${esc(c.text)}</li>`).join('')}</ul>
+
+  <h2>Statyka (z katalogu)</h2>
+  <table class="r-tab two">
+    ${st.moments.map(x => row(`Moment obliczeniowy ${x.name} (Tab. ${st.tab})`, `${x.value} kNm/m`)).join('')}
+    ${row('Wykorzystanie naziomu hn / hn max', `${Math.round(Math.max(0, st.util) * 100)}%`)}
+    ${row('Zbrojenie wg karty', `${it.rebar} kg/m³${it.footRebar ? `, ławy ${it.footRebar} kg/m³` : ''}`)}
+  </table>
+  <p class="r-small">Wartości z katalogu WR-M-21-1, zeszyt Z1: klasa obciążenia I, beton C40/50, stal fyk = 500 MPa. QuickMost nie liczy przepustu MES — sprawdza naziom względem karty. Światło dobrane z szerokości cieku i wymaganego prześwitu, bez obliczeń hydraulicznych. Przyjęte (bez źródła): głowice gr. 0,40 m, podsypka 0,30 m, dno 0,30 m pod dnem cieku.</p>
+
+  <h2>Zestawienie i szacunek kosztów (netto)</h2>
+  <table class="r-tab boq">
+    <thead><tr><th>Pozycja</th><th class="num">Ilość</th><th class="num">Cena jedn.</th><th class="num">Wartość</th></tr></thead>
+    <tbody>
+    ${k.rows.map(r => `<tr><td>${r.label}${r.custom ? ' *' : ''}</td><td class="num">${fmt(r.qty, r.unit === 'kg' ? 0 : 1)} ${r.unit}</td><td class="num">${fmt(r.price, 2)} zł</td><td class="num">${C.fmtPLN(r.value)}</td></tr>`).join('')}
+    <tr class="sumrow"><td colspan="3">Rezerwa 15%</td><td class="num">${C.fmtPLN(k.reserve)}</td></tr>
+    <tr class="sumrow total"><td colspan="3">Razem netto (${C.fmtPLN(k.total / s.Lp)} / m przepustu)</td><td class="num">${C.fmtPLN(k.total)}</td></tr>
+    </tbody>
+  </table>
+  <p class="r-small">Ceny jednostkowe z robocizną to założenia orientacyjne${k.rows.some(r => r.custom) ? '; * = cena wpisana przez użytkownika' : ''}. Szacunek obejmuje sam przepust z głowicami — bez nasypu drogi, nawierzchni, umocnień koryta i objazdu.</p>
+  <h2>Z czego składa się koszt</h2>
+  <div class="cost-chart r-chart">${costChartHTML(C.costBreakdown(m))}</div>
+  `;
+  renderElevation(container.querySelector('.r-elev'), m, null, { interactive: false });
   renderSection(container.querySelector('.r-sect'), m);
   renderPlan(container.querySelector('.r-plan'), m);
 }

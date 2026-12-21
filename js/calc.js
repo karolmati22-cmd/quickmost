@@ -2,6 +2,7 @@
 // Czyste funkcje bez DOM, żeby dało się je testować w Node (tests/test_calc.mjs).
 import { unitCases, envelopeFor, firstFrequency } from './fe.js';
 import { interp } from './geo.js';
+import { culvertQuantities, culvertBreakdown, culvertChecks } from './culvert.js';
 
 // ---------- Typy mostów ----------
 // ratio = typowa smukłość L/h (rozpiętość / wysokość dźwigara), range = rozsądny zakres,
@@ -12,6 +13,8 @@ export const TYPES = {
   sprezony:  { label: 'Belki strunobetonowe (prefabrykat)', ratio: 20, range: [16, 25], maxSpan: 40, spacing: 1.0 },
   zespolony: { label: 'Stalowo-betonowy zespolony',     ratio: 22, range: [18, 28], maxSpan: 80, spacing: 3.0 },
   kladka:    { label: 'Kładka pieszo-rowerowa (stal)',  ratio: 25, range: [18, 32], maxSpan: 50, spacing: 99 },
+  // przepust / mały most z katalogu WR-M-21-1 Z1 (js/culvert.js) — liczby ratio/spacing tylko po to, żeby geometria się liczyła
+  przepust:  { label: 'Przepust / mały most (WR-M Z1)', ratio: 20, range: [1, 99], maxSpan: 5, spacing: 2.0 },
 };
 
 export const OBSTACLES = {
@@ -42,6 +45,9 @@ export const DEFAULT_PRICES = {
   balustrady:  { label: 'Balustrady',                       unit: 'm',  price: 650, ref: 'S10: 316–727 zł/m' },
   odwodnienie: { label: 'Wpusty z odprowadzeniem wody',     unit: 'szt', price: 2600, ref: 'S10: sam wpust 164–695 zł/szt (tu z rurami)' },
   ziemne:      { label: 'Roboty ziemne',          unit: 'm³', price: 60, ref: 'S10: 30–41 zł/m³' },
+  // tylko przepusty (js/culvert.js)
+  prefabr_przep: { label: 'Prefabrykaty przepustu (z dostawą i montażem)', unit: 'm³', price: 2600, ref: 'brak źródła — przyjęte: beton 1900 zł/m³ + prefabrykacja i montaż' },
+  podsypka:    { label: 'Podsypka pod przepustem (kruszywo)', unit: 'm³', price: 250, ref: 'brak źródła — przyjęte' },
 };
 
 // Wskaźniki zbrojenia (kg stali na m³ betonu) — typowe wartości projektowe, orientacyjne.
@@ -69,6 +75,7 @@ export function defaultModel() {
     girderCount: 0,      // 0 = automatycznie
     girderH: 0,          // 0 = automatycznie
     pierForm: 'sciana',  // podpory pośrednie: 'sciana' (filar) albo 'slupy' (słupy z oczepem)
+    culvert: { kind: 'auto', size: 'auto' },   // tylko typ „przepust”: rodzaj i wymiar z kart Z1 (auto = dobór)
     obstacle: { type: 'droga_as', center: 39, width: 14, clearance: 5.0 },
     prices: {},          // nadpisania cen: { beton: 2100, ... }
   };
@@ -320,6 +327,7 @@ export function pierWallPlan(p) {
 // ---------- Ilości ----------
 export function quantities(m) {
   const g = geometry(m);
+  if (m.type === 'przepust') { const { s, q } = culvertQuantities(m, g); return { g, q, culvert: s }; }
   const q = {};
   const nPiers = g.spans.length - 1;
   const steelTypes = m.type === 'zespolony' || m.type === 'kladka';
@@ -380,9 +388,10 @@ export function quantities(m) {
 
 // ---------- Koszty ----------
 export function costs(m) {
-  const { g, q } = quantities(m);
+  const { g, q, culvert } = quantities(m);
   const P = key => (m.prices && m.prices[key] != null ? Number(m.prices[key]) : DEFAULT_PRICES[key].price);
   const rows = [
+    ['prefabr_przep', q.przepust_prefabr_m3], ['podsypka', q.podsypka_m3],
     ['beton', q.beton_m3], ['stal_zbr', q.stal_zbr_kg], ['stal_konstr', q.stal_konstr_kg],
     ['prefabr', q.prefabr_m3], ['stal_spr', q.stal_spr_kg], ['lozyska', q.lozyska_szt],
     ['dylatacje', q.dylatacje_m], ['izolacja', q.izolacja_m2], ['nawierzchnia', q.nawierzchnia_m2],
@@ -396,8 +405,9 @@ export function costs(m) {
   const sub = rows.reduce((a, r) => a + r.value, 0);
   const reserve = sub * 0.15; // rezerwa na rzeczy nie liczone (projekt, zaplecze, ruch zastępczy...)
   const total = sub + reserve;
-  const deckArea = g.B * g.L;
-  return { rows, sub, reserve, total, deckArea, perM2: total / deckArea, g, q };
+  // przepust: „powierzchnia” = rzut przepustu (szerokość zewnętrzna × długość)
+  const deckArea = culvert ? culvert.Bz * culvert.Lp : g.B * g.L;
+  return { rows, sub, reserve, total, deckArea, perM2: total / deckArea, g, q, culvert };
 }
 
 // ---------- Podział kosztu na części mostu (do wykresu) ----------
@@ -407,6 +417,7 @@ export function costBreakdown(m) {
   const P = key => (m.prices && m.prices[key] != null ? Number(m.prices[key]) : DEFAULT_PRICES[key].price);
   const conc = v => v * P('beton');
   const reb = kg => kg * P('stal_zbr');
+  if (k.culvert) return { parts: culvertBreakdown(q, P, k.reserve), total: k.total };
   const parts = [
     { key: 'ustroj', label: 'Ustrój nośny (płyta, belki)', value:
       conc(q.plyta_m3 + q.belki_m3) + reb(q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.prefabr_m3 * 60)
@@ -722,6 +733,8 @@ export function indirectActions(m, U, EI) {
 // nośność, ugięcie od ruchu, częstotliwość drgań. Wynik pamiętamy dla ostatniego modelu.
 let lastKey = '', lastRes = null;
 export function envelope(m) {
+  // przepust nie jest belką — momenty bierzemy z tablic katalogu (culvert.culvertStatics), tu tylko znacznik
+  if (m.type === 'przepust') return { culvert: true, points: [], MEdPos: 0, MEdNeg: 0, Rmax: [0], freq: NaN };
   const key = JSON.stringify({ ...m, prices: 0, name: 0 });
   if (key === lastKey) return lastRes;
   const g = geometry(m);
@@ -784,6 +797,7 @@ export function envelope(m) {
 // level: 'ok' | 'warn' | 'err'. To są REGUŁY KCIUKA do wczesnej koncepcji, nie sprawdzenie normowe.
 export function checks(m) {
   const g = geometry(m);
+  if (m.type === 'przepust') return culvertChecks(m, g);
   const out = [];
   const add = (level, text) => out.push({ level, text });
   const fmt = v => round(v, 2).toString().replace('.', ',');
@@ -842,6 +856,7 @@ export function checks(m) {
       `Podnóże stożka nasypu (1:1,5) wchodzi na drogę pod mostem (lewe x = ${fmt(aL.xToe)} m, prawe x = ${fmt(aR.xToe)} m) — wydłuż most.`);
   }
   if (ob.type === 'rzeka') {
+    if (ob.width <= 5) add('ok', `Ciek ${fmt(ob.width)} m — dla rozpiętości 1–5 m katalog WR-M-21-1 (diagram doboru, obiekt jednoprzęsłowy) wskazuje przepusty (Z1) — porównaj z typem „Przepust / mały most”.`);
     if (g.spans.length > 1 && ob.width <= 30) add('warn', `Koryto ${fmt(ob.width)} m ≤ 30 m — WR-M-11 4.2 (3) zaleca przekroczyć je jednym przęsłem i unikać podpór w nurcie.`);
     if (m.pierForm === 'slupy' && g.spans.length > 1) {
       const wetCols = g.supports.slice(1, -1).some(x => (g.water ? x >= g.water.from && x <= g.water.to : x > ob.center - ob.width / 2 && x < ob.center + ob.width / 2));

@@ -4,6 +4,8 @@ import { OrbitControls } from '../vendor/three/addons/OrbitControls.js';
 import { geometry, CAP_W, SURFACING, steelDims, abutmentShape, pierShape, pierWallPlan, bearingZs, WRM } from './calc.js';
 import { bands } from './section.js';
 import { orthoFrame } from './site.js';
+import { culvertShape, CULVERT_ASSUMED } from './culvert.js';
+import { culvertFront, culvertLong, waterDepth } from './culvertdraw.js';
 
 const MAT = {
   concrete: new THREE.MeshStandardMaterial({ color: 0xc9c6bf, roughness: 0.9 }),
@@ -78,7 +80,7 @@ export function createView3D(container) {
 
   let bridge = null;
   let fitted = false;
-  let lastL = 0;
+  let lastL = 0, lastType = '';
 
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
@@ -101,11 +103,21 @@ export function createView3D(container) {
     const sc = sun.shadow.camera;
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.far = 300; sc.updateProjectionMatrix();
     // kamerę ustawiamy od nowa tylko przy pierwszym widoku albo dużej zmianie długości
-    if (!fitted || Math.abs(g.L - lastL) > g.L * 0.5) { fit(g); fitted = true; }
-    lastL = g.L;
+    const type = m.type === 'przepust' ? 'p' : 'm';
+    if (!fitted || Math.abs(g.L - lastL) > g.L * 0.5 || type !== lastType) { fit(g, m); fitted = true; }
+    lastL = g.L; lastType = type;
   }
 
-  function fit(g) {
+  function fit(g, m) {
+    if (m && m.type === 'przepust') {
+      // przepust: kamera z ukosa na wlot (od strony +z), blisko — obiekt ma kilkanaście metrów
+      const s = culvertShape(m, g), d = Math.max(18, s.Lp * 1.1), z0 = s.Lp / 2;
+      scene.fog.near = d * 3; scene.fog.far = d * 8;
+      camera.position.set(s.xc - d * 0.6, s.deck + d * 0.3, z0 + d * 0.9);
+      controls.target.set(s.xc, s.invert + s.it.H / 2, z0 * 0.5);
+      controls.update();
+      return;
+    }
     const d = Math.max(30, g.L * 0.9);
     // mgła i zasięg kamery rosną z mostem (inaczej długi most "znika" we mgle)
     scene.fog.near = d * 1.5; scene.fog.far = d * 4;
@@ -125,7 +137,7 @@ export function createView3D(container) {
   return {
     update,
     setTerrainStyle: (style, m) => { terrainStyle = style; localStorage.setItem('qm-terrain', style); update(m); },
-    resetCamera: m => fit(geometry(m)),
+    resetCamera: m => fit(geometry(m), m),
     toPNG: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
   };
 }
@@ -401,8 +413,13 @@ export function buildBridge(m) {
     const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
     box(a + 60, 0.2, 200, MAT.grass, (a - 60) / 2, -0.1, 0, grp);
     box(L + 60 - b, 0.2, 200, MAT.grass, (b + L + 60) / 2, -0.1, 0, grp);
-    box(ob.width, 0.2, 200, MAT.earth, ob.center, -2.6, 0, grp);
-    box(ob.width - 1, 0.1, 200, MAT.water, ob.center, -0.7, 0, grp);
+    if (m.type === 'przepust') {
+      // przepust: płytki potok — dno 0,3 m pod terenem (jak dno przepustu); wodę dokłada culvert3D
+      box(ob.width, 0.2, 200, MAT.earth, ob.center, -CULVERT_ASSUMED.embed - 0.1, 0, grp);
+    } else {
+      box(ob.width, 0.2, 200, MAT.earth, ob.center, -2.6, 0, grp);
+      box(ob.width - 1, 0.1, 200, MAT.water, ob.center, -0.7, 0, grp);
+    }
   } else {
     box(ext, 0.2, 200, MAT.grass, L / 2, -0.1, 0, grp);
   }
@@ -411,6 +428,9 @@ export function buildBridge(m) {
     box(ob.width, 0.06, 200, MAT.road, ob.center, z0 + 0.03, 0, grp);
     for (let z = -100; z < 100; z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, z0 + 0.04, z, grp);
   }
+
+  // Przepust zamiast mostu: osobna bryła (bez przyczółków, podpór i pomostu)
+  if (m.type === 'przepust') { grp.add(culvert3D(m)); return outer; }
 
   // Przyczółki wg kart Z8 (wymiary z calc.abutmentShape — te same co na elewacji, w DXF i w ilościach):
   // ława fundamentowa, korpus z ławą podłożyskową, ścianką zaplecza i wspornikiem, łożyska na ciosach,
@@ -518,4 +538,50 @@ export function buildBridge(m) {
     grp.matrix.set(1, 0, t, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
   }
   return outer;
+}
+
+// Przepust w 3D — z tych samych obrysów co rysunki (culvertdraw.js). Oś przepustu = oś z (w poprzek drogi).
+function culvert3D(m) {
+  const F = culvertFront(m), P = culvertLong(m), { g, s, it, xc } = F;
+  const out = new THREE.Group();
+  const v2 = pts => pts.map(([x, y]) => new THREE.Vector2(x, y));
+  // bryła z obrysu w płaszczyźnie x–y (z otworem lub bez) wyciągnięta wzdłuż z od z0 na długość len
+  const slab = (pts, hole, z0, len, mat) => {
+    const sh = new THREE.Shape(v2(pts));
+    if (hole) sh.holes.push(new THREE.Path(v2(hole)));
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 1 });
+    geo.translate(0, 0, z0);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    out.add(mesh);
+    return mesh;
+  };
+  const L2 = P.L2, t = P.t;
+  // korpus przepustu: rura / skrzynka z otworem; rama Z1-5 jest otwarta od dołu (obrys Π) + ławy
+  slab(F.outer, it.kind === 'ramowy' ? null : F.opening, -L2, s.Lp, MAT.concrete);
+  F.foots.forEach(f => box(f[1][0] - f[0][0], f[2][1] - f[0][1], s.Lp, MAT.concreteDark, (f[0][0] + f[1][0]) / 2, (f[0][1] + f[2][1]) / 2, 0, out));
+  if (F.bed) box(F.bed[1][0] - F.bed[0][0], CULVERT_ASSUMED.bed, s.Lp + 2 * t, MAT.earth, xc, s.bottom - CULVERT_ASSUMED.bed / 2, 0, out);
+  // głowice: ścianka czołowa z otworem na obu końcach
+  [-1, 1].forEach(k => slab(F.head, F.opening, k > 0 ? L2 : -L2 - t, t, MAT.concrete));
+  // nasyp: nad przepustem między głowicami (trapez korony i skarp do wierzchu głowic) ...
+  const top = s.deck - SURFACING, hwW = F.hwW;
+  if (top - s.headTop > 0.05) out.add(prismAcross([[-L2, s.headTop], [L2, s.headTop], [P.B2, top], [-P.B2, top]], hwW, xc, MAT.embank));
+  // ... i po bokach głowic pełny nasyp 1:1,5 do terenu, po 40 m w każdą stronę
+  const lenE = 40;
+  let yb = Infinity;
+  for (let x = xc - hwW / 2 - lenE; x <= xc + hwW / 2 + lenE; x += 1) yb = Math.min(yb, g.groundAt(x));
+  yb -= 0.3;
+  const zt = P.B2 + CULVERT_ASSUMED.slope * (top - yb);
+  [-1, 1].forEach(k => out.add(prismAcross([[-zt, yb], [zt, yb], [P.B2, top], [-P.B2, top]], lenE, xc + k * (hwW / 2 + lenE / 2), MAT.embank)));
+  // jezdnia na nasypie (z linią środkową)
+  const lenR = hwW + 2 * lenE;
+  box(lenR, SURFACING, 2 * P.B2, MAT.asphalt, xc, s.deck - SURFACING / 2, 0, out);
+  if (!g.isFoot && m.lanes > 1) for (let x = xc - lenR / 2 + 1; x < xc + lenR / 2 - 3; x += 6) box(3, 0.01, 0.12, MAT.mark, x + 1.5, s.deck + 0.005, 0, out);
+  // woda w przepuście i w korycie (umownie płytka — hydraulika w kolejnej wersji)
+  const ob = m.obstacle || { type: 'brak' };
+  if (ob.type === 'rzeka') {
+    const d = waterDepth(it);
+    box(Math.max(0.3, Math.min(ob.width, it.B) - 0.06), 0.04, s.Lp + 2 * t + 80, MAT.water, xc, s.invert + d, 0, out);
+  }
+  return out;
 }

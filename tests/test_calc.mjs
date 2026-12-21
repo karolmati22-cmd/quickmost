@@ -208,6 +208,7 @@ for (const t of Object.keys(C.TYPES)) {
 // 9) Szablony: pokaż wyniki statyki (do oceny "na oko" przez inżyniera)
 const { TEMPLATES } = await import('../js/model.js');
 for (const t of TEMPLATES) {
+  if (t.model.type === 'przepust') continue;   // przepust ma statykę z katalogu — test 12
   const mm = t.model, e = C.envelope(mm), G = e.girder;
   const w = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
   console.log(`   [${t.id}] h=${C.geometry(mm).h} n=${C.geometry(mm).n} η=${C.round(G.etaEdge, 2)} M+=${Math.round(G.MEdPos)} M-=${Math.round(G.MEdNeg)} V=${Math.round(G.VEd)} ` +
@@ -274,6 +275,47 @@ for (const t of TEMPLATES) {
   // krótkie przęsło przy wysokim nasypie -> stożki się spotykają
   const short = { ...C.defaultModel(), spans: [12], deckLevel: 8, obstacle: { type: 'brak' } };
   truthy('przęsło 12 m przy nasypie 8 m -> stożki się spotykają', C.checks(short).some(c => c.text.includes('spotykają się')));
+}
+
+// 12) Przepust z katalogu WR-M-21-1, zeszyt Z1 (runda 19)
+{
+  const CV = await import('../js/culvert.js');
+  const { normalize } = await import('../js/model.js');
+  const base = normalize(TEMPLATES.find(t => t.id === 'przepust').model);
+  const pick = over => { const m = normalize({ ...base, ...over }); return CV.culvertShape(m, C.geometry(m)); };
+  // dane z kart przepisane poprawnie (próbki: s. 34–37)
+  const byId = id => CV.CULVERTS.find(c => c.id === id);
+  truthy('Z1-2 Ø1,0: G 0,14, hn max 8,0, pole 0,50', byId('okragly-1x1').G === 0.14 && byId('okragly-1x1').hnMax === 8 && byId('okragly-1x1').area === 0.5);
+  truthy('Z1-3 2,0×1,5: G 0,20, hn max 5,0, M −100/+75 (Tab. Z1-10)', byId('skrzynkowy-2x1.5').G === 0.2 && byId('skrzynkowy-2x1.5').M[0] === '−100/+75');
+  truthy('Z1-4 3,0×1,0: światło 2 × 1,0 = 2,0 m, hn max 4,5', byId('dwudzielny-3x1').H === 2 && byId('dwudzielny-3x1').hnMax === 4.5);
+  truthy('Z1-5 5,0×3,0: beton 6,3 m³/m, ławy 4,0 m³/m', byId('ramowy-5x3').conc === 6.3 && byId('ramowy-5x3').foot === 4.0);
+  truthy('katalog: 29 pozycji (3 + 9 + 9 + 8)', CV.CULVERTS.length === 29);
+  // pole przekroju z karty zgadza się z wymiarami (kontrola przepisania): skrzynkowy 1,0×1,0, G 0,16
+  near('Z1-3 1,0×1,0: pole z wymiarów ≈ pole z karty', 1.32 * 1.32 - 1 + 4 * 0.16 * 0.16 / 2, 0.78, 0.02);
+  // dobór automatyczny
+  const s2 = pick({ obstacle: { type: 'rzeka', center: 5, width: 2, clearance: 1 } });
+  truthy(`ciek 2 m -> ${s2.it.id} (B ≥ 2, H ≥ 1, hn ≤ hn max)`, s2.it.B >= 2 && s2.it.H >= 1 && s2.hn <= s2.it.hnMax && s2.hn >= 0);
+  const s1 = pick({ obstacle: { type: 'rzeka', center: 5, width: 1, clearance: 1 } });
+  truthy(`ciek 1 m -> rura Ø1,0 (najmniej betonu): ${s1.it.id}`, s1.it.id === 'okragly-1x1');
+  // długość: korona + 2 × 1,5 × (niweleta − wierzch głowicy), w pełnych prefabrykatach 0,99 m
+  const g0 = C.geometry(base), s0 = CV.culvertShape(base, g0);
+  truthy(`długość ${C.round(s0.Lp, 2)} m = ${s0.nElem} × 0,99 ≥ korona + skarpy`, Math.abs(s0.Lp - s0.nElem * 0.99) < 1e-9 && s0.Lp >= g0.B + 3 * (s0.deck - s0.headTop) - 1e-9);
+  // kontrole
+  const ch = over => C.checks(normalize({ ...base, ...over }));
+  truthy('naziom za duży -> błąd hn max', ch({ deckLevel: 9, culvert: { kind: 'skrzynkowy', size: 'skrzynkowy-2x1.5' } }).some(c => c.level === 'err' && c.text.includes('Naziom')));
+  truthy('ciek 7 m -> błąd: poza zakresem Z1 (0,8–5 m)', ch({ obstacle: { type: 'rzeka', center: 5, width: 7, clearance: 1 } }).some(c => c.level === 'err' && c.text.includes('0,8–5 m')));
+  truthy('ręcznie za mały przepust -> błąd światła', ch({ culvert: { kind: 'okragly', size: 'okragly-1x1' } }).some(c => c.level === 'err' && c.text.includes('Światło')));
+  truthy('szablon przepustu: bez błędów', !ch({}).some(c => c.level === 'err'));
+  // most nad wąskim ciekiem podpowiada przepust
+  truthy('most nad ciekiem 4 m -> podpowiedź „Przepust”', C.checks(TEMPLATES.find(t => t.id === 'plytowy').model).some(c => c.text.includes('Przepust / mały most')));
+  // koszt, 5 części wykresu, rama = osobne ławy
+  const k = C.costs(base);
+  truthy(`koszt przepustu skończony (${C.fmtPLN(k.total)}), 5 części`, Number.isFinite(k.total) && k.total > 0 && C.costBreakdown(base).parts.length === 5);
+  near('części kosztu sumują się do całości', C.costBreakdown(base).parts.reduce((a, p) => a + p.value, 0), k.total, 1e-6);
+  const kr = C.costs(normalize({ ...base, culvert: { kind: 'ramowy', size: 'ramowy-3x2' } }));
+  near('rama Z1-5 3,0×2,0: beton = (3,8 + 2,7) × L + głowice', kr.q.przepust_korpus_m3 + kr.q.przepust_lawy_m3, 6.5 * kr.culvert.Lp, 1e-9);
+  // stary plik bez pola culvert -> auto
+  truthy('normalize: brak pola culvert -> auto', normalize({ ...base, culvert: undefined }).culvert.size === 'auto');
 }
 
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');

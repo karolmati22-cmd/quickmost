@@ -15,6 +15,16 @@ export function saveVariants(list) { try { localStorage.setItem(KEY, JSON.string
 // Wskaźniki jednego wariantu do porównania
 export function metrics(m) {
   const k = C.costs(m), env = C.envelope(m), ch = C.checks(m), G = env.girder;
+  if (k.culvert) {
+    // przepust: bez belek i ugięć; „zginanie” = wykorzystanie naziomu hn / hn max z karty katalogu
+    const s = k.culvert;
+    return {
+      type: C.TYPES[m.type].label, spans: `${s.kind.card} ${s.it.label}`, L: s.Lp, B: s.Bz, h: s.it.G, n: 0, slab: true,
+      total: k.total, perM2: k.perM2, beton: k.q.beton_m3 + k.q.przepust_prefabr_m3, stal: k.q.stal_zbr_kg / 1000,
+      bend: Math.max(0, s.hn / s.it.hnMax), shear: 0, defl: Infinity, freq: NaN,
+      errs: ch.filter(c => c.level === 'err').length, warns: ch.filter(c => c.level === 'warn').length, clearance: s.it.H,
+    };
+  }
   const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
   return {
     type: C.TYPES[m.type].label, spans: k.g.spans.map(s => fmt(s, 1)).join(' + '), L: k.g.L, B: k.g.B, h: k.g.h, n: k.g.n, slab: k.g.isSlab,
@@ -71,7 +81,8 @@ export function setupVariants({ getModel, setModel, toast }) {
   $('#btnVariants').addEventListener('click', () => { list = loadVariants(); render(); dlg.showModal(); });
   $('#varSave').addEventListener('click', () => {
     const m = getModel();
-    const name = ($('#varName').value || '').trim() || `Wariant ${list.length + 1} (${m.spans.length} przęsła, ${C.TYPES[m.type].label.split(' ')[0]})`;
+    const name = ($('#varName').value || '').trim() || (m.type === 'przepust' ? `Wariant ${list.length + 1} (przepust ${C.costs(m).culvert.it.label})`
+      : `Wariant ${list.length + 1} (${m.spans.length} przęsła, ${C.TYPES[m.type].label.split(' ')[0]})`);
     if (list.length >= 8) return toast('Maksymalnie 8 wariantów — usuń któryś.');
     list.push({ id: 'v' + Date.now().toString(36), name: name.slice(0, 60), model: clone(m), saved: new Date().toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) });
     saveVariants(list); $('#varName').value = ''; render();
