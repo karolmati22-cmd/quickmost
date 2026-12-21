@@ -16,7 +16,14 @@ export function setupTender({ getModel, setModel, toast, openSiteAt }) {
 
   const status = t => { $('#tenderStatus').textContent = t; };
 
+  let reading = false;
   async function read() {
+    if (reading) return;
+    reading = true;
+    try { await readAndBuild(); } finally { reading = false; }
+  }
+
+  async function readAndBuild() {
     const list = [...$('#tenderFiles').files];
     const pasted = $('#tenderText').value.trim();
     if (!list.length && !pasted) return status('Wybierz pliki albo wklej tekst.');
@@ -33,8 +40,14 @@ export function setupTender({ getModel, setModel, toast, openSiteAt }) {
     res = parseTender(parts.join('\n\n'));
     show();
     const n = res.items.filter(i => APPLIES.has(i.key)).length;
-    status(`Przeczytano ${res.chars.toLocaleString('pl-PL')} znaków. Znaleziono ${res.items.length} informacji (${n} zmienia most). ` +
-      (errors.length ? `Pominięto: ${errors.join(' · ')}` : 'Odznacz to, co odczytane źle, i kliknij „Zastosuj”.'));
+    const skipped = errors.length ? ` Pominięto: ${errors.join(' · ')}` : '';
+    if (!n) { status(`Przeczytano ${res.chars.toLocaleString('pl-PL')} znaków, ale nie znaleziono parametrów mostu.${skipped}`); return; }
+    // od razu budujemy model: najpierw most z dokumentów, potem (gdy są działki) lokalizacja, teren i oś drogi
+    apply({ close: false });
+    status(`Most ustawiony z dokumentów (${n} parametrów).${skipped} ` +
+      (parcelQueries(res).length ? 'Szukam działek i drogi na mapie…' : 'Brak działek w dokumentach — miejsce wskaż w oknie „Lokalizacja”.'));
+    if (parcelQueries(res).length) await locate();
+    else toast('Most ustawiony z dokumentów przetargu. Lokalizację wskaż w oknie „Lokalizacja”.');
   }
 
   function show() {
@@ -53,16 +66,20 @@ export function setupTender({ getModel, setModel, toast, openSiteAt }) {
     if (btn) btn.addEventListener('click', locate);
   }
 
-  function apply() {
+  // „Zastosuj do mostu” — ponownie, np. po odznaczeniu źle odczytanych pól
+  function apply({ close = true } = {}) {
     if (!res) return;
     const chosen = new Set();
     document.querySelectorAll('[data-ti]').forEach(cb => { if (cb.checked) chosen.add(res.items[Number(cb.dataset.ti)].key); });
     const m = applyTender(getModel(), res, chosen, { fitSpans, TYPES: C.TYPES, files });
     setModel(m);
-    dlg.close();
-    toast(`Most ustawiony z dokumentów przetargu (${chosen.size} pól). Wycena projektu uwzględnia zakres z przetargu.`);
+    if (close) {
+      dlg.close();
+      toast(`Most ustawiony z dokumentów przetargu (${chosen.size} pól). Wycena projektu uwzględnia zakres z przetargu.`);
+    }
   }
 
+  // Działki z dokumentów -> ULDK -> okno lokalizacji, które samo ustawia most na osi drogi, pobiera teren i wstawia go
   async function locate() {
     const qs = parcelQueries(res);
     const gm = res.items.find(i => i.key === 'gmina');
@@ -70,20 +87,33 @@ export function setupTender({ getModel, setModel, toast, openSiteAt }) {
     const found = [];
     for (const q of qs) {
       try {
-        let list = await parcelByName(q);
-        // obręb o tej nazwie bywa w kilku gminach — bierzemy tylko z gminy z dokumentu
-        if (gm) list = list.filter(p => p.gmina.toLowerCase() === gm.value.toLowerCase());
-        if (list[0]) found.push(list[0]);
+        const all = await parcelByName(q);
+        // obręb o tej nazwie bywa w kilku gminach — bierzemy tylko z gminy z dokumentu (gdy jest jeden wynik, bierzemy go)
+        const inGm = gm ? all.filter(p => p.gmina.toLowerCase() === gm.value.toLowerCase()) : all;
+        const p = inGm[0] || (all.length === 1 ? all[0] : null);
+        if (p) found.push(p);
       } catch { /* pojedyncza działka nie przeszkadza reszcie */ }
     }
-    if (!found.length) return status('ULDK nie znalazła tych działek (sprawdź obręb i numery w dokumencie).');
+    if (!found.length) { status('Most ustawiony, ale ULDK nie znalazła działek z dokumentu — miejsce wskaż w oknie „Lokalizacja”.'); return false; }
     dlg.close();
     const place = res.items.find(i => i.key === 'place');
-    openSiteAt(found, place ? `${place.value}${gm ? ', gm. ' + gm.value : ''}` : '');
+    const river = res.items.find(i => i.key === 'river');
+    const lenFromDoc = res.items.some(i => ['spans', 'span', 'length'].includes(i.key));
+    const ok = await openSiteAt(found, place ? `${place.value}${gm ? ', gm. ' + gm.value : ''}` : '', {
+      auto: true, river: river ? river.value : '',
+      length: lenFromDoc ? getModel().spans.reduce((a, b) => a + b, 0) : 0,
+    });
+    if (ok) toast('Model z przetargu gotowy: most z dokumentów, ustawiony na osi drogi, z terenem i działkami z Geoportalu.');
+    return ok;
   }
 
-  $('#btnTender').addEventListener('click', () => { dlg.showModal(); status('Wybierz pliki z ogłoszenia (PDF, DOCX, TXT) albo wklej tekst.'); });
+  $('#btnTender').addEventListener('click', () => {
+    dlg.showModal();
+    if (!res) status('Wybierz pliki z ogłoszenia (PDF, DOCX, TXT) albo wklej tekst — model zbuduje się od razu.');
+  });
+  // wybranie pliku od razu uruchamia czytanie i budowę modelu
+  $('#tenderFiles').addEventListener('change', () => { if ($('#tenderFiles').files.length) read(); });
   $('#tenderRead').addEventListener('click', read);
-  $('#tenderApply').addEventListener('click', apply);
+  $('#tenderApply').addEventListener('click', () => apply());
   window.__qm_tender = { read, apply, locate, get result() { return res; } };
 }

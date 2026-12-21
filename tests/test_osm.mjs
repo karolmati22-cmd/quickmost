@@ -63,5 +63,36 @@ truthy('bez rzeki: most w najbliższym punkcie drogi, bez wody', crDry && !crDry
 const clip = O.clipOsm(osm, cr.center, 160);
 truthy('wycinek: drogi, rzeka i woda zostają', clip.roads.length === 2 && clip.rivers.length === 1 && clip.areas.length === 1);
 
+// rzeka z dokumentów: bliżej jest bezimienny rów, dalej „Brda” — przy river: 'Brdę' (odmiana) wygrywa Brda
+const two = O.parseOsm({ elements: [
+  json.elements[0],
+  { type: 'way', id: 5, tags: { waterway: 'ditch' }, geometry: [ll(-20, 200), ll(-20, -200)].map(([lat, lon]) => ({ lat, lon })) },
+  json.elements[2],
+] });
+const nearDitch = F.ll(-20, -12);
+truthy('bez nazwy rzeki: wygrywa bliższy rów', O.findCrossing(two, nearDitch).river.tags.waterway === 'ditch');
+truthy('z nazwą z dokumentu („Brdę”): wygrywa Brda', O.findCrossing(two, nearDitch, { river: 'Brdę' }).riverName === 'Brda');
+
+// serwery Overpass: główny odpowiada 502, zapasowy poprawnie -> dane z zapasowego
+{
+  const asked = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opt) => {
+    asked.push(url);
+    if (url.includes('overpass-api.de')) return new Response('# 502 Gateway Timeout', { status: 502 });
+    return new Response(JSON.stringify(json), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const got = await O.fetchOsm(lat0, lon0, 200, { staggerMs: 50 });
+  truthy('główny serwer 502 -> dane z serwera zapasowego', got.roads.length === 2 && asked.length === 2 && asked[1].includes('mail.ru'), asked.join(' '));
+  const body = [];
+  globalThis.fetch = async (url, opt) => { body.push(decodeURIComponent(opt.body)); return new Response(JSON.stringify(json), { status: 200 }); };
+  await O.fetchOsm(lat0, lon0, 200, { staggerMs: 5000 });
+  truthy('zapytanie z geometrią przyciętą do prostokąta (inaczej cała rzeka = kilometry punktów)', /out tags geom\(\d/.test(body[0]) && body.length === 1, body[0].slice(-60));
+  globalThis.fetch = async () => new Response('<html>busy</html>', { status: 200 });
+  const err = await O.fetchOsm(lat0, lon0, 200, { staggerMs: 10 }).then(() => null, e => e.message);
+  truthy('oba serwery zwracają śmieci -> czytelny błąd', err && err.includes('spróbuj za chwilę'), err);
+  globalThis.fetch = realFetch;
+}
+
 console.log(fails ? `\n${fails} TESTÓW NIE PRZESZŁO` : '\nWSZYSTKIE TESTY OSM OK');
 process.exit(fails ? 1 : 0);

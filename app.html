@@ -178,7 +178,9 @@
 
 <dialog id="tenderDialog" class="dialog wide">
   <h2>Most z dokumentów przetargu <span class="help" data-help="tender" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2>
-  <p class="hint">Pliki czytane są tylko w Twojej przeglądarce — nic nie jest wysyłane. Najlepiej OPZ (opis przedmiotu zamówienia) albo PFU.</p>
+  <p class="hint">Wybierz OPZ (opis przedmiotu zamówienia) albo PFU — model zbuduje się od razu: most z parametrów w dokumencie,
+    a gdy podano działki — także miejsce na osi drogi, teren i działki z Geoportalu. Pliki czytane są tylko w Twojej przeglądarce.
+    Potem możesz odznaczyć źle odczytane pola i kliknąć „Zastosuj do mostu”.</p>
   <div class="site-top">
     <input id="tenderFiles" type="file" multiple accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Pliki przetargu">
     <button id="tenderRead" class="btn primary">Czytaj</button>

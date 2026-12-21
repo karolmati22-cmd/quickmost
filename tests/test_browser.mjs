@@ -42,7 +42,8 @@ const osmFixture = (() => {
   ] };
 })();
 let overpassCalls = 0;
-await ctx.route('**/overpass-api.de/**', route => { overpassCalls++; route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(osmFixture) }); });
+for (const host of ['**/overpass-api.de/**', '**/maps.mail.ru/**'])
+  await ctx.route(host, route => { overpassCalls++; route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(osmFixture) }); });
 
 async function dragHandle(selector, dx, dy = 0) {
   // rysunek bywa właśnie przerysowywany (np. po zmianie rozmiaru) — wtedy element znika na chwilę; ponów
@@ -363,29 +364,49 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
   const readDoc = async file => {
     await page.click('#btnTender');
     await page.setInputFiles('#tenderFiles', [file]);
-    await page.evaluate(() => { window.__tr0 = window.__qm_tender.result; });
-    await page.click('#tenderRead');
+    // wybranie pliku samo uruchamia czytanie (bez klikania „Czytaj”)
     await page.waitForFunction(() => window.__qm_tender.result && window.__qm_tender.result !== window.__tr0, null, { timeout: 30000 });
     return page.evaluate(() => Object.fromEntries(window.__qm_tender.result.items.map(i => [i.key, i.value])));
   };
-  // DOCX: kładka
+  await page.evaluate(() => { window.__tr0 = null; });
+  // DOCX: kładka, bez działek -> sam most, od razu
   const d = await readDoc(new URL('./fixtures/opz_kladka.docx', import.meta.url).pathname);
   ok('przetarg DOCX: kładka, potok Bystra, przęsło 24 m, szer. 3 m', d.kind === 'kladka' && d.river === 'Bystra' && d.span === 24 && d.walk === 3, JSON.stringify(d));
-  await page.click('#tenderApply');
   await page.waitForTimeout(600);
   const mk = await page.evaluate(() => window.__qm.model);
-  ok('przetarg DOCX zastosowany: kładka 24 m, z koncepcją', mk.type === 'kladka' && mk.spans.join() === '24' && mk.fee.concept === true, JSON.stringify({ t: mk.type, s: mk.spans, c: mk.fee.concept }));
+  ok('przetarg DOCX: model od razu (bez „Zastosuj”) — kładka 24 m, z koncepcją', mk.type === 'kladka' && mk.spans.join() === '24' && mk.fee.concept === true, JSON.stringify({ t: mk.type, s: mk.spans, c: mk.fee.concept }));
   ok('wycena projektu: kładka jednoprzęsłowa = kat. I', /Kat\. I\b/.test(await page.textContent('#fee')) && /3,75%/.test(await page.textContent('#fee')));
-  // PDF: most przez Brdę
+  await page.screenshot({ path: OUT + 'app_przetarg.png' });
+  await page.evaluate(() => { document.querySelectorAll('dialog[open]').forEach(dd => dd.close()); window.__tr0 = window.__qm_tender.result; });
+  // PDF: most przez Brdę z działkami -> automatycznie: most, ULDK (prawdziwe), oś drogi (OSM podstawiony), teren (prawdziwy NMT)
+  await page.evaluate(() => { document.querySelector('#siteFlood').checked = false; });   // bez map powodziowych — szybciej
   const p = await readDoc(OUT + 'opz_test.pdf');
   ok('przetarg PDF: przęsła, rzeka, działki, obręb', JSON.stringify(p.spans) === '[12.5,17,12.5]' && p.river === 'Brda' && (p.parcels || []).includes('720/4') && p.obreb === 'Piła', JSON.stringify(p));
-  await page.screenshot({ path: OUT + 'app_przetarg.png' });
-  await page.click('#tenderApply');
-  await page.waitForTimeout(600);
+  const auto = await page.waitForFunction(() => window.__qm.model.site && window.__qm.model.site.osm, null, { timeout: 240000 }).then(() => true, () => false);
+  ok('przetarg PDF: cały model sam — działki z ULDK, most na osi drogi, teren wstawiony', auto, await page.textContent('#siteStatus'));
   const mm = await page.evaluate(() => window.__qm.model);
-  ok('przetarg PDF zastosowany: zespolony 12,5+17+12,5, 2×3,5 m, chodniki 2+2, skos 4°',
-    mm.type === 'zespolony' && mm.spans.join() === '12.5,17,12.5' && mm.lanes === 2 && mm.laneWidth === 3.5 && mm.sidewalkL === 2 && mm.sidewalkR === 2 && mm.skew === 4,
+  const Ls = mm.spans.reduce((a, b) => a + b, 0);
+  ok('przetarg PDF: zespolony, 3 przęsła ≈ 42 m, 2×3,5 m, chodniki 2+2, skos 4°',
+    mm.type === 'zespolony' && mm.spans.length === 3 && Math.abs(Ls - 42) < 0.6 && mm.lanes === 2 && mm.laneWidth === 3.5 && mm.sidewalkL === 2 && mm.sidewalkR === 2 && mm.skew === 4,
     JSON.stringify({ t: mm.type, s: mm.spans, l: mm.lanes, w: mm.laneWidth, sw: [mm.sidewalkL, mm.sidewalkR], sk: mm.skew }));
+  if (auto) {
+    const kx = 111320 * Math.cos(OSM_C.lat * Math.PI / 180), ky = 110540;
+    const xy = q => [(q.lon - OSM_C.lon) * kx, (q.lat - OSM_C.lat) * ky];
+    const [A, B] = [mm.site.a, mm.site.b].map(xy);
+    const Lr = Math.hypot(B[0] - A[0], B[1] - A[1]), mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+    const angR = Math.atan2(B[1] - A[1], B[0] - A[0]) * 180 / Math.PI;
+    ok('oś drogi: most nad rzeką (środek < 2 m od przecięcia), wzdłuż drogi (10°), długość z dokumentu 42 m',
+      Math.hypot(...mid) < 2 && Math.abs(angR - 10) < 0.5 && Math.abs(Lr - 42) < 0.5,
+      JSON.stringify({ L: Lr.toFixed(2), mid: mid.map(v => v.toFixed(2)), ang: angR.toFixed(2) }));
+    ok('oś drogi: zapytanie poszło do (podstawionego) Overpass', overpassCalls > 0, String(overpassCalls));
+    ok('OSM zapisane w projekcie (droga, rzeka, woda)', (() => { const o = mm.site.osm; return o && o.roads.length === 1 && o.rivers.length === 1 && o.areas.length === 1; })());
+    await page.click('[data-draw="plan"]');
+    await page.waitForTimeout(3000);
+    ok('rzut z góry: rzeka i droga z OpenStreetMap narysowane', (await page.locator('#plan .plan-osm-water').count()) === 1 && (await page.locator('#plan .plan-osm-road').count()) === 1);
+    await page.screenshot({ path: OUT + 'app_rzut_osm.png' });
+    await page.click('[data-draw="elev"]');
+  } else await page.screenshot({ path: OUT + 'app_os_drogi.png' });
+  await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dd => dd.close()));
   const feeTxt = await page.textContent('#fee');
   ok('wycena projektu: kat. II, bez koncepcji (nie ma jej w zakresie), dodatki z przetargu oznaczone',
     /Kat\. II\b/.test(feeTxt) && !feeTxt.includes('Projekt koncepcyjny') && (await page.locator('#fee .tag.req').count()) >= 4, feeTxt.slice(0, 160));
@@ -398,37 +419,15 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
   ok('wycena projektu: kwota za mapę doliczona poza wskaźnikiem', await page.evaluate(() => window.__qm.model.fee.extras.mapa === 6000));
   await page.locator('#fee').screenshot({ path: OUT + 'app_wycena_projektu.png' });
 
-  // Działki z przetargu na mapie (prawdziwa usługa ULDK), potem oś drogi z (podstawionego) OpenStreetMap
-  await page.evaluate(() => window.__qm_tender.locate());
-  const locOk = await page.waitForFunction(() => /Działki z przetargu/.test(document.querySelector('#siteStatus').textContent), null, { timeout: 60000 }).then(() => true, () => false);
-  ok('przetarg: działki znalezione w ULDK i pokazane na mapie', locOk, await page.textContent('#siteStatus'));
+  // Ręczny przycisk „Most na osi drogi” (OSM podstawiony): bez punktów, przy przybliżonej mapie
+  await page.click('#btnSite');
+  await page.waitForTimeout(600);
+  await page.click('#siteReset');
   await page.evaluate(c => window.__qm_site.setView(c.lat, c.lon, 17), OSM_C);
-  await page.evaluate(() => window.__qm_site.roadAxis());
-  await page.waitForFunction(() => window.__qm_site.points.length === 2, null, { timeout: 30000 }).catch(() => {});
-  const ptsR = await page.evaluate(() => window.__qm_site.points);
-  const kx = 111320 * Math.cos(OSM_C.lat * Math.PI / 180), ky = 110540;
-  const xy = q => [(q.lon - OSM_C.lon) * kx, (q.lat - OSM_C.lat) * ky];
-  const [A, B] = ptsR.map(xy);
-  const Lr = Math.hypot(B[0] - A[0], B[1] - A[1]), mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
-  const angR = Math.atan2(B[1] - A[1], B[0] - A[0]) * 180 / Math.PI;
-  ok('oś drogi: most na drodze nad rzeką (środek < 2 m od przecięcia), kierunek drogi 10°, długość = woda 20,3 m + 12 m',
-    ptsR.length === 2 && Math.hypot(...mid) < 2 && Math.abs(angR - 10) < 0.5 && Math.abs(Lr - 32.5) < 0.3,
-    JSON.stringify({ L: Lr.toFixed(2), mid: mid.map(v => v.toFixed(2)), ang: angR.toFixed(2), status: (await page.textContent('#siteStatus')).slice(0, 120) }));
-  ok('oś drogi: zapytanie poszło do (podstawionego) Overpass', overpassCalls > 0, String(overpassCalls));
+  await page.click('#siteRoad');
+  const manual = await page.waitForFunction(() => window.__qm_site.points.length === 2, null, { timeout: 30000 }).then(() => true, () => false);
+  ok('przycisk „Most na osi drogi” ustawia most', manual, await page.textContent('#siteStatus'));
   await page.screenshot({ path: OUT + 'app_os_drogi.png' });
-  await page.uncheck('#siteFlood');
-  await page.click('#siteFetch');
-  const f2 = await page.waitForFunction(() => window.__qm_site.fetched, null, { timeout: 120000 }).then(() => true, () => false);
-  if (f2) {
-    await page.click('#siteApply');
-    await page.waitForTimeout(1000);
-    ok('OSM zapisane w projekcie (droga, rzeka, woda)', await page.evaluate(() => { const o = window.__qm.model.site.osm; return o && o.roads.length === 1 && o.rivers.length === 1 && o.areas.length === 1; }));
-    await page.click('[data-draw="plan"]');
-    await page.waitForTimeout(3000);
-    ok('rzut z góry: rzeka i droga z OpenStreetMap narysowane', (await page.locator('#plan .plan-osm-water').count()) === 1 && (await page.locator('#plan .plan-osm-road').count()) === 1);
-    await page.screenshot({ path: OUT + 'app_rzut_osm.png' });
-    await page.click('[data-draw="elev"]');
-  } else ok('teren dla mostu z osi drogi pobrany', false, await page.textContent('#siteStatus'));
   await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dd => dd.close()));
 }
 

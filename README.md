@@ -81,7 +81,9 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   Rzut jest też w raporcie PDF.
 - **Most z dokumentów przetargu** (przycisk „Przetarg”, `js/tender.js`, `js/tenderui.js`, `js/docread.js`):
   wczytanie OPZ / SWZ / PFU w PDF (pdf.js, `vendor/pdfjs/`), DOCX albo TXT, albo wklejony tekst — wszystko
-  w przeglądarce, nic nie jest wysyłane. Wyszukuje m.in. rodzaj obiektu, konstrukcję, przeszkodę, układ przęseł,
+  w przeglądarce, nic nie jest wysyłane. Model buduje się od razu po wybraniu pliku: most z parametrów dokumentu,
+  a gdy są działki — ULDK, most na osi drogi nad rzeką z dokumentu (OSM), teren i działki z Geoportalu
+  (na prawdziwym przykładzie z Brdą: ok. 30 s). Środek szukania = najmniejsza z działek (działka rzeki bywa długa na km). Wyszukuje m.in. rodzaj obiektu, konstrukcję, przeszkodę, układ przęseł,
   szerokości jezdni i chodników, skos, prześwit, działki i obręb, zakres opracowań. Tabela znalezisk z fragmentem
   dokumentu i ptaszkami; „Pokaż działki na mapie” szuka działek w ULDK (`GetParcelByIdOrNr`, „obręb nr”).
   Skany (PDF bez tekstu) i .doc nie są czytane.
@@ -93,6 +95,9 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - **Most na osi drogi** (okno „Lokalizacja”, `js/osm.js`): drogi, rzeki i wody z OpenStreetMap (Overpass API),
   wybór miejsca, gdzie droga przecina rzekę (albo najbliższej drogi), most ustawiony wzdłuż osi drogi o długości
   ≈ szerokość wody + 12 m. Drogi i woda z OSM są zapisywane w projekcie i rysowane na rzucie z góry.
+  Zapytanie z geometrią przyciętą do prostokąta ±250 m (cały wielokąt rzeki to kilometry punktów i przekroczenie czasu);
+  główny serwer overpass-api.de bywa przeciążony (2026-12-21: 32–40 s albo 502), więc po 6 s pytamy też
+  serwer zapasowy maps.mail.ru i bierzemy pierwszą poprawną odpowiedź (limit 60 s).
 - **Podgląd linku** (Open Graph): `img/og.png` 1200×630 i opisy w `index.html` / `app.html`.
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
