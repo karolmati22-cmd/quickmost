@@ -6,6 +6,8 @@
 //   Z1-2 (s. 34) okrągłe, Z1-3 (s. 35) skrzynkowe, Z1-4 (s. 36) dwudzielne, Z1-5 (s. 37) małe mosty ramowe;
 //   momenty obliczeniowe na 1 m szerokości: Tab. Z1-9 … Z1-12 (s. 30).
 // Wszystko, czego katalog nie podaje (głowice, podsypka, zagłębienie dna, skarpy), jest oznaczone „przyjęte”.
+// Hydraulika (Q1%, prędkość, spiętrzenie) wg WR-M-12 — js/hydro.js.
+import { culvertHydraulics, hydroChecks, hydroOk, INLETS, ROAD_CLASSES } from './hydro.js';
 
 export const CULVERT_KINDS = {
   okragly:    { label: 'Okrągły prefabrykowany',             card: 'Z1-2', page: 34, tab: 'Z1-9',  precast: true },
@@ -78,7 +80,20 @@ export const CULVERT_ASSUMED = {
 };
 const A = CULVERT_ASSUMED;
 
-// Wymagane światło: szerokość cieku / przeszkody i wymagany prześwit (bez hydrauliki — ta w kolejnej wersji)
+// Ustawienia hydrauliki (WR-M-12): Q = Q1% [m³/s] (0 = nie liczymy), H2 = woda za przepustem [m],
+// H1max = dopuszczalna głębokość przed przepustem (do brzegu koryta) [m], slope = spadek dna [%],
+// inlet = kształt wlotu (ζ), road = klasa drogi do najmniejszych wymiarów przewodu
+export function hydroSettings(m) {
+  const h = m.hydro || {};
+  const n = (v, d, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
+  return {
+    Q: n(h.Q, 0, 0, 500), H2: n(h.H2, 0, 0, 20), H1max: n(h.H1max, 0, 0, 20), slope: n(h.slope, 0.5, 0, 20),
+    inlet: INLETS[h.inlet] ? h.inlet : 'portal', road: ROAD_CLASSES[h.road] ? h.road : 'LD',
+  };
+}
+const isWater = m => (m.obstacle || {}).type === 'rzeka';
+
+// Wymagane światło: szerokość cieku / przeszkody i wymagany prześwit (hydraulika osobno — hydro.js)
 function need(m) {
   const ob = m.obstacle || { type: 'brak' };
   return { W: ob.type === 'brak' ? 0.8 : ob.width, H: ob.type === 'brak' ? 0 : ob.clearance };
@@ -114,16 +129,24 @@ export function pickCulvert(m, g) {
   const n = need(m);
   const big = pool.filter(c => c.B >= n.W - 1e-9 && c.H >= n.H - 1e-9);
   const ok = big.filter(c => { const p = place(m, g, c); return p.hn >= 0 && p.hn <= c.hnMax; });
+  // nad ciekiem: także hydraulika (prędkość, spiętrzenie, najmniejsze wymiary wg WR-M-12)
+  const h = hydroSettings(m);
+  const wet = isWater(m) ? ok.filter(c => hydroOk(c, place(m, g, c).Lp, h)) : ok;
   const cheapest = list => list.slice().sort((a, b) => a.perM - b.perM || a.B - b.B)[0];
+  const largest = list => list.slice().sort((a, b) => b.B * b.H - a.B * a.H)[0];
+  // hydraulika nie przechodzi w żadnym: największy otwór (najbliżej spełnienia; kontrole pokażą błąd)
+  if (!wet.length && isWater(m) && h.Q > 0 && ok.length) return largest(ok);
   // nic nie pasuje: najmniejszy z dość dużych (kontrole pokażą naziom), a jak żaden nie jest dość duży — największy
-  return cheapest(ok) || cheapest(big) || pool.slice().sort((a, b) => b.B * b.H - a.B * a.H)[0];
+  return cheapest(wet) || cheapest(ok) || cheapest(big) || largest(pool);
 }
 
 export function culvertShape(m, g) {
   const it = pickCulvert(m, g);
   const p = place(m, g, it);
   const k = CULVERT_KINDS[it.kind];
-  return { it, kind: k, ...p, auto: !(m.culvert && CULVERTS.some(c => c.id === m.culvert.size)) };
+  const h = hydroSettings(m);
+  const hy = isWater(m) && h.Q > 0 ? culvertHydraulics(it, p.Lp, h) : null;
+  return { it, kind: k, ...p, hydro: h, hy, auto: !(m.culvert && CULVERTS.some(c => c.id === m.culvert.size)) };
 }
 
 // Przekrój poprzeczny przepustu (widok na wlot): obrys zewnętrzny i otwór, x względem osi, y = rzędne.
@@ -204,7 +227,7 @@ export function culvertChecks(m, g) {
   else add('ok', `Naziom hn = ${fmt(s.hn)} m ≤ ${fmt(it.hnMax)} m (${src}).`);
   add('ok', `Długość przepustu ${fmt(s.Lp)} m: korona drogi ${fmt(g.B)} m + skarpy 1:1,5 do głowic (przyjęte).`);
   if (g.skew > 0) add('warn', `Skos ${fmt(g.skew)}° — QuickMost rysuje i liczy przepust prostopadły do drogi; skośny będzie dłuższy.`);
-  if (ob.type === 'rzeka') add('warn', 'Światło dobrane z szerokości cieku i prześwitu, bez obliczeń hydraulicznych (przepływ Q1%) — sprawdź w operacie wodnoprawnym.');
+  if (ob.type === 'rzeka') out.push(...hydroChecks(it, s.Lp, s.hydro, s.hy));
   return out;
 }
 const OBST_ROAD = { droga: true, droga_as: true };

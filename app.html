@@ -131,6 +131,27 @@
     </div>
     </details>
 
+    <details class="sec culvert-only river-only" open data-sec="hydro">
+    <summary>Hydraulika przepustu (WR-M-12) <span class="help" data-help="hydro" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
+    <div class="sec-b">
+      <label class="f">Przepływ Q1% [m³/s] <span class="hint">0 = bez obliczeń</span><input type="number" step="0.1" min="0" data-key="hydro.Q"></label>
+      <label class="f">Woda za przepustem H2 [m] <span class="help" data-help="hydroH2" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = swobodny odpływ</span><input type="number" step="0.05" min="0" data-key="hydro.H2"></label>
+      <label class="f">Dopuszczalna woda przed przepustem [m] <span class="help" data-help="hydroH1" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">do brzegu koryta</span><input type="number" step="0.05" min="0" data-key="hydro.H1max"></label>
+      <label class="f">Spadek dna przepustu [%] <span class="hint">min. 0,5%</span><input type="number" step="0.1" min="0" data-key="hydro.slope"></label>
+      <label class="f">Wlot<select data-key="hydro.inlet" id="hyInlet"></select></label>
+      <label class="f">Klasa drogi <span class="hint">najmniejszy przewód</span><select data-key="hydro.road" id="hyRoad"></select></label>
+      <p class="hint" id="hyRes"></p>
+    </div>
+    </details>
+
+    <details class="sec bridge-only" open data-sec="found">
+    <summary>Posadowienie <span class="help" data-help="found" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
+    <div class="sec-b">
+      <label class="f">Grunt pod podporami<select data-key="found.soil"><option value="katalog">nośny (piasek średni, jak w WR-M) — ławy</option><option value="slaby">słaby — pale wiercone Ø1,2 m</option></select></label>
+      <label class="f piles-only">Długość pali [m] <span class="hint">z badań gruntu</span><input type="number" step="1" min="6" max="40" data-key="found.pileL"></label>
+    </div>
+    </details>
+
     <details class="sec bridge-only" open data-sec="loads">
     <summary>Oddziaływania</summary>
     <div class="sec-b">

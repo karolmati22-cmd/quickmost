@@ -318,5 +318,96 @@ for (const t of TEMPLATES) {
   truthy('normalize: brak pola culvert -> auto', normalize({ ...base, culvert: undefined }).culvert.size === 'auto');
 }
 
+// 13) Hydraulika przepustu wg WR-M-12 (runda 20)
+{
+  const H = await import('../js/hydro.js');
+  const CV = await import('../js/culvert.js');
+  const { normalize } = await import('../js/model.js');
+  const byId = id => CV.CULVERTS.find(c => c.id === id);
+  // głębokość krytyczna prostokąta: hkr = (q²/g)^(1/3), q = Q/B
+  near('hkr: prostokąt B = 2 m, Q = 3 m³/s -> 0,612 m', H.criticalDepth({ shape: 'rect', B: 2, H: 1.5 }, 3), Math.cbrt(1.5 ** 2 / 9.81), 1e-6);
+  // głębokość normalna: wstawiona do wzoru Manninga daje z powrotem Q
+  const hn = H.normalDepth({ shape: 'rect', B: 2, H: 1.5 }, 3, 0.005), A = 2 * hn, R = A / (2 + 2 * hn);
+  near('hn: Manning z powrotem daje Q = 3', A * R ** (2 / 3) * Math.sqrt(0.005) / 0.014, 3, 1e-4);
+  // rura: połowa wypełnienia = połowa pola koła
+  near('rura Ø1: pole przy h = 0,5 m = π/8', H.sectionAt({ shape: 'circle', B: 1 }, 0.5).A, Math.PI / 8, 1e-9);
+  // typ 1 (6.2.2.1, v1 = 0): H1 − z = hkr + (Q/(μ·Fkr))²/2g, μ = √(1/1,33)
+  const box = byId('skrzynkowy-2x1.5');
+  const r1 = H.culvertHydraulics(box, 12, { Q: 3, H2: 0, slope: 0.5, inlet: 'portal' });
+  const hkr = Math.cbrt(1.5 ** 2 / 9.81), mu = Math.sqrt(1 / 1.33);
+  truthy(`Q = 3, swobodny odpływ, spadek 0,5% -> typ 1 (jest ${r1.type})`, r1.type === 1);
+  near('typ 1: woda przed wlotem z wzoru 6.2.2.1', r1.head, hkr + (3 / (mu * 2 * hkr)) ** 2 / (2 * 9.81), 1e-6);
+  const r3 = H.culvertHydraulics(box, 12, { Q: 3, H2: 0.8, slope: 0.5, inlet: 'portal' });
+  truthy(`wysoka woda dolna 0,8 m > hkr -> typ 3 (jest ${r3.type})`, r3.type === 3);
+  const r4 = H.culvertHydraulics(box, 12, { Q: 8, H2: 1.6, slope: 0.5, inlet: 'portal' });
+  truthy(`woda dolna 1,6 m > wysokość 1,5 m, duży Q -> typ 4 (jest ${r4.type})`, r4.type === 4 && r4.submerged);
+  // typ 4 (6.2.5.1): Q = μFp √(2g(H1−H2) / (1 + 2gμ²n²L/R^(4/3))) — po podstawieniu H1 daje Q
+  const Fp = 3, Rp = 3 / 7;
+  near('typ 4: wzór 6.2.5.1 odtwarza Q = 8', mu * Fp * Math.sqrt(2 * 9.81 * (r4.H1 - 1.6) / (1 + 2 * 9.81 * mu * mu * 0.014 ** 2 * 12 / Rp ** (4 / 3))), 8, 1e-6);
+  // dopuszczalna prędkość 4.12 (7): 3,5 m/s do wysokości 1,5 m, wyżej 3,0
+  truthy('vmax: 3,5 m/s (H 1,5 m), 3,0 m/s (H 2,0 m)', r1.vMax === 3.5 && H.culvertHydraulics(byId('skrzynkowy-2x2'), 12, { Q: 3, slope: 0.5 }).vMax === 3.0);
+  // najmniejsze wymiary 4.12 (8)–(9)
+  truthy('min. wymiar: A/S 1,0 × 1,0; L/D krótki 0,6 × 0,8; długi > 20 m wys. 1,2', H.minSize('AS', 15).W === 1 && H.minSize('AS', 15).H === 1
+    && H.minSize('LD', 8).W === 0.6 && H.minSize('LD', 8).H === 0.8 && H.minSize('LD', 25).H === 1.2);
+  // dobór z hydrauliką
+  const base = normalize(TEMPLATES.find(t => t.id === 'przepust').model);
+  const pick = hy => { const m = normalize({ ...base, hydro: { ...base.hydro, ...hy } }); return CV.culvertShape(m, C.geometry(m)); };
+  const sBig = pick({ Q: 10, H1max: 2 });
+  truthy(`Q1% = 10 m³/s -> większy przepust niż bez hydrauliki (${sBig.it.id}), v ≤ vmax, spiętrzenie ≤ 2 m`,
+    sBig.it.B * sBig.it.H > 3 && sBig.hy.v <= sBig.hy.vMax && sBig.hy.head <= 2);
+  const sHuge = pick({ Q: 60, H1max: 2 });
+  truthy(`Q1% = 60 m³/s -> żaden nie wystarcza: największy otwór i błąd w kontrolach (${sHuge.it.id})`,
+    sHuge.it.id === 'ramowy-5x3' && C.checks(normalize({ ...base, hydro: { Q: 60, H1max: 2 } })).some(c => c.level === 'err' && c.text.includes('WR-M-12')));
+  const chk = hy => C.checks(normalize({ ...base, hydro: { ...base.hydro, ...hy } }));
+  truthy('bez Q1% -> ostrzeżenie o braku obliczeń hydraulicznych', chk({ Q: 0 }).some(c => c.level === 'warn' && c.text.includes('Q1%')));
+  truthy('spadek 0,2% -> ostrzeżenie o zamulaniu (4.12 (4))', chk({ slope: 0.2 }).some(c => c.level === 'warn' && c.text.includes('4.12 (4)')));
+  truthy('ręcznie rura Ø1,0 pod drogą klasy S, 12 m -> błąd najmniejszego wymiaru? nie: Ø1,0 = 1,0 OK',
+    !C.checks(normalize({ ...base, obstacle: { type: 'rzeka', center: 5, width: 1, clearance: 1 }, culvert: { kind: 'okragly', size: 'okragly-1x1' }, hydro: { road: 'AS' } })).some(c => c.text.includes('Za mały przewód')));
+  truthy('normalize: złe wartości hydro -> domyślne', (() => { const h = normalize({ ...base, hydro: { Q: 'x', slope: -3, inlet: 'zly', road: '??' } }).hydro; return h.Q === 0 && h.slope === 0 && h.inlet === 'portal' && h.road === 'LD'; })());
+  truthy('szablon przepustu z Q1% bez błędów', !C.checks(base).some(c => c.level === 'err'));
+}
+
+// 14) Strunobeton SLS (dekompresja) i skurcz płyty mostu zespolonego (runda 20)
+{
+  const { normalize } = await import('../js/model.js');
+  const m = normalize({ ...C.defaultModel(), spans: [30] });
+  const env = C.envelope(m), s = env.girder.sls;
+  truthy(`SLS policzone dla belek strunobetonowych: ${s.n} splotów, ULS ${env.girder.cap.strands.uls}`, s && s.n > 0);
+  // ręcznie: przęsło swobodne 30 m — M_g1 = g1·L²/8 na dźwigar
+  const Ld = C.loads(m), g = C.geometry(m);
+  near('SLS: M_g1 w środku przęsła = g1·L²/8', s.Mg1, Ld.g1 / g.n * 30 * 30 / 8, Ld.g1 / g.n * 30 * 30 / 8 * 0.01);
+  truthy('SLS: liczba splotów = ceil(P_req / (140 mm² × 1050 MPa))', s.n === Math.ceil(s.Preq / (140e-6 * 1050e3) - 1e-9));
+  truthy('wykorzystanie zginania liczone z większej liczby splotów (ULS albo SLS)', env.girder.cap.bend >= Math.max(s.n, env.girder.cap.strands.uls) / env.girder.cap.strands.max - 1e-9);
+  // inne typy bez SLS strunobetonu
+  truthy('żelbet: bez SLS splotów', C.envelope(normalize(TEMPLATES.find(t => t.id === 'gminny').model)).girder.sls === null);
+  // skurcz: tylko most zespolony wieloprzęsłowy, krzywizna ujemna (jak ochłodzenie góry)
+  const rz = C.envelope(normalize(TEMPLATES.find(t => t.id === 'rzeka').model));
+  truthy(`skurcz płyty (most zespolony 40–55–40): moment wtórny ${Math.round(rz.indirect.MShMax)} kNm, κ < 0`, rz.indirect.MShMax > 0 && rz.indirect.kappaSh < 0);
+  truthy('skurcz: brak w moście z belek strunobetonowych', C.envelope(normalize(C.defaultModel())).indirect.MShMax === 0);
+  const one = C.envelope(normalize({ ...TEMPLATES.find(t => t.id === 'rzeka').model, spans: [50] }));
+  truthy('skurcz: przęsło swobodne nie ma momentów wtórnych', one.indirect.MShMax === 0);
+}
+
+// 15) Posadowienie na palach przy gruncie słabym (runda 20)
+{
+  const { normalize } = await import('../js/model.js');
+  const base = normalize(C.defaultModel());
+  const soft = normalize({ ...base, found: { soil: 'slaby', pileL: 18 } });
+  const q0 = C.quantities(base), q1 = C.quantities(soft);
+  truthy('grunt nośny: bez pali', q0.piles === null && q0.q.pale_m === 0);
+  truthy(`grunt słaby: ${q1.piles.total} pali (przyczółki ≥ 6, filary ≥ 4)`, q1.piles.list.every(p => p.n >= (p.abut ? 6 : 4)) && q1.piles.list.length === base.spans.length + 1);
+  near('metry pali = liczba × długość 18 m', q1.q.pale_m, q1.piles.total * 18, 1e-9);
+  // reakcja ręcznie dla przyczółka: 1,35 · ((gk + qk) · L1/2 + tandem + beton podpory · 25)
+  const p0 = q1.piles.list[0];
+  truthy(`liczba pali przyczółka = max(6, ceil(R/2500)), R = ${Math.round(p0.R)} kN`, p0.n === Math.max(6, Math.ceil(p0.R / 2500 - 1e-9)));
+  const k0 = C.costs(base), k1 = C.costs(soft);
+  truthy(`pale podnoszą koszt (${C.fmtPLN(k1.total - k0.total)})`, k1.total > k0.total && k1.rows.some(r => r.key === 'pale'));
+  near('wykres kosztów sumuje się także z palami', C.costBreakdown(soft).parts.reduce((a, p) => a + p.value, 0), k1.total, 1e-6);
+  // WR-M-11 6.6: płyta przejściowa na palach ≥ 6,0 m
+  truthy('płyta przejściowa na palach = 6,0 m (WR-M-11 6.6)', C.abutmentShape(C.geometry(soft), -1).pp.Lpp === 6);
+  truthy('kontrole: ostrzeżenie o palach z liczbą', C.checks(soft).some(c => c.level === 'warn' && c.text.includes('pale wiercone')));
+  truthy('normalize: zły grunt -> katalog, pale 3 m -> 6 m', (() => { const f = normalize({ ...base, found: { soil: 'x', pileL: 3 } }).found; return f.soil === 'katalog' && f.pileL === 6; })());
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

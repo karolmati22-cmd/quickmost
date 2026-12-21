@@ -45,6 +45,7 @@ export const DEFAULT_PRICES = {
   balustrady:  { label: 'Balustrady',                       unit: 'm',  price: 650, ref: 'S10: 316–727 zł/m' },
   odwodnienie: { label: 'Wpusty z odprowadzeniem wody',     unit: 'szt', price: 2600, ref: 'S10: sam wpust 164–695 zł/szt (tu z rurami)' },
   ziemne:      { label: 'Roboty ziemne',          unit: 'm³', price: 60, ref: 'S10: 30–41 zł/m³' },
+  pale:        { label: 'Pale wiercone Ø1,2 m (z betonem i zbrojeniem)', unit: 'm', price: 1500, ref: 'brak źródła — przyjęte; wpisz cenę z oferty' },
   // tylko przepusty (js/culvert.js)
   prefabr_przep: { label: 'Prefabrykaty przepustu (z dostawą i montażem)', unit: 'm³', price: 2600, ref: 'brak źródła — przyjęte: beton 1900 zł/m³ + prefabrykacja i montaż' },
   podsypka:    { label: 'Podsypka pod przepustem (kruszywo)', unit: 'm³', price: 250, ref: 'brak źródła — przyjęte' },
@@ -76,6 +77,8 @@ export function defaultModel() {
     girderH: 0,          // 0 = automatycznie
     pierForm: 'sciana',  // podpory pośrednie: 'sciana' (filar) albo 'slupy' (słupy z oczepem)
     culvert: { kind: 'auto', size: 'auto' },   // tylko typ „przepust”: rodzaj i wymiar z kart Z1 (auto = dobór)
+    hydro: { Q: 0, H2: 0, H1max: 0, slope: 0.5, inlet: 'portal', road: 'LD' },   // hydraulika przepustu (WR-M-12, js/hydro.js)
+    found: { soil: 'katalog', pileL: 15 },   // posadowienie: 'katalog' = ławy jak w WR-M (piasek średni), 'slaby' = pale
     obstacle: { type: 'droga_as', center: 39, width: 14, clearance: 5.0 },
     prices: {},          // nadpisania cen: { beton: 2100, ... }
   };
@@ -138,7 +141,8 @@ export function geometry(m) {
     if (u < underside) { underside = u; clrX = x; }
   }
   const minUnderside = Math.min(undersideAt(0), undersideAt(L));
-  return { t, isFoot, isSlab, spans, L, maxSpan, carriageway, walk, B, Bs, skew, h, autoH, n, autoN, slab, depth, underside, minUnderside,
+  const onPiles = !!(m.found && m.found.soil === 'slaby');   // posadowienie na palach (grunt słaby)
+  return { onPiles, t, isFoot, isSlab, spans, L, maxSpan, carriageway, walk, B, Bs, skew, h, autoH, n, autoN, slab, depth, underside, minUnderside,
     supports, grade, levelAt, groundAt, bottomAt, undersideAt, terrain, pierHeights, clrX, water, waterRel };
 }
 
@@ -205,7 +209,7 @@ export const WRM = {
   wingT: 0.5, wingEndH: 1.0, wingMax: 5.0, wingCover: 1.2,  // Z8-SM skrzydło podwieszone gr. 0,5 m; WR-M-11 6.3 (5), (7)
   slope: 1.5,              // stożek nasypu 1:1,5 (WR-M-11 6.3 (8))
   shelfGap: 0.5,           // tworząca stożka ≥ 0,5 m od ławy podłożyskowej (WR-M-11 6.3 (7))
-  pp: { thk: 0.30, min: 4.0, k: 0.6, fall: 0.10 },   // płyta przejściowa (WR-M-11 6.6): Lpp ≥ 0,6·Hpp i ≥ 4,0 m
+  pp: { thk: 0.30, min: 4.0, k: 0.6, fall: 0.10, piles: 6.0 },   // płyta przejściowa (WR-M-11 6.6): Lpp ≥ 0,6·Hpp i ≥ 4,0 m; na palach ≥ 6,0 m
 };
 
 // Położenia łożysk w poprzek mostu (z): pod każdym dźwigarem; most płytowy — co ok. 3 m
@@ -253,7 +257,8 @@ export function abutmentShape(g, s) {
   let pp = null;
   if (ppTop != null) {
     const Hpp = Math.max(0, lev - g.groundAt(at(-k.front)));
-    const Lpp = Math.ceil(Math.max(WRM.pp.min, WRM.pp.k * Hpp) * 10 - 1e-9) / 10;
+    // na palach WR-M-11 6.6 wymaga Lpp ≥ 6,0 m (bez warunku 0,6·Hpp)
+    const Lpp = g.onPiles ? WRM.pp.piles : Math.ceil(Math.max(WRM.pp.min, WRM.pp.k * Hpp) * 10 - 1e-9) / 10;
     const dy = d => (s * (g.grade / 100) - WRM.pp.fall) * d;   // zmiana wysokości spodu płyty na odległości d
     const x0 = at(k.wallB), x1 = at(k.wallB + Lpp);
     pp = { Hpp, Lpp, thk: WRM.pp.thk, x0, x1,
@@ -349,6 +354,7 @@ export function quantities(m) {
   // przy moście skośnym podpory i przyczółki leżą ukośnie — są dłuższe o 1/cos(skos)
   const cosS = g.B / g.Bs;
   q.podpory_m3 = 0; q.fund_podpor_m3 = 0;
+  const supVol = new Array(g.spans.length + 1).fill(0);           // beton każdej podpory (do reakcji przy palach)
   g.supports.slice(1, -1).forEach((x, i) => {
     const p = pierShape(m, g, i);
     const hh = Math.max(0.5, p.top - p.capH - p.footTop);          // wysokość trzonu (ściany / słupów)
@@ -357,16 +363,26 @@ export function quantities(m) {
     const cap = p.head ? 0.75 * p.head.h * p.head.w * p.head.l : p.capH * p.capW * p.capL / cosS;
     q.podpory_m3 += body + cap;
     q.fund_podpor_m3 += p.foot.L / cosS * p.foot.b * p.foot.h;
+    supVol[i + 1] = body + cap + p.foot.L / cosS * p.foot.b * p.foot.h;
   });
 
   // Przyczółki wg Z8: korpus z obrysu przekroju × szerokość, 2 skrzydła podwieszone, ława, płyty przejściowe
   q.przyczolki_m3 = 0; q.fund_przycz_m3 = 0; q.plyty_przejsciowe_m3 = 0;
   [-1, 1].forEach(s => {
     const a = abutmentShape(g, s);
-    q.przyczolki_m3 += polyArea(a.outline) * g.Bs + 2 * a.wingT * polyArea(a.wing);
-    q.fund_przycz_m3 += a.footH * Math.abs(a.footB - a.footA) * (g.Bs + 1.7);   // ława dłuższa o 1,7 m (Z8-PH9)
+    const body = polyArea(a.outline) * g.Bs + 2 * a.wingT * polyArea(a.wing);
+    const foot = a.footH * Math.abs(a.footB - a.footA) * (g.Bs + 1.7);   // ława dłuższa o 1,7 m (Z8-PH9)
+    q.przyczolki_m3 += body;
+    q.fund_przycz_m3 += foot;
     if (a.pp) q.plyty_przejsciowe_m3 += a.pp.thk * a.pp.Lpp * g.Bs;
+    supVol[s < 0 ? 0 : g.spans.length] = body + foot;
   });
+
+  // Pale (grunt słaby): liczba z reakcji każdej podpory — szacunek do koncepcji (PILE)
+  const piles = g.onPiles ? pileLayout(m, g, q, supVol) : null;
+  q.pale_podpory_m = piles ? piles.list.filter(p => !p.abut).reduce((a, p) => a + p.n * piles.L, 0) : 0;
+  q.pale_przycz_m = piles ? piles.list.filter(p => p.abut).reduce((a, p) => a + p.n * piles.L, 0) : 0;
+  q.pale_m = q.pale_podpory_m + q.pale_przycz_m;
 
   q.beton_m3 = q.plyta_m3 + q.belki_m3 + q.podpory_m3 + q.fund_podpor_m3 + q.przyczolki_m3 + q.fund_przycz_m3 + q.plyty_przejsciowe_m3;
   q.stal_zbr_kg = q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.podpory_m3 * REBAR.podpory
@@ -383,7 +399,34 @@ export function quantities(m) {
   q.balustrady_m = 2 * g.L;
   q.odwodnienie_szt = g.isFoot ? 0 : 2 * Math.max(1, Math.ceil(g.L / 15));
   q.ziemne_m3 = (q.fund_podpor_m3 + q.fund_przycz_m3) * 2.5;
-  return { g, q };
+  return { g, q, piles };
+}
+
+// Pale wiercone pod ławami, gdy grunt jest słabszy niż w katalogu WR-M-21-1 (piasek średni ID = 0,5, φ = 33° —
+// katalog przewiduje wtedy „posadowienie indywidualne”). Liczba pali = obliczeniowa reakcja podpory / nośność pala.
+// Wszystko poniżej to założenia do koncepcji (bez źródła): pal Ø1,2 m, nośność obliczeniowa 2500 kN,
+// co najmniej 6 pali pod przyczółkiem (2 rzędy — parcie gruntu) i 4 pod filarem, reakcja podpory pośredniej
+// × 1,15 (ciągłość belki), γ = 1,35 dla ciężaru i ruchu.
+export const PILE = { d: 1.2, Rd: 2500, minAbut: 6, minPier: 4, cont: 1.15, gam: 1.35 };
+export function deckFinishes(g) {   // ciężar wyposażenia na 1 m mostu [kN/m]
+  const walkFinish = g.isFoot ? 0.06 * g.walk * 22 : 0.10 * g.walk * 24;   // kładka: cienka nawierzchnia
+  return 0.09 * g.carriageway * 23 + walkFinish + 2 * CAP_W * 0.3 * 25 + (g.isFoot ? 1.0 : 2.0);
+}
+function pileLayout(m, g, q, supVol) {
+  const L = Math.min(40, Math.max(6, Number(m.found && m.found.pileL) || 15));
+  const gk = (q.plyta_m3 + q.belki_m3 + q.prefabr_m3) / g.L * 25 + q.stal_konstr_kg / g.L * 9.81 / 1000 + deckFinishes(g);
+  const lay = trafficLayout(m, 1);
+  const qk = lay.strips.reduce((a, s) => a + s.q * (s.z1 - s.z0), 0);
+  const tandem = 2 * lay.axles.reduce((a, x) => a + x.Q, 0);            // dwie osie tandemów
+  const nS = g.spans.length;
+  const list = supVol.map((vol, k) => {
+    const abut = k === 0 || k === nS;
+    const trib = ((k > 0 ? g.spans[k - 1] : 0) + (k < nS ? g.spans[k] : 0)) / 2 * (abut || nS < 2 ? 1 : PILE.cont);
+    const R = PILE.gam * ((gk + qk) * trib + tandem + vol * 25);
+    const n = Math.max(abut ? PILE.minAbut : PILE.minPier, Math.ceil(R / PILE.Rd - 1e-9));
+    return { k, abut, R, n };
+  });
+  return { L, d: PILE.d, list, total: list.reduce((a, p) => a + p.n, 0) };
 }
 
 // ---------- Koszty ----------
@@ -396,7 +439,7 @@ export function costs(m) {
     ['prefabr', q.prefabr_m3], ['stal_spr', q.stal_spr_kg], ['lozyska', q.lozyska_szt],
     ['dylatacje', q.dylatacje_m], ['izolacja', q.izolacja_m2], ['nawierzchnia', q.nawierzchnia_m2],
     ['bariery', q.bariery_m], ['balustrady', q.balustrady_m], ['odwodnienie', q.odwodnienie_szt],
-    ['ziemne', q.ziemne_m3],
+    ['ziemne', q.ziemne_m3], ['pale', q.pale_m],
   ].filter(([, qty]) => qty > 0).map(([key, qty]) => {
     const d = DEFAULT_PRICES[key];
     const price = P(key);
@@ -423,11 +466,12 @@ export function costBreakdown(m) {
       conc(q.plyta_m3 + q.belki_m3) + reb(q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.prefabr_m3 * 60)
       + q.prefabr_m3 * P('prefabr') + q.stal_spr_kg * P('stal_spr') + q.stal_konstr_kg * P('stal_konstr') },
     { key: 'podpory', label: 'Podpory pośrednie', value:
-      conc(q.podpory_m3 + q.fund_podpor_m3) + reb(q.podpory_m3 * REBAR.podpory + q.fund_podpor_m3 * REBAR.fundamenty) },
+      conc(q.podpory_m3 + q.fund_podpor_m3) + reb(q.podpory_m3 * REBAR.podpory + q.fund_podpor_m3 * REBAR.fundamenty)
+      + (q.pale_podpory_m || 0) * P('pale') },
     { key: 'przyczolki', label: 'Przyczółki, płyty przejściowe i roboty ziemne', value:
       conc(q.przyczolki_m3 + q.fund_przycz_m3 + q.plyty_przejsciowe_m3)
       + reb((q.przyczolki_m3 + q.plyty_przejsciowe_m3) * REBAR.przyczolki + q.fund_przycz_m3 * REBAR.fundamenty)
-      + q.ziemne_m3 * P('ziemne') },
+      + q.ziemne_m3 * P('ziemne') + (q.pale_przycz_m || 0) * P('pale') },
     { key: 'wyposazenie', label: 'Wyposażenie (łożyska, dylatacje, nawierzchnia, bariery…)', value:
       ['lozyska', 'dylatacje', 'izolacja', 'nawierzchnia', 'bariery', 'balustrady', 'odwodnienie']
         .reduce((a, key) => a + (q[{ lozyska: 'lozyska_szt', dylatacje: 'dylatacje_m', izolacja: 'izolacja_m2', nawierzchnia: 'nawierzchnia_m2',
@@ -480,8 +524,7 @@ export function loads(m) {
   // ciężar własny na 1 m mostu (kN/m)
   const conc = (q.plyta_m3 + q.belki_m3 + q.prefabr_m3) / g.L * 25;
   const steel = q.stal_konstr_kg / g.L * 9.81 / 1000;
-  const walkFinish = g.isFoot ? 0.06 * g.walk * 22 : 0.10 * g.walk * 24; // kładka: cienka nawierzchnia
-  const finishes = 0.09 * g.carriageway * 23 + walkFinish + 2 * CAP_W * 0.3 * 25 + (g.isFoot ? 1.0 : 2.0);
+  const finishes = deckFinishes(g);
   const gk = conc + steel + finishes;
   const lay = trafficLayout(m, 1);
   const qk = lay.strips.reduce((a, s) => a + s.q * (s.z1 - s.z0), 0);   // całe obciążenie równomierne, kN/m
@@ -561,9 +604,37 @@ export function girderSection(m) {
   return { kind: 'stal', s, t, h, hs, hw, tw, bf, tf, steel: ps, ...pc, E: 210e6, EI: 210e6 * pc.I };
 }
 
+// ---------- Strunobeton: stan użytkowalności (SLS) — dekompresja spodu belki ----------
+// Ile splotów trzeba, żeby przy kombinacji częstej spód belki nie był rozciągany (dekompresja).
+// Belka prefabrykowana sama niesie g1 (swój ciężar + mokrą płytę), przekrój zespolony niesie g2 i ruch.
+// Wartości przyjęte (do koncepcji): splot 0,6" 140 mm², naprężenie po stratach σpm∞ ≈ 1050 MPa
+// (≈ 0,75·fpk = 1395 MPa minus ~25% strat), środek splotów 0,10 m nad spodem, kombinacja częsta:
+// ψ1 = 0,75 dla tandemów TS i 0,40 dla obciążenia równomiernego UDL (PN-EN 1990 zał. A2, tabl. A2.1 — z pamięci
+// normy, do sprawdzenia). Kryterium dekompresji dla kombinacji częstej — PN-EN 1992-2 tabl. 7.101N (z pamięci normy).
+export const PS = { Ap: 140e-6, sigmaPm: 1050e3, yp: 0.10, psiTS: 0.75, psiUDL: 0.40 };
+export function prestressSLS(m, U, Ld, sh) {
+  const g = geometry(m), sec = girderSection(m);
+  if (sec.kind !== 'sprezony') return null;
+  const t = g.slab, h = g.h;
+  const pre = rectProps([[0.2, Math.max(0.1, h - t - 0.25), 0.25], [sec.bw, 0.25, 0]]);   // sama belka (bez płyty)
+  const yb1 = pre.yc, yb2 = sec.yc;                                                        // od spodu do środka ciężkości
+  const e = Math.max(0, yb1 - PS.yp);
+  const g1 = Ld.g1 / g.n, g2 = Ld.g2 / g.n;
+  // g1 zawsze na przęsłach swobodnych (belka przed zespoleniem i ciągłością); g2 i ruch na belce ciągłej
+  const eG1 = envelopeFor(U, { gS: g1, gamG: 1, gamQ: 0 });
+  const eFr = envelopeFor(U, { g: g2, q: PS.psiUDL * sh.qG, P: PS.psiTS * sh.PG, gamG: 1, gamQ: 1 });
+  let Preq = 0, Mfr = 0, Mg1 = 0;
+  for (let i = 0; i < U.Nn; i++) {
+    const need = (eG1.Mmax[i] * yb1 / pre.I + eFr.Mmax[i] * yb2 / sec.I) / (1 / pre.A + e * yb1 / pre.I);
+    if (need > Preq) { Preq = need; Mfr = eFr.Mmax[i]; Mg1 = eG1.Mmax[i]; }
+  }
+  const perStrand = PS.Ap * PS.sigmaPm;
+  return { n: Math.ceil(Preq / perStrand - 1e-9), Preq, Mg1, Mfr, e, perStrand };
+}
+
 // ---------- Nośność dźwigara (ULS, bardzo uproszczona) ----------
 // Zwraca wykorzystanie (1,0 = 100%) i opis tego, co jest potrzebne.
-export function girderCapacity(m, Mp, Mn, V) {
+export function girderCapacity(m, Mp, Mn, V, sls = null) {
   const sec = girderSection(m);
   const Mneg = Math.abs(Math.min(0, Mn));
   const f1 = v => round(v, 1).toString().replace('.', ',');
@@ -608,8 +679,12 @@ export function girderCapacity(m, Mp, Mn, V) {
     const AsN = Mneg / (435e3 * z);
     const uHog = Math.max(Mneg / (0.295 * fcd * sec.bw * d * d), AsN / (sec.s * 0.0098));
     const VRd = 0.5 * 0.6 * (1 - 50 / 250) * fcd * 0.2 * z;
-    return { bend: Math.max(nStr / nMax, uHog), shear: V / VRd,
-      bendText: `~${nStr} splotów 0,6" (mieści się ok. ${nMax}); liczone w ULS — w praktyce często decydują naprężenia w SLS`,
+    // SLS (dekompresja przy kombinacji częstej) zwykle wymaga więcej splotów niż ULS — decyduje większa liczba
+    const nS = sls ? sls.n : 0, nUse = Math.max(nStr, nS);
+    return { bend: Math.max(nUse / nMax, uHog), shear: V / VRd, strands: { uls: nStr, sls: nS, max: nMax },
+      bendText: sls
+        ? `~${nUse} splotów 0,6" (ULS ${nStr}, SLS dekompresja ${nS} — ${nS > nStr ? 'decyduje SLS' : 'decyduje ULS'}; mieści się ok. ${nMax})`
+        : `~${nStr} splotów 0,6" (mieści się ok. ${nMax}); liczone w ULS — w praktyce często decydują naprężenia w SLS`,
       shearText: `V_Rd,max ≈ ${Math.round(VRd)} kN (C50/60, środnik 0,2 m)` };
   }
   const fy = 355e3;
@@ -674,12 +749,13 @@ export function thermalData(m) {
   return steel ? { alpha: 1.2e-5, heat: 15, cool: 18 } : { alpha: 1.0e-5, heat: 15, cool: 8 };
 }
 
+export const SHRINK = { eps: 300e-6, nL: 18 };
 export function indirectActions(m, U, EI) {
   const g = geometry(m);
   const spans = g.spans, n = spans.length;
   const Nn = U.Nn, Ne = U.Ne;
   const out = { Mpos: new Float64Array(Nn), Mneg: new Float64Array(Nn), Vabs: new Float64Array(2 * Ne), Rpos: new Float64Array(n + 1),
-    MsetMax: 0, MTMax: 0, ...thermalData(m), delta: (Number(m.settlement) || 0) / 1000 };
+    MsetMax: 0, MTMax: 0, MShMax: 0, ...thermalData(m), delta: (Number(m.settlement) || 0) / 1000 };
   if (n < 2) return out;
   // osiadanie każdej podpory osobno (γ = 1,2)
   const setCases = [];
@@ -700,10 +776,29 @@ export function indirectActions(m, U, EI) {
     out.MTMax = Math.max(out.MTMax, ...Ms.map(Math.abs));
     return [0.9, Ms];
   });
-  // W każdej grupie bierzemy najgorszy przypadek, a grupy (osiadanie + temperatura) dodajemy.
+  // skurcz płyty w moście zespolonym (stal + beton): płyta się skraca, belka wygina się jak przy ochłodzeniu góry.
+  // Krzywizna pierwotna κ = εcs·(Ac/nL)·zc / I_L (przekrój sprowadzony do stali, nL = Es/Ec,eff dla skurczu),
+  // w belce ciągłej daje momenty wtórne; to oddziaływanie stałe, γ = 1,0. Przyjęte do koncepcji: εcs = 300·10⁻⁶,
+  // nL = 18 (n0 ≈ 6 × (1 + 0,55·φ), φ ≈ 2) — wartości z pamięci norm (PN-EN 1992-1-1 3.1.4, PN-EN 1994-2 5.4.2.2), do sprawdzenia.
+  const shCases = [];
+  if (m.type === 'zespolony') {
+    const sec = girderSection(m);
+    const sl = [sec.s / SHRINK.nL, sec.t, sec.hs];
+    const pL = rectProps([[sec.bf, sec.tf, 0], [sec.tw, sec.hw, sec.tf], [sec.bf, sec.tf, sec.tf + sec.hw], sl]);
+    const zc = sec.hs + sec.t / 2 - pL.yc;
+    const kappa = -SHRINK.eps * (sl[0] * sl[1]) * zc / pL.I;     // ujemna = jak ochłodzenie góry
+    const rhs = [];
+    const EIL = EI * pL.I / sec.I;                               // sztywność długotrwała (płyta z nL)
+    for (let i = 1; i < n; i++) rhs.push(3 * EIL * kappa * (spans[i - 1] + spans[i]));
+    const Ms = threeMoment(spans, rhs);
+    out.MShMax = Math.max(...Ms.map(Math.abs));
+    out.kappaSh = kappa;
+    shCases.push([1.0, Ms]);
+  }
+  // W każdej grupie bierzemy najgorszy przypadek, a grupy (osiadanie + temperatura + skurcz) dodajemy.
   // Momenty są liniowe między podporami; dodajemy tylko część niekorzystną.
   const spanOfNode = i => U.spanOfEl[Math.min(i, Ne - 1)];
-  [setCases, tCases].forEach(group => {
+  [setCases, tCases, shCases].forEach(group => {
     const gp = new Float64Array(Nn), gn = new Float64Array(Nn), gv = new Float64Array(2 * Ne), gr = new Float64Array(n + 1);
     group.forEach(([f, Ms]) => {
       const V = spans.map((L, j) => (Ms[j + 1] - Ms[j]) / L);
@@ -768,7 +863,7 @@ export function envelope(m) {
       });
     }
     if (!VEd) VEd = Math.max(...e.Vabs); // bardzo krótkie przęsło — zostaw maksimum
-    const r = { ...sh, MEdPos: Math.max(...e.Mmax), MEdNeg: Math.min(...e.Mmin), VEd, ylive: e.ylive };
+    const r = { ...sh, MEdPos: Math.max(...e.Mmax), MEdNeg: Math.min(...e.Mmin), VEd, ylive: e.ylive, sls: prestressSLS(m, U, Ld, sh) };
     if (!G || r.MEdPos - r.MEdNeg > G.MEdPos - G.MEdNeg) G = r;
   });
   // ugięcie od ruchu (wartości charakterystyczne) w każdym przęśle
@@ -780,7 +875,7 @@ export function envelope(m) {
     }
     return { span: j, L: Ls, y, ratio: y > 0 ? Ls / y : Infinity };
   });
-  G.cap = girderCapacity(m, G.MEdPos, G.MEdNeg, G.VEd);
+  G.cap = girderCapacity(m, G.MEdPos, G.MEdNeg, G.VEd, G.sls);
   const freq = firstFrequency(U, Ld.gk, sec.EI * g.n);
 
   const MEdPos = Math.max(...whole.Mmax), MEdNeg = Math.min(...whole.Mmin);
@@ -843,7 +938,15 @@ export function checks(m) {
   else if (g.skew > 0) add('ok', `Skos ${fmt(g.skew)}° — mały; zwykle liczy się jak most prosty. Podpory i przyczółki są dłuższe: ${fmt(g.Bs)} m zamiast ${fmt(g.B)} m.`);
   // --- Podpory i otoczenie wg WR-M-11 v02 i kart WR-M-21-1 ---
   const aL = abutmentShape(g, -1), aR = abutmentShape(g, 1);
-  if (aL.pp) add('ok', `Płyty przejściowe: ${fmt(aL.pp.Lpp)} / ${fmt(aR.pp.Lpp)} m, gr. 0,30 m, spadek 10% względem niwelety (WR-M-11 6.6: Lpp ≥ 0,6·Hpp i ≥ 4,0 m przy fundamencie bezpośrednim; na palach ≥ 6,0 m).`);
+  if (aL.pp) add('ok', `Płyty przejściowe: ${fmt(aL.pp.Lpp)} / ${fmt(aR.pp.Lpp)} m, gr. 0,30 m, spadek 10% względem niwelety (WR-M-11 6.6: ${g.onPiles ? 'na palach Lpp ≥ 6,0 m' : 'Lpp ≥ 0,6·Hpp i ≥ 4,0 m przy fundamencie bezpośrednim; na palach ≥ 6,0 m'}).`);
+  // posadowienie
+  if (g.onPiles) {
+    const pl = quantities(m).piles;
+    const ab = pl.list.filter(p => p.abut), pi = pl.list.filter(p => !p.abut);
+    add('warn', `Grunt słaby — pale wiercone Ø${fmt(pl.d)} m, dł. ${fmt(pl.L)} m: przyczółki ${ab.map(p => p.n).join(' + ')}${pi.length ? `, podpory pośrednie ${pi.map(p => p.n).join(' + ')}` : ''} = ${pl.total} pali (${Math.round(pl.total * pl.L)} m). Liczba z reakcji podpory (max ${Math.round(Math.max(...pl.list.map(p => p.R)))} kN) przy przyjętej nośności pala ${PILE.Rd} kN — tylko szacunek do kosztu; długość i nośność pali daje dokumentacja geotechniczna.`);
+  } else {
+    add('ok', 'Posadowienie bezpośrednie na ławach z kart WR-M-21-1 — katalog zakłada piasek średni ID = 0,5, φ = 33° (np. Tab. Z1-8). Przy słabszym gruncie katalog każe zaprojektować posadowienie indywidualne: wybierz „Grunt słaby — pale”.');
+  }
   const longWing = Math.max(aL.wingLen, aR.wingLen);
   if (longWing > WRM.wingMax + 1e-6) add('warn', `Skrzydło podwieszone ${fmt(longWing)} m — dłuższe niż zalecane 5,0 m (WR-M-11 6.3 (5)). Wysoki ustrój nośny podnosi stożek; rozważ ścianę boczną stojącą na fundamencie (karta Z8-SM).`);
   const x1st = g.supports.length > 2 ? g.supports[1] : null, xLast = g.supports.length > 2 ? g.supports[g.supports.length - 2] : null;

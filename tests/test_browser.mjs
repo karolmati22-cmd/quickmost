@@ -72,6 +72,8 @@ const t1 = await page.textContent('#dTotal');
 ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
 ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
 ok('landing: 6 kart szablonów (z przepustem)', (await page.locator('.tpl-card').count()) === 6);
+ok('landing: sekcja „Dla kogo” (6 kart) i przycisk „Zgłoś uwagę” do GitHub Issues',
+  (await page.locator('#dla-kogo .feat').count()) === 6 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
 await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
 
 // ---------- Edytor ----------
@@ -248,6 +250,19 @@ await page.keyboard.press('Escape');
 // wykres kosztów
 ok('wykres kosztów: 5 części', (await page.locator('#costChart li').count()) === 5);
 
+// posadowienie na palach (runda 20)
+{
+  const t0 = await page.evaluate(() => window.__qm.model.found.soil);
+  ok('pale: pole długości ukryte przy gruncie nośnym', t0 === 'katalog' && !(await page.isVisible('[data-key="found.pileL"]')));
+  await page.selectOption('[data-key="found.soil"]', 'slaby');
+  await page.waitForTimeout(300);
+  ok('pale: grunt słaby -> pole długości, pale w kosztach i ostrzeżenie w kontrolach',
+    await page.isVisible('[data-key="found.pileL"]') && (await page.locator('[data-price="pale"]').count()) === 1
+    && ((await page.textContent('#checks')) || '').includes('pale wiercone'));
+  await page.selectOption('[data-key="found.soil"]', 'katalog');
+  await page.waitForTimeout(300);
+}
+
 // przepust z kart WR-M Z1 (runda 19)
 await page.click('#btnTemplates');
 await page.click('[data-tpl="przepust"]');
@@ -261,6 +276,23 @@ ok('przepust: wymiar dobrany z kart (Z1-3 2,0 × 1,5)', ((await page.textContent
 ok('przepust: wykres kosztów 5 części, bez błędów w kontrolach', (await page.locator('#costChart li').count()) === 5 && (await page.locator('#checks li.err').count()) === 0);
 await page.click('[data-rtab="statics"]');
 ok('przepust: statyka z tablicy Z1-10 (M −100/+75)', ((await page.textContent('#statics')) || '').includes('Tab. Z1-10') && (await page.textContent('#statics')).includes('−100/+75'));
+// hydraulika WR-M-12 (runda 20): szablon ma Q1% = 2 m³/s
+ok('hydraulika: sekcja widoczna nad ciekiem, wynik pod polami i w statyce',
+  await page.isVisible('[data-key="hydro.Q"]') && ((await page.textContent('#hyRes')) || '').includes('typ pracy')
+  && ((await page.textContent('#statics')) || '').includes('Hydraulika Q1%'), await page.textContent('#hyRes'));
+await page.fill('[data-key="hydro.Q"]', '10');
+await page.press('[data-key="hydro.Q"]', 'Enter');
+await page.waitForTimeout(300);
+const hyId = await page.evaluate(async () => { const cv = await import('/js/culvert.js'); const C = await import('/js/calc.js'); const s = cv.culvertShape(window.__qm.model, C.geometry(window.__qm.model)); return s.it.id + ' v=' + s.hy.v.toFixed(2) + ' h=' + s.hy.head.toFixed(2); });
+ok('hydraulika: Q1% 10 m³/s -> auto dobiera większy przepust (prędkość i spiętrzenie w normie)', !hyId.startsWith('skrzynkowy-2x1.5') && (await page.locator('#checks li.err').count()) === 0, hyId);
+await page.fill('[data-key="hydro.Q"]', '2');
+await page.press('[data-key="hydro.Q"]', 'Enter');
+await page.waitForTimeout(300);
+await page.selectOption('[data-key="obstacle.type"]', 'droga');
+await page.waitForTimeout(300);
+ok('hydraulika: nad drogą sekcja ukryta', !(await page.isVisible('[data-key="hydro.Q"]')));
+await page.selectOption('[data-key="obstacle.type"]', 'rzeka');
+await page.waitForTimeout(300);
 await page.click('[data-rtab="checks"]');
 const cd0 = await page.evaluate(() => window.__qm.model.deckLevel);
 await dragHandle('#elev [data-handle="cdeck"]', 0, -60);

@@ -1,6 +1,6 @@
 // model.js — szablony mostów, zapis/odczyt projektu (przeglądarka, plik, link).
 import { defaultModel } from './calc.js';
-import { CULVERTS, CULVERT_KINDS } from './culvert.js';
+import { CULVERTS, CULVERT_KINDS, hydroSettings } from './culvert.js';
 
 export const TEMPLATES = [
   {
@@ -25,6 +25,8 @@ export const TEMPLATES = [
     desc: 'Potok 2 m: prefabrykowany przepust dobrany z kart WR-M Z1, dwa pasy po 3 m, nasyp 1:1,5.',
     model: { name: 'Przepust pod drogą gminną', type: 'przepust', spans: [10], deckLevel: 3.5, lanes: 2, laneWidth: 3.0, shoulder: 0.5,
       sidewalkL: 0, sidewalkR: 0, slabThk: 0.22, girderCount: 0, girderH: 0, culvert: { kind: 'auto', size: 'auto' },
+      // przykładowa hydraulika (WR-M-12): Q1% 2 m³/s, woda za przepustem 0,3 m, brzeg 1,8 m nad dnem
+      hydro: { Q: 2.0, H2: 0.3, H1max: 1.8, slope: 0.5, inlet: 'portal', road: 'LD' },
       obstacle: { type: 'rzeka', center: 5, width: 2, clearance: 1.0 }, prices: {} },
   },
   {
@@ -70,6 +72,9 @@ export function normalize(m) {
   if (!['plytowy', 'zelbet', 'sprezony', 'zespolony', 'kladka', 'przepust'].includes(out.type)) out.type = d.type;
   const cv = m.culvert || {};
   out.culvert = { kind: CULVERT_KINDS[cv.kind] ? cv.kind : 'auto', size: CULVERTS.some(c => c.id === cv.size) ? cv.size : 'auto' };
+  out.hydro = hydroSettings(m);   // hydraulika przepustu (WR-M-12)
+  const fd = m.found || {};
+  out.found = { soil: fd.soil === 'slaby' ? 'slaby' : 'katalog', pileL: num(fd.pileL, 15, [6, 40]) };
   if (!['sciana', 'slupy'].includes(out.pierForm)) out.pierForm = 'sciana';
   out.name = String(out.name || d.name).slice(0, 80);
   const ob = { ...d.obstacle, ...(m.obstacle || {}) };

@@ -26,7 +26,9 @@
     <a class="l" href="#rysunek">Rysunek i model</a>
     <a class="l" href="#statyka">Statyka</a>
     <a class="l" href="#koszty">Koszty</a>
+    <a class="l" href="#dla-kogo">Dla kogo</a>
     <a class="l" href="#szablony">Szablony</a>
+    <a class="l" href="#uwagi">Uwagi</a>
     <a class="btn primary" href="app.html">Otwórz edytor</a>
   </div>
 </header>
@@ -70,7 +72,7 @@
         <div class="feat"><span class="ic">↔</span><h3>Przęsła i podpory</h3><p>Dodawaj przęsła, przeciągaj podpory i koniec mostu. Przyciąganie co 0,5 m, Shift — bez przyciągania. Cofnij: Ctrl+Z.</p></div>
         <div class="feat"><span class="ic">▭</span><h3>Przekrój poprzeczny</h3><p>Pasy ruchu, opaski, chodniki, kapy, bariery i balustrady. Liczba i wysokość dźwigarów dobierana automatycznie albo ręcznie.</p></div>
         <div class="feat"><span class="ic">◈</span><h3>Model 3D</h3><p>Przyczółki, podpory, dźwigary, płyta, wyposażenie i teren z drogą lub rzeką pod mostem. Obracasz myszką, zapisujesz PNG.</p></div>
-        <div class="feat"><span class="ic">▤</span><h3>Pięć typów mostów</h3><p>Żelbetowy płytowy, płytowo-belkowy, belki strunobetonowe, stalowo-betonowy zespolony i stalowa kładka pieszo-rowerowa.</p></div>
+        <div class="feat"><span class="ic">▤</span><h3>Pięć typów mostów i przepust</h3><p>Żelbetowy płytowy, płytowo-belkowy, belki strunobetonowe, stalowo-betonowy zespolony, stalowa kładka pieszo-rowerowa — a dla małych cieków przepust lub mały most ramowy z katalogu WR-M.</p></div>
         <div class="feat"><span class="ic">≋</span><h3>Przeszkoda pod mostem</h3><p>Droga ze skrajnią albo rzeka z korytem. Przesuwasz ją na rysunku i od razu widzisz, czy podpora nie wchodzi w jezdnię lub nurt.</p></div>
         <div class="feat"><span class="ic">⇩</span><h3>Twój projekt jest twój</h3><p>Zapis w przeglądarce, plik JSON, link z całym projektem w adresie. Nic nie trafia na serwer.</p></div>
         <div class="feat"><span class="ic">⌖</span><h3>Teren i działki z Geoportalu</h3><p>Wskaż most na ortofotomapie — prawdziwy profil terenu (NMT z laserowego skanowania), lista działek i rzeka pod mostem przyjdą z usług GUGiK, a model 3D stanie na zdjęciu lotniczym okolicy.</p></div>
@@ -89,6 +91,7 @@
           <li>Momenty, siły tnące i reakcje — cały most i najbardziej obciążony dźwigar (rozdział metodą Courbona)</li>
           <li>Wykorzystanie nośności na zginanie i ścinanie (uproszczone)</li>
           <li>Ugięcie od ruchu i częstotliwość drgań — z ostrzeżeniem dla kładek</li>
+          <li>Osiadanie podpór, różnica temperatur, skurcz płyty mostu zespolonego; liczba splotów belek sprężonych z ULS i SLS</li>
         </ul>
       </div>
       <div>
@@ -111,6 +114,34 @@
         <div class="principle"><b>Edytor jest darmowy</b><span>Bez konta, bez limitów. Otwierasz i projektujesz.</span></div>
         <div class="principle"><b>Szacunek to nie kosztorys</b><span>Domyślne ceny są orientacyjnymi założeniami i tak je opisujemy. Własne ceny wpisujesz jednym kliknięciem.</span></div>
         <div class="principle"><b>Eksport do Excela i AutoCAD-a</b><span>Kosztorys jako CSV dla polskiego Excela, elewacja i przekrój jako DXF w skali 1:1, raport PDF do druku.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="dla-kogo">
+    <div class="wrap">
+      <h2>Dla projektantów i zamawiających</h2>
+      <p class="intro">Pierwsza koncepcja i rząd wielkości kosztu, zanim powstanie projekt — z odwołaniami do wytycznych i katalogów, które zna każdy mostowiec.</p>
+      <div class="grid3">
+        <div class="feat"><span class="ic">▣</span><h3>Most z dokumentów przetargu</h3><p>Wgraj SWZ albo opis przedmiotu zamówienia (PDF, DOCX). QuickMost odczyta miejscowość, rzekę, drogę i wymiary, znajdzie miejsce na mapie i zbuduje model.</p></div>
+        <div class="feat"><span class="ic">⊟</span><h3>Podpory z katalogu WR-M</h3><p>Przyczółki Z8, filary i słupy Z9, skrzydła, stożki 1:1,5 i płyty przejściowe wg WR-M-11. Na słabym gruncie — pale z liczbą z reakcji podpory.</p></div>
+        <div class="feat"><span class="ic">◯</span><h3>Przepusty z hydrauliką</h3><p>Prefabrykaty Z1 dobrane z naziomu i z przepływu Q1%: typ pracy przepustu, spiętrzenie i prędkość wg wytycznych WR-M-12.</p></div>
+        <div class="feat"><span class="ic">%</span><h3>Wartość projektu</h3><p>Szacunek wynagrodzenia za dokumentację metodą z rozporządzenia (Dz.U. 2021 poz. 2458): kategoria obiektu, wskaźnik, podział na koncepcję, PB i PW.</p></div>
+        <div class="feat"><span class="ic">⎘</span><h3>Raport do wniosku</h3><p>Raport PDF z rysunkami, kontrolami i kosztorysem, DXF do AutoCAD-a i CSV do Excela — do notatki, wniosku o dofinansowanie albo rozmowy z inwestorem.</p></div>
+        <div class="feat"><span class="ic">!</span><h3>Uczciwie o uproszczeniach</h3><p>Każda kontrola mówi, skąd ma wartość — przepis, wytyczne albo „przyjęte”. To narzędzie do koncepcji, nie do projektu budowlanego.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block alt" id="uwagi">
+    <div class="wrap grid2">
+      <div>
+        <h2>Znalazłeś błąd albo brakuje ci czegoś?</h2>
+        <p class="intro">QuickMost rozwija się z uwag inżynierów. Napisz, co liczy się inaczej niż w twoich projektach, jakiego typu mostu brakuje albo co jest niejasne. Najbardziej pomaga porównanie z prawdziwym obiektem: rozpiętości, szerokość, typ i koszt z kosztorysu.</p>
+      </div>
+      <div class="feedback">
+        <a class="btn primary big" href="https://github.com/karolmati22-cmd/quickmost/issues/new?title=Uwaga%3A%20&amp;body=Co%20robi%C5%82e%C5%9B%3A%0A%0ACo%20si%C4%99%20sta%C5%82o%3A%0A%0ACo%20powinno%20by%C4%87%20(i%20sk%C4%85d%20to%20wiesz)%3A%0A%0ALink%20do%20projektu%20(przycisk%20%E2%80%9ELink%E2%80%9D%20w%20edytorze)%3A%0A" target="_blank" rel="noopener">Zgłoś uwagę</a>
+        <p class="demo-hint">Zgłoszenie otwiera się na GitHubie (potrzebne darmowe konto) i jest publiczne — nie wpisuj danych osobowych ani poufnych danych z przetargów. Link z projektem pomoże odtworzyć problem.</p>
       </div>
     </div>
   </section>

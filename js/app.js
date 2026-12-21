@@ -14,6 +14,7 @@ import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D, orthoState, getTerrainStyle } from './view3d.js';
 import { CULVERTS, CULVERT_KINDS, culvertShape, culvertStatics } from './culvert.js';
+import { INLETS, ROAD_CLASSES } from './hydro.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -56,6 +57,9 @@ Object.entries(C.WATER_MODES).forEach(([k, t]) => waterSel.add(new Option(t, k))
 const cvKind = $('#cvKind'), cvSize = $('#cvSize');
 cvKind.add(new Option('auto — najmniej betonu', 'auto'));
 Object.entries(CULVERT_KINDS).forEach(([k, t]) => cvKind.add(new Option(`${t.label} (${t.card})`, k)));
+// hydraulika przepustu (WR-M-12): kształt wlotu i klasa drogi
+Object.entries(INLETS).forEach(([k, t]) => $('#hyInlet').add(new Option(t.label, k)));
+Object.entries(ROAD_CLASSES).forEach(([k, t]) => $('#hyRoad').add(new Option(`klasa ${t}`, k)));
 
 // Dozwolone zakresy pól: [min, max, opis]. 0 w polach "auto" znaczy "dobierz automatycznie".
 const LIMITS = {
@@ -64,6 +68,8 @@ const LIMITS = {
   shoulder: [0, 3, 'Opaska'], sidewalkL: [0, 6, 'Chodnik lewy'], sidewalkR: [0, 6, 'Chodnik prawy'],
   'obstacle.center': [-500, 2000, 'Środek przeszkody'], 'obstacle.width': [1, 500, 'Szerokość przeszkody'],
   'obstacle.clearance': [0, 20, 'Wymagany prześwit'], grade: [-8, 8, 'Spadek podłużny'], settlement: [0, 100, 'Osiadanie podpory'], skew: [0, 45, 'Kąt skosu'], 'water.manual': [-100, 3000, 'Rzędna wody'],
+  'hydro.Q': [0, 500, 'Przepływ Q1%'], 'hydro.H2': [0, 20, 'Woda za przepustem'], 'hydro.H1max': [0, 20, 'Dopuszczalna woda przed przepustem'],
+  'hydro.slope': [0, 20, 'Spadek dna przepustu'], 'found.pileL': [6, 40, 'Długość pali'],
 };
 const AUTO = new Set(['girderH', 'girderCount']);
 function clampField(key, v) {
@@ -118,7 +124,13 @@ function syncForm() {
     }
     const s = culvertShape(model, C.geometry(model));
     $('#cvHint').textContent = `(${s.kind.card}: ${s.it.label}, hn ≤ ${String(s.it.hnMax).replace('.', ',')} m)`;
+    const hy = s.hy;
+    $('#hyRes').textContent = hy
+      ? `Wynik: typ pracy ${hy.type}, woda przed wlotem ${fmt(hy.head)} m, prędkość ${fmt(hy.v, 1)} m/s (max ${fmt(hy.vMax, 1)}), głębokość krytyczna ${fmt(hy.hkr)} m.`
+      : 'Wpisz Q1% z operatu hydrologicznego — QuickMost dobierze przepust także z warunku prędkości i spiętrzenia.';
   }
+  document.body.classList.toggle('obst-river', model.obstacle.type === 'rzeka');
+  document.body.classList.toggle('on-piles', model.found.soil === 'slaby');
   $$('[data-key]').forEach(inp => {
     const v = getPath(model, inp.dataset.key);
     inp.value = (inp.dataset.key === 'girderH' || inp.dataset.key === 'girderCount') && !v ? '' : v;
@@ -348,6 +360,11 @@ function renderCulvertStatics() {
     <div class="st-sub">Momenty obliczeniowe na 1 m (Tab. ${st.tab})</div>
     ${st.moments.map(x => `<div class="st-row"><span>${x.name}</span><b>${x.value} kNm/m</b></div>`).join('')}
     <div class="st-row"><span>Zbrojenie (karta)</span><b>${it.rebar} kg/m³</b></div>
+    ${s.hy ? `<div class="st-sub">Hydraulika Q1% = ${fmt(s.hy.Q)} m³/s (WR-M-12, rozdz. 6)</div>
+    <div class="st-row"><span>Typ pracy przepustu</span><b>${s.hy.type}${s.hy.submerged ? ' (wlot zatopiony)' : ''}</b></div>
+    <div class="st-row"><span>Woda przed wlotem</span><b>${fmt(s.hy.head)} m</b></div>
+    <div class="st-row"><span>Głębokość krytyczna / normalna</span><b>${fmt(s.hy.hkr)} / ${Number.isFinite(s.hy.hn) ? fmt(s.hy.hn) : 'pełny'} m</b></div>
+    <div class="st-row"><span>Prędkość / dopuszczalna</span><b><i class="u ${ucls(s.hy.v / s.hy.vMax)}">${fmt(s.hy.v, 1)} / ${fmt(s.hy.vMax, 1)} m/s</i></b></div>` : ''}
     <p class="hint">Wartości z katalogu WR-M-21-1, zeszyt Z1 (klasa obciążenia I, beton C40/50, zasypka φ = 32°, γ = 19 kN/m³). Katalog sprawdził nośność dla naziomu do hn max — QuickMost porównuje tylko naziom i nie liczy przepustu MES. ${it.M.length > 1 ? 'M1, M2, M3 — przekroje jak na rys. Z1-5 katalogu.' : ''}</p>`;
 }
 
@@ -367,7 +384,9 @@ function renderBridgeStatics(env, g) {
     <div class="st-row"><span>Max reakcja podpory ${H('reaction')}</span><b>${fmt(Math.max(...env.Rmax), 0)} kN</b></div>
     ${model.spans.length > 1 ? `
     <div class="st-row"><span>Osiadanie ${fmt(env.indirect.delta * 1000, 0)} mm: moment ${H('indirect')}</span><b>±${fmt(env.indirect.MsetMax, 0)} kNm</b></div>
-    <div class="st-row"><span>Temperatura +${env.indirect.heat} / −${env.indirect.cool} K: moment</span><b>±${fmt(env.indirect.MTMax, 0)} kNm</b></div>` : ''}
+    <div class="st-row"><span>Temperatura +${env.indirect.heat} / −${env.indirect.cool} K: moment</span><b>±${fmt(env.indirect.MTMax, 0)} kNm</b></div>
+    ${env.indirect.MShMax > 0 ? `<div class="st-row"><span>Skurcz płyty (εcs = 0,3‰): moment wtórny</span><b>${fmt(env.indirect.MShMax, 0)} kNm</b></div>` : ''}` : ''}
+    ${env.girder.sls ? `<div class="st-row"><span>Sploty: ULS / SLS (dekompresja) ${H('sls')}</span><b>${env.girder.cap.strands.uls} / ${env.girder.cap.strands.sls} szt.</b></div>` : ''}
     <div class="st-sub">${g.isSlab ? 'Pasmo płyty 1 m (pod najcięższym pasem)' : 'Dźwigar skrajny (najbardziej obciążony)'}</div>
     ${G.etaEdge == null ? '' : `<div class="st-row"><span>Udział η (Courbon) ${H('eta')}</span><b>${fmt(G.etaEdge, 2)}</b></div>`}
     <div class="st-row"><span>M<sub>Ed</sub> przęsłowy / podporowy</span><b>${fmt(G.MEdPos, 0)} / ${fmt(G.MEdNeg, 0)} kNm</b></div>

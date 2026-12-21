@@ -92,6 +92,8 @@ export function buildReport(container, m, png3d) {
     ${row('Cały most: M<sub>Ed</sub> przęsłowy / podporowy', `${fmt(env.MEdPos, 0)} / ${fmt(env.MEdNeg, 0)} kNm`)}
     ${row('Cały most: max reakcja podpory', `${fmt(Math.max(...env.Rmax), 0)} kN`)}
     ${g.spans.length > 1 ? row(`Osiadanie ${fmt(env.indirect.delta * 1000, 0)} mm / temperatura +${env.indirect.heat}/−${env.indirect.cool} K: moment`, `±${fmt(env.indirect.MsetMax, 0)} / ±${fmt(env.indirect.MTMax, 0)} kNm`) : ''}
+    ${env.indirect.MShMax > 0 ? row('Skurcz płyty (εcs = 0,3‰, nL = 18): moment wtórny', `${fmt(env.indirect.MShMax, 0)} kNm`) : ''}
+    ${env.girder.sls ? row('Sploty 0,6": ULS / SLS dekompresja (kombinacja częsta)', `${env.girder.cap.strands.uls} / ${env.girder.cap.strands.sls} szt.`) : ''}
     ${G.etaEdge == null ? '' : row('Dźwigar skrajny: udział η (Courbon)', fmt(G.etaEdge, 3))}
     ${row(`${who}: M<sub>Ed</sub> przęsłowy / podporowy`, `${fmt(G.MEdPos, 0)} / ${fmt(G.MEdNeg, 0)} kNm`)}
     ${row(`${who}: V<sub>Ed</sub>`, `${fmt(G.VEd, 0)} kN`)}
@@ -162,7 +164,19 @@ function buildCulvertReport(container, m, png3d, g, k, ch) {
     ${row('Wykorzystanie naziomu hn / hn max', `${Math.round(Math.max(0, st.util) * 100)}%`)}
     ${row('Zbrojenie wg karty', `${it.rebar} kg/m³${it.footRebar ? `, ławy ${it.footRebar} kg/m³` : ''}`)}
   </table>
-  <p class="r-small">Wartości z katalogu WR-M-21-1, zeszyt Z1: klasa obciążenia I, beton C40/50, stal fyk = 500 MPa. QuickMost nie liczy przepustu MES — sprawdza naziom względem karty. Światło dobrane z szerokości cieku i wymaganego prześwitu, bez obliczeń hydraulicznych. Przyjęte (bez źródła): głowice gr. 0,40 m, podsypka 0,30 m, dno 0,30 m pod dnem cieku.</p>
+  <p class="r-small">Wartości z katalogu WR-M-21-1, zeszyt Z1: klasa obciążenia I, beton C40/50, stal fyk = 500 MPa. QuickMost nie liczy przepustu MES — sprawdza naziom względem karty. Przyjęte (bez źródła): głowice gr. 0,40 m, podsypka 0,30 m, dno 0,30 m pod dnem cieku.</p>
+  ${s.hy ? `<h2>Hydraulika (WR-M-12)</h2>
+  <table class="r-tab two">
+    ${row('Przepływ miarodajny Q1%', `${fmt(s.hy.Q)} m³/s`)}
+    ${row('Typ pracy przepustu (rozdz. 6.2)', `${s.hy.type}${s.hy.submerged ? ' — wlot zatopiony' : ' — wlot niezatopiony'}`)}
+    ${row('Woda przed wlotem (nad dnem wlotu)', `${fmt(s.hy.head)} m${s.hydro.H1max > 0 ? ` (dopuszczalne ${fmt(s.hydro.H1max)} m)` : ''}`)}
+    ${row('Woda za przepustem H2', s.hydro.H2 > 0 ? `${fmt(s.hydro.H2)} m` : 'swobodny odpływ (nie podano)')}
+    ${row('Głębokość krytyczna / normalna', `${fmt(s.hy.hkr)} / ${Number.isFinite(s.hy.hn) ? fmt(s.hy.hn) : 'przewód pełny'} m`)}
+    ${row('Prędkość w przepuście / dopuszczalna (4.12 (7))', `${fmt(s.hy.v, 1)} / ${fmt(s.hy.vMax, 1)} m/s`)}
+    ${row('Spadek dna / współczynnik wydatku μ', `${fmt(s.hydro.slope)}% / ${fmt(s.hy.mu, 3)}`)}
+  </table>
+  <p class="r-small">Wytyczne WR-M-12 (MI, 2021, do dobrowolnego stosowania). Uproszczenia: prędkość dopływu pominięta (wyższe spiętrzenie), szorstkość przyjęta (beton 0,014, naturalne dno 0,030), bez rozmyć i umocnień za wylotem. To szacunek do koncepcji — nie zastępuje operatu wodnoprawnego.</p>`
+  : `<p class="r-small">${ob.type === 'rzeka' ? 'Bez obliczeń hydraulicznych — nie podano przepływu Q1%; światło dobrane z szerokości cieku i wymaganego prześwitu.' : ''}</p>`}
 
   <h2>Zestawienie i szacunek kosztów (netto)</h2>
   <table class="r-tab boq">

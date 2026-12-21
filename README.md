@@ -30,8 +30,21 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   i < 5 Hz wg PN-EN 1990 zał. A2).
 - Kontrole „reguły kciuka”: smukłość L/h, zasięg typu, prześwit, podpora w jezdni/korycie,
   proporcje przęseł, szerokość chodników, rozstaw dźwigarów.
-- Czego nie ma: temperatura, osiadania, fazy budowy (prefabrykaty najpierw jako belki swobodne), skurcz
-  i pełzanie, zmęczenie, naprężenia w SLS dla strunobetonu, płyta pomostu, podpory i fundamenty (tylko wskaźniki).
+- Czego nie ma: pełzanie (przegrupowanie momentów w belkach prefabrykowanych po zespoleniu), skurcz w mostach
+  betonowych, zmęczenie, płyta pomostu w kierunku poprzecznym (katalog WR-M-21-1 liczy ją lokalnym modelem płytowym
+  MES — prosty wzór dawałby fałszywą pewność), podpory i fundamenty (tylko wskaźniki).
+- **Strunobeton w SLS** (runda 20, `calc.prestressSLS`): liczba splotów z warunku dekompresji spodu belki przy
+  kombinacji częstej (ψ1 = 0,75 TS, 0,40 UDL); belka sama niesie g1 (przęsło swobodne), przekrój zespolony — g2
+  i ruch. Przyjęte: splot 0,6" 140 mm², σpm∞ ≈ 1050 MPa po stratach, środek splotów 0,10 m nad spodem. Wykorzystanie
+  zginania liczone z większej liczby (ULS albo SLS). Kryterium i ψ1 podane z pamięci norm — do sprawdzenia.
+- **Posadowienie** (runda 20, sekcja „Posadowienie”, `calc.pileLayout`): „grunt nośny” = ławy z kart WR-M-21-1
+  (katalog liczył je dla piasku średniego ID = 0,5, φ = 33°; przy innym gruncie każe projektować indywidualnie).
+  „Grunt słaby” = pale wiercone Ø1,2 m pod każdą ławą: liczba = 1,35·((g + q)·L_wpływ + tandem + ciężar podpory)
+  / 2500 kN, min. 6 pod przyczółkiem i 4 pod filarem, reakcja filara × 1,15 (ciągłość); cena 1500 zł/m. Nośność
+  pala, minima i cena to **założenia bez źródła** — do koncepcji kosztu, nie do projektu. Płyta przejściowa na palach
+  6,0 m (WR-M-11 6.6). Pale nie są rysowane.
+- **Skurcz płyty w moście zespolonym** (runda 20, `calc.indirectActions`): krzywizna pierwotna
+  κ = εcs·(Ac/nL)·zc / I_L, momenty wtórne w belce ciągłej, γ = 1,0; εcs = 300·10⁻⁶, nL = 18 (przyjęte).
 - Ilości i koszt na żywo, różnica kosztu po każdej zmianie, własne ceny, eksport CSV do Excela.
 - Szablony, cofnij/ponów (Ctrl+Z / Ctrl+Y), zapis w przeglądarce, plik JSON, link z projektem w adresie,
   eksport PNG widoku 3D.
@@ -138,7 +151,20 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   prześwit) i naziom hn ≤ hn max z karty. Długość = korona drogi + skarpy 1:1,5 do głowic, prefabrykaty w pełnych
   elementach 0,99 m. Rysunki: widok na wlot (części w nasypie przerywaną), przekrój podłużny jak karta Z1-1, rzut
   schematyczny, 3D, DXF, raport. **Przyjęte bez źródła** (`CULVERT_ASSUMED`): głowice gr. 0,40 m, szersze o 0,75 m,
-  podsypka 0,30 m, dno 0,30 m pod dnem cieku, ceny prefabrykatów i podsypki. Bez hydrauliki (następna runda: Q1%).
+  podsypka 0,30 m, dno 0,30 m pod dnem cieku, ceny prefabrykatów i podsypki.
+- **Hydraulika przepustu** (runda 20, `js/hydro.js`, sekcja „Hydraulika przepustu” przy cieku) wg wytycznych
+  **WR-M-12** „Wytyczne obliczania świateł drogowych mostów i przepustów hydraulicznych” (wersja 01 od 2021-03-02,
+  wzorce rekomendowane przez MI — dobrowolne, nie przepis; tekst `~/kreator-mostow/zrodla/WR-M-12.txt`, sprawdzony
+  2026-12-21): przepływ miarodajny Q1% (4.4 (2)), sześć typów pracy przepustu ze wzorami 6.2.2.1–6.2.7.1
+  (wlot niezatopiony / zatopiony, ruch rwący / spokojny, dławiony wylot), μ = √(1/(1+ζ)) i ζ wlotu (6.1),
+  straty na długości (6.1.2), zastępcze n dla ramy z naturalnym dnem (6.1.3), prędkość ≤ 3,5 / 3,0 m/s (4.12 (7)),
+  najmniejszy przewód dla klasy drogi i długości (4.12 (8)–(10)), spadek dna ≥ 0,5% (4.12 (4)), spiętrzenie
+  do brzegu koryta (4.12 (12)), przypadek niezalecany 6.2 (4). „Auto” bierze tylko przepusty spełniające te warunki;
+  gdy żaden nie spełnia — największy otwór i błąd w kontrolach. **Uproszczenia:** prędkość dopływu v1 = 0
+  (wyższe spiętrzenie, po bezpiecznej stronie), kolejność rozpoznawania typów nasza (rys. 6.2.8.1 to obrazek),
+  szorstkość przyjęta (beton 0,014, naturalne dno 0,030), bez rozmyć i umocnień za wylotem (6.3).
+  Rozporządzenie Dz.U. 2022 poz. 1518 (tekst otwarty 2026-12-21, z poprawką Dz.U. 2025 poz. 1352) dzieli przepusty
+  na hydrauliczne, techniczne i dla zwierząt (§ 98 ust. 3), ale nie podaje wymagań hydraulicznych — stąd WR-M-12.
   Most nad ciekiem ≤ 5 m dostaje podpowiedź „porównaj z przepustem” (diagram doboru WR-M-21-1, 1–5 m → Z1).
 - Wersja na telefon: dolne zakładki Parametry / Rysunek / 3D / Wyniki, większe uchwyty dla palca;
   na średnich ekranach pasek przycisków przewija się zamiast chować przyciski.
@@ -152,8 +178,9 @@ dotyczących dróg publicznych (Dz.U. 2022 poz. 1518, zmiana: Dz.U. 2025 poz. 13
 - § 29 — chodnik ≥ 1,80 m; w trudnych warunkach ≥ 1,00 m z miejscami do wymijania.
 - § 42 ust. 4 — droga dla pieszych i rowerów ≥ 3,00 m; na moście lub wiadukcie dopuszcza się ≥ 2,50 m.
 
-Niezweryfikowane (nie otwierano tekstu przepisu): prześwit nad wodą (domyślnie 1,0 m) — przyjąć z operatu
-wodnoprawnego / warunków zarządcy wód. Kopie aktów: `.claude_tmp/law/`.
+Prześwit nad wodą (domyślnie 1,0 m): to nie przepis, tylko wytyczne WR-M-12 4.5 (1): 1,0 m nad wodą miarodajną
+dla rzek nizinnych, 2,0 m dla rzek podgórskich i potoków górskich; dla mostów woda miarodajna Q0,5% (4.4 (1)).
+Ostatecznie — pozwolenie wodnoprawne / warunki zarządcy wód. Kopie aktów: `.claude_tmp/law/`.
 
 - Spadek podłużny niwelety (±8%): dwa uchwyty na końcach mostu, różne wysokości podpór, prześwit w najniższym
   punkcie nad przeszkodą, kontrola spadku dla pieszych (§ 31: max 6%).
@@ -181,7 +208,8 @@ rynkowe.** Wskaźniki zbrojenia i przekroje belek też są uproszczone — to na
 - `app.html` + `js/app.js` — edytor.
 - `js/calc.js` — obliczenia (bez przeglądarki, testowalne w Node).
 - `js/elevation.js`, `js/section.js`, `js/view3d.js` — rysunki i 3D.
-- `js/culvert.js` (katalog przepustów Z1, dobór, ilości, kontrole), `js/culvertdraw.js` (rysunki i DXF przepustu).
+- `js/culvert.js` (katalog przepustów Z1, dobór, ilości, kontrole), `js/culvertdraw.js` (rysunki i DXF przepustu),
+  `js/hydro.js` (hydraulika przepustu wg WR-M-12).
 - `js/model.js` — szablony, zapis, link.
 - `vendor/three/` — lokalna kopia Three.js r170 (licencja MIT).
 - `vendor/leaflet/` — lokalna kopia Leaflet 1.9.4 (mapa, licencja BSD-2).
