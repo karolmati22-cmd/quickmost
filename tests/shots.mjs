@@ -1,0 +1,51 @@
+// Zrzuty ekranu do przeglądu wyglądu (nie test): strona startowa i edytor w kilku szerokościach.
+// Uruchom: bash tests/run_shots.sh  -> pliki w tests/screens/look_*.png
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'fs';
+import os from 'os';
+
+const BASE = 'http://127.0.0.1:8765';
+const OUT = new URL('./screens/', import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+const exe = `${os.homedir()}/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome`;
+const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const which = process.argv[2] || 'all';
+const errors = [];
+
+async function shot(name, url, vw, vh, { full = false, mobile = false, act = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
+  // bez samouczka przy pierwszym wejściu
+  await ctx.addInitScript(() => { try { localStorage.setItem('quickmost.tour', '1'); } catch (e) {} });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errors.push(name + ': ' + e.message));
+  await page.goto(BASE + url);
+  await page.waitForTimeout(1500);
+  if (act) await act(page);
+  await page.screenshot({ path: OUT + `look_${name}.png`, fullPage: full });
+  await ctx.close();
+}
+
+if (which === 'all' || which === 'landing') {
+  await shot('landing_1440', '/index.html', 1440, 900, { full: true });
+  await shot('landing_390', '/index.html', 390, 844, { full: true, mobile: true });
+}
+if (which === 'all' || which === 'app') {
+  await shot('app_1500', '/app.html', 1500, 900);
+  await shot('app_1280', '/app.html', 1280, 800);
+  await shot('app_1366', '/app.html', 1366, 768);
+  await shot('app_1024', '/app.html', 1024, 768);
+  await shot('app_390', '/app.html', 390, 844, { mobile: true });
+  await shot('app_390_draw', '/app.html', 390, 844, { mobile: true, act: async p => { await p.tap('[data-mtab="draw"]'); await p.waitForTimeout(400); } });
+  await shot('app_390_3d', '/app.html', 390, 844, { mobile: true, act: async p => { await p.tap('[data-mtab="3d"]'); await p.waitForTimeout(600); } });
+  await shot('app_1024_3d', '/app.html', 1024, 768, { act: async p => { await p.click('.seg-b:nth-child(2)'); await p.waitForTimeout(600); } });
+  await shot('app_menu', '/app.html', 1500, 900, { act: async p => { const b = await p.$('#btnFile'); if (b) { await b.click(); await p.waitForTimeout(300); } } });
+  await shot('app_stat', '/app.html', 1500, 900, { act: async p => { await p.click('[data-rtab="statics"]'); await p.waitForTimeout(300); } });
+  await shot('dlg_tpl', '/app.html', 1440, 900, { act: async p => { await p.click('#btnTemplates'); await p.waitForTimeout(400); } });
+  await shot('dlg_var', '/app.html', 1440, 900, { act: async p => { await p.click('#btnVariants'); await p.waitForTimeout(400); } });
+  await shot('dlg_site', '/app.html', 1440, 900, { act: async p => { await p.click('#btnSite'); await p.waitForTimeout(1500); } });
+  await shot('dlg_tender', '/app.html', 1440, 900, { act: async p => { await p.click('#btnTender'); await p.waitForTimeout(400); } });
+  await shot('help_pop', '/app.html', 1440, 900, { act: async p => { await p.click('[data-help="cost"]'); await p.waitForTimeout(300); } });
+  await shot('app_cost', '/app.html', 1500, 900, { act: async p => { await p.click('[data-rtab="cost"]'); await p.waitForTimeout(300); } });
+}
+console.log(errors.length ? 'BŁĘDY:\n' + errors.join('\n') : 'bez błędów strony');
+await browser.close();

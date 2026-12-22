@@ -63,6 +63,13 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - **Warianty** (przycisk „Warianty”): zapis do 8 wersji mostu i tabela porównawcza (koszt, zł/m², beton, stal,
   wykorzystanie nośności, ugięcie, f₁, prześwit, kontrole); najlepsza wartość w wierszu na zielono. Warianty zapisują
   się też w pliku projektu.
+- **Znajdź tańszy układ przęseł** (przycisk w karcie kosztu, `js/optimize.js`): przy tej samej długości, szerokości,
+  niwelecie i przeszkodzie sprawdza typy konstrukcji (płytowy, płytowo-belkowy, strunobetonowe, zespolony; dla kładki —
+  tylko kładki) × podziały na przęsła (równe; skrajne 0,8 × środkowe; przęsło główne nad drogą/rzeką z podporami 1 m poza
+  nią; przęsła ≥ 6 m, wymiary co 0,5 m), z automatyczną wysokością i liczbą dźwigarów. Dla każdego liczy koszt i kontrole,
+  odrzuca warianty z błędem i pokazuje najtańsze (po jednym na parę typ + liczba przęseł). „Wczytaj” (cofanie Ctrl+Z)
+  albo „+ wariant” do tabeli porównawczej. Gdy obecny most ma błąd, przycisk zmienia się w „Znajdź układ bez błędów”.
+  Liczy porcjami, żeby nie zamrozić strony (ok. 70 wariantów, kilka sekund).
 - **Podpowiedzi „?”** przy parametrach i wynikach (proste wyjaśnienia pojęć) i samouczek przy pierwszym wejściu
   (przycisk „?” u góry).
 - **Most płytowy żelbetowy** (płyta pełna, 6–18 m): pasmo 1 m, tandem rozłożony na b_eff ≈ 3 m + 0,3·L, ścinanie
@@ -289,7 +296,7 @@ rynkowe.** Wskaźniki zbrojenia i przekroje belek też są uproszczone — to na
 - `js/elevation.js`, `js/section.js`, `js/view3d.js` — rysunki i 3D.
 - `js/culvert.js` (katalog przepustów Z1, dobór, ilości, kontrole), `js/culvertdraw.js` (rysunki i DXF przepustu),
 - `js/hydro.js` (hydraulika przepustu), `js/bridgehydro.js` (hydraulika mostu) — obie wg WR-M-12.
-  `js/hydro.js` (hydraulika przepustu wg WR-M-12).
+- `js/optimize.js` — „Znajdź tańszy układ przęseł” (przegląd typów i podziałów przęseł).
 - `js/model.js` — szablony, zapis, link.
 - `vendor/three/` — lokalna kopia Three.js r170 (licencja MIT).
 - `vendor/leaflet/` — lokalna kopia Leaflet 1.9.4 (mapa, licencja BSD-2).

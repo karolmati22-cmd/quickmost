@@ -169,8 +169,8 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     el('rect', { x: a, y: Y(z) - H(0.05), width: ob.width, height: H(0.35), class: 'road-under' }, world);
     // skrajnia (wymagany prześwit) jako przerywany prostokąt
     el('rect', { x: a, y: Y(z + ob.clearance), width: ob.width, height: H(ob.clearance), class: 'clearance' }, world);
-    // napis w prawym dolnym rogu skrajni (linia prześwitu jest przy lewej krawędzi)
-    txt(world, a + ob.width - 0.4, Y(z + 0.4), `skrajnia ${fmt(ob.clearance)} m`, 'lbl small muted end');
+    // napis pod jezdnią (w skrajni stoją uchwyt przeszkody i linia prześwitu — tam by się nakładały)
+    txt(world, ob.center, Y(z) + H(0.3) + u * 12, `skrajnia ${fmt(ob.clearance)} m`, 'lbl small muted center');
   }
   // woda miarodajna Q0,5% z sekcji „Hydraulika mostu” (WR-M-12) — przerywana linia między stożkami
   if (ob.type === 'rzeka') {

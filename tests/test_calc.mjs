@@ -586,5 +586,33 @@ for (const t of TEMPLATES) {
   truthy('opis techniczny: tabela wyposażenia (3 kolumny)', opisBlocks(m).some(b => b.t === 'table' && b.rows[0][0] === 'Element' && b.rows[0].length === 3));
 }
 
+// 24) „Znajdź tańszy układ” (js/optimize.js) — noc 21/22.12
+{
+  console.log('\n24) Optymalizator układu przęseł');
+  const { normalize } = await import('../js/model.js');
+  const O = await import('../js/optimize.js');
+  const T = id => JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === id).model));
+  const m = normalize(T('wiadukt'));
+  const L = m.spans.reduce((a, b) => a + b, 0);
+  const lay = O.spanLayouts(m, L);
+  truthy('podziały: każdy sumuje się do długości mostu', lay.every(s => Math.abs(s.reduce((a, b) => a + b, 0) - L) < 1e-6), lay.length + ' podziałów');
+  truthy('podziały: przęsła ≥ 6 m, bez powtórzeń', lay.every(s => Math.min(...s) >= 6 - 1e-9) && new Set(lay.map(s => s.join('|'))).size === lay.length);
+  const ob = m.obstacle, x0 = ob.center - ob.width / 2, x1 = ob.center + ob.width / 2;
+  const over = lay.filter(s => s.length > 1 && s.reduce((acc, v, i) => (acc.push((acc[i - 1] || 0) + v), acc), []).slice(0, -1).every(x => x <= x0 - 0.99 || x >= x1 + 0.99));
+  truthy('podziały: jest układ z przęsłem głównym nad drogą (podpory ≥ 1 m od jezdni)', over.length > 0);
+  const r = O.optimize(m);
+  truthy('wyniki: tylko warianty bez błędów, posortowane od najtańszego', r.results.length > 0 && r.results.every((x, i, a) => x.errs === 0 && (i === 0 || a[i - 1].total <= x.total)));
+  truthy('wyniki: wynik zgodny z kosztem liczonym w edytorze', r.results.every(x => Math.abs(C.costs(x.model).total - x.total) < 1e-6 && C.checks(x.model).every(c => c.level !== 'err')));
+  truthy('wyniki: różne pary typ + liczba przęseł', new Set(r.results.map(x => x.type + x.spans.length)).size === r.results.length);
+  truthy('wyniki: tylko typy dla ruchu drogowego, rozpiętości w zasięgu typu', r.results.every(x => x.type !== 'kladka' && Math.max(...x.spans) <= C.TYPES[x.type].maxSpan));
+  truthy('wiadukt 24+30+24: znaleziony tańszy układ', r.results[0].total < r.current.total, `${C.fmtPLN(r.results[0].total)} < ${C.fmtPLN(r.current.total)}`);
+  const same = O.optimize(m, { sameType: true });
+  truthy('„tylko obecny typ” — same belki strunobetonowe', same.results.length > 0 && same.results.every(x => x.type === 'sprezony'));
+  const kl = O.optimize(normalize(T('kladka')));
+  truthy('kładka: proponuje tylko kładki', kl.results.every(x => x.type === 'kladka'));
+  truthy('przepust: optymalizator nie dotyczy', O.optimize(normalize(T('przepust'))).culvert === true);
+  truthy('bieżący model nietknięty', JSON.stringify(m) === JSON.stringify(normalize(T('wiadukt'))));
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

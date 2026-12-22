@@ -216,6 +216,7 @@
       <div id="costPer" class="sub">—</div>
       <div id="costDelta" class="delta"></div>
       <div id="costBench" class="bench"></div>
+      <button id="btnOpt" class="opt-btn bridge-only" title="Sprawdź inne typy konstrukcji i podziały na przęsła przy tej samej długości mostu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.5 3.5M5.25 7h3.5"/></svg><span id="optLbl">Znajdź tańszy układ przęseł</span></button>
     </div>
     <div class="kpis" id="kpis"></div>
 
@@ -275,8 +276,25 @@
     <input id="varName" placeholder="Nazwa wariantu, np. „3 przęsła, belki strunobetonowe”" maxlength="60" aria-label="Nazwa wariantu">
     <button id="varSave" class="btn primary">Zapisz bieżący jako wariant</button>
   </div>
-  <p id="varEmpty" class="hint">Nie masz jeszcze zapisanych wariantów. Zapisz bieżący most, zmień go (np. typ albo liczbę przęseł) i zapisz znowu — tabela pokaże je obok siebie. Zielone pole = najlepsza wartość w wierszu.</p>
+  <p id="varEmpty" class="hint">Nie masz jeszcze zapisanych wariantów. Zapisz bieżący most, zmień go (np. typ albo liczbę przęseł) i zapisz znowu — tabela pokaże je obok siebie. Zielone pole = najlepsza wartość w wierszu.
+    <span class="bridge-only">Nie wiesz, od czego zacząć? <button type="button" class="btn small" id="varToOpt">Znajdź tańszy układ przęseł</button> — propozycje dodasz tu jednym kliknięciem.</span></p>
   <div class="var-wrap"><table id="varTable" class="var-table"></table></div>
+  <div class="site-actions end"><form method="dialog"><button class="btn">Zamknij</button></form></div>
+</dialog>
+
+<dialog id="optDialog" class="dialog wide">
+  <h2>Tańszy układ mostu <span class="help" data-help="opt" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2>
+  <p class="hint" id="optIntro"></p>
+  <div class="site-actions">
+    <label class="chk"><input type="checkbox" id="optSame"> tylko obecny typ konstrukcji</label>
+    <button id="optRun" class="btn small">Policz ponownie</button>
+    <progress id="optProg" max="1" value="0"></progress>
+    <span id="optStatus" class="hint" aria-live="polite"></span>
+  </div>
+  <div class="var-wrap"><table id="optTable" class="var-table opt-table"></table></div>
+  <p class="hint">Te same uproszczone wzory i ceny jednostkowe co w edytorze; wysokość i liczba dźwigarów dobrane automatycznie.
+    Nie obejmuje m.in. warunków gruntowych pod każdą podporą, technologii budowy nad drogą czy rzeką ani wymagań zarządcy —
+    to podpowiedź do porównania koncepcji, nie wynik projektu. Wczytany układ możesz cofnąć (Ctrl+Z).</p>
   <div class="site-actions end"><form method="dialog"><button class="btn">Zamknij</button></form></div>
 </dialog>
 

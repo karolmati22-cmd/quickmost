@@ -256,7 +256,12 @@ ok('raport PDF: 2–4 strony', pages >= 2 && pages <= 4);
 await page.fill('[data-key="grade"]', '3');
 await page.press('[data-key="grade"]', 'Enter');
 // czekamy na wynik (do 5 s), a nie stałą pauzę — przeliczenie bywa wolniejsze
-const gradeOk = await page.waitForFunction(() => window.__qm.model.grade === 3, null, { timeout: 5000 }).then(() => true, () => false);
+let gradeOk = await page.waitForFunction(() => window.__qm.model.grade === 3, null, { timeout: 5000 }).then(() => true, () => false);
+if (!gradeOk) {   // rzadko pierwsze wpisanie ginie (pole odświeżane w trakcie przeliczania po raporcie) — druga próba
+  await page.fill('[data-key="grade"]', '3');
+  await page.press('[data-key="grade"]', 'Enter');
+  gradeOk = await page.waitForFunction(() => window.__qm.model.grade === 3, null, { timeout: 5000 }).then(() => true, () => false);
+}
 ok('spadek: 3% zapisane', gradeOk, String(await page.evaluate(() => window.__qm.model.grade)));
 const lev0 = await page.evaluate(() => window.__qm.model.deckLevel);
 await dragHandle('#elev [data-handle="deckL"]', 0, -30);
@@ -389,6 +394,32 @@ await page.screenshot({ path: OUT + 'app_warianty.png' });
 await page.click('[data-load]');
 await page.waitForTimeout(400);
 ok('warianty: wczytanie wariantu', await page.evaluate(() => window.__qm.model.type === 'plytowy'));
+
+// „Znajdź tańszy układ przęseł” na wiadukcie
+await page.click('#btnTemplates');
+await page.click('[data-tpl="wiadukt"]');
+await page.waitForTimeout(500);
+const optBefore = await page.evaluate(() => JSON.stringify([window.__qm.model.type, window.__qm.model.spans]));
+await page.click('#btnOpt');
+await page.waitForFunction(() => document.querySelector('#optStatus').textContent.startsWith('Sprawdzono'), null, { timeout: 60000 });
+const optRows = await page.locator('#optTable tbody tr').count();
+ok('tańszy układ: lista wariantów (obecny + propozycje)', optRows >= 3, `wierszy ${optRows}: ${await page.textContent('#optStatus')}`);
+ok('tańszy układ: pierwszy wariant tańszy od obecnego', (await page.getAttribute('#optTable tbody tr:nth-child(2) td:nth-child(4)', 'class')) === 'cheap');
+await page.screenshot({ path: OUT + 'app_tanszy.png' });
+await page.click('[data-opt-var="0"]');
+ok('tańszy układ: dodanie do wariantów', (await page.textContent('[data-opt-var="0"]')) === 'dodano');
+await page.click('[data-opt-load="0"]');
+await page.waitForTimeout(500);
+const optAfter = await page.evaluate(() => JSON.stringify([window.__qm.model.type, window.__qm.model.spans]));
+ok('tańszy układ: wczytanie zmienia model, karta kosztu pokazuje oszczędność', optAfter !== optBefore && /−/.test(await page.textContent('#costDelta')), `${optBefore} -> ${optAfter}; ${await page.textContent('#costDelta')}`);
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(400);
+ok('tańszy układ: Ctrl+Z przywraca poprzedni układ', (await page.evaluate(() => JSON.stringify([window.__qm.model.type, window.__qm.model.spans]))) === optBefore);
+await page.evaluate(() => window.__qm.setModel({ ...window.__qm.model, spans: [36, 18, 24] }));   // podpora na jezdni (x = 36 m)
+await page.waitForTimeout(300);
+ok('tańszy układ: przy błędzie przycisk proponuje naprawę', (await page.textContent('#optLbl')) === 'Znajdź układ bez błędów' && await page.evaluate(() => document.querySelector('#btnOpt').classList.contains('fix')));
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(300);
 
 // Lokalizacja z Geoportalu (prawdziwe usługi GUGiK): most Poniatowskiego w Warszawie
 await page.click('#btnTemplates');

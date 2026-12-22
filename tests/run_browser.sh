@@ -19,3 +19,4 @@ fi
 kill $SRV
 ls -la tests/screens
 echo "EXIT=$RC"
+exit $RC

@@ -7,6 +7,7 @@ import { kreatorScript, scrText } from './cadexport.js';
 import { opisRtf } from './opis.js';
 import { setupSite } from './site.js';
 import { setupVariants } from './variants.js';
+import { setupOptimizer } from './optimize.js';
 import { setupHelp, q as helpQ } from './help.js';
 import { costChartHTML } from './chart.js';
 import { bridgeDXF } from './dxf.js';
@@ -380,6 +381,9 @@ function renderResults(k, env, live) {
   badge.textContent = nErr + nWarn || '';
   badge.className = 'badge' + (nErr ? ' err' : nWarn ? ' warn' : '');
   badge.title = nErr + nWarn ? `${nErr} błędów, ${nWarn} ostrzeżeń` : '';
+  // gdy kontrole mają błąd, przycisk optymalizatora proponuje naprawę (szuka układów bez błędów)
+  $('#optLbl').textContent = nErr ? 'Znajdź układ bez błędów' : 'Znajdź tańszy układ przęseł';
+  $('#btnOpt').classList.toggle('fix', nErr > 0);
 
   if (cv) renderCulvertStatics(); else renderBridgeStatics(env, g);
   $('#costChart').innerHTML = costChartHTML(C.costBreakdown(model));
@@ -487,7 +491,7 @@ document.addEventListener('keydown', e => {
 
 // ---------- Szablony ----------
 const dlg = $('#tplDialog');
-$('#tplList').innerHTML = TEMPLATES.map(t => `<button class="tpl" data-tpl="${t.id}"><b>${t.title}</b><span>${t.desc}</span><em>${C.fmtPLN(C.costs(normalize(t.model)).total)}</em></button>`).join('');
+$('#tplList').innerHTML = TEMPLATES.map(t => `<button class="tpl" data-tpl="${t.id}"><svg class="tpl-thumb" data-thumb="${t.id}" aria-hidden="true"></svg><b>${t.title}</b><span>${t.desc}</span><em>${C.fmtPLN(C.costs(normalize(t.model)).total)}</em></button>`).join('');
 $$('[data-tpl]').forEach(b => b.addEventListener('click', () => {
   const t = TEMPLATES.find(x => x.id === b.dataset.tpl);
   prevTotal = null; // nowy projekt — nie pokazuj "różnicy" względem poprzedniego
@@ -496,7 +500,15 @@ $$('[data-tpl]').forEach(b => b.addEventListener('click', () => {
   dlg.close();
   toast(`Wczytano szablon: ${t.title}`);
 }));
-$('#btnTemplates').addEventListener('click', () => dlg.showModal());
+// miniatury elewacji rysujemy dopiero po otwarciu okna (zamknięte okno nie ma wymiarów, a rysunek skaluje się do nich)
+let thumbsDone = false;
+function openTemplates() {
+  dlg.showModal();
+  if (thumbsDone) return;
+  thumbsDone = true;
+  TEMPLATES.forEach(t => renderElevation($(`[data-thumb="${t.id}"]`), normalize(t.model), null, { showMoments: false, interactive: false }));
+}
+$('#btnTemplates').addEventListener('click', openTemplates);
 
 // ---------- Zapis / eksport ----------
 const safeName = () => (model.name || 'most').replace(/[^\p{L}\p{N}_-]+/gu, '_');
@@ -610,8 +622,18 @@ function toast(msg, ms = 3200) {
 const site = setupSite({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); }, toast, onApplied: m => v3d.resetCamera(m) });
 setupTender({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt, openSiteAtPoint: site.openAtPoint });
 const variants = setupVariants({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast });
+setupOptimizer({
+  getModel: () => model, toast,
+  setModel: m => { setModel(m); v3d.resetCamera(model); },   // bez zerowania prevTotal: karta kosztu pokaże oszczędność
+  addVariant: (name, m) => {
+    if (variants.list.length >= 8) { toast('Maksymalnie 8 wariantów — usuń któryś w oknie Warianty.'); return false; }
+    variants.list = [...variants.list, { id: 'v' + Date.now().toString(36), name: name.slice(0, 60), model: m, saved: new Date().toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) }];
+    toast(`Dodano do wariantów: ${name}`);
+    return true;
+  },
+});
 setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
-if (location.hash === '#szablony') dlg.showModal();
+if (location.hash === '#szablony') openTemplates();
 render();
 window.__qm = { get model() { return model; }, setModel, ortho: orthoState }; // do testów automatycznych
