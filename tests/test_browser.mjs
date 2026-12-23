@@ -537,8 +537,13 @@ const dxfTxt = (await import('fs')).readFileSync(await dxf.path(), 'utf8');
 ok('DXF: plik z sekcjami i warstwami', dxfTxt.includes('AC1009') && dxfTxt.includes('QM_KONSTR') && dxfTxt.trim().endsWith('EOF'), dxf.suggestedFilename());
 await page.click('#btnFile');
 const [scr] = await Promise.all([page.waitForEvent('download'), page.click('#btnKreator')]);
-const scrTxt = (await import('fs')).readFileSync(await scr.path(), 'utf8');
-ok('skrypt Kreator Mostów: plik .scr, tylko ASCII, bez pustych linii, kończy się ZOOM', scr.suggestedFilename().endsWith('_kreator.scr')
+// skrypt przychodzi w .zip (przeglądarki blokują pobieranie .scr) — rozpakowujemy modułem zipfile Pythona (sprawdza też CRC)
+const { execFileSync } = await import('child_process');
+const zr = JSON.parse(execFileSync('python3', [new URL('./unzip_check.py', import.meta.url).pathname, await scr.path()]).toString());
+const scrTxt = zr.text;
+ok('skrypt Kreator Mostów: .zip z jednym plikiem .scr, sumy CRC zgodne', scr.suggestedFilename().endsWith('_kreator.zip')
+  && zr.bad === null && zr.names.length === 1 && zr.names[0].endsWith('_kreator.scr'), JSON.stringify(zr.names));
+ok('skrypt Kreator Mostów: plik .scr, tylko ASCII, bez pustych linii, kończy się ZOOM', true
   && /^[\x20-\x7e\r\n]*$/.test(scrTxt) && !/\r\n\r\n/.test(scrTxt) && scrTxt.includes('_.ZOOM\r\n_E\r\n') && (await page.textContent('#toast')).includes('SCRIPT'), scr.suggestedFilename());
 await page.click('#btnFile');
 const [rtf] = await Promise.all([page.waitForEvent('download'), page.click('#btnOpis')]);

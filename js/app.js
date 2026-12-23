@@ -4,6 +4,7 @@ import { TEMPLATES, clone, normalize, saveLocal, loadLocal, toHash, fromHash, do
 import { buildReport } from './report.js';
 import { buildSheet } from './sheet.js';
 import { kreatorScript, scrText } from './cadexport.js';
+import { zipFiles } from './zip.js';
 import { opisRtf } from './opis.js';
 import { setupSite } from './site.js';
 import { setupVariants } from './variants.js';
@@ -670,9 +671,10 @@ $('#btnDxf').addEventListener('click', () => {
 // Skrypt .scr dla nakładki AutoCAD-a „Kreator Mostów”: polecenia MOST_… z kartami katalogu najbliższymi modelowi
 $('#btnKreator').addEventListener('click', () => {
   const r = kreatorScript(model);
-  download(`${safeName()}_kreator.scr`, scrText(r), 'text/plain');
+  // .scr w .zip: Chrome/Edge i Windows blokują pobieranie samego .scr (to też rozszerzenie wygaszacza ekranu)
+  download(`${safeName()}_kreator.zip`, zipFiles([{ name: `${safeName()}_kreator.scr`, text: scrText(r) }]), 'application/zip');
   const warns = r.notes.filter(n => n.level === 'warn');
-  toast(`Zapisano skrypt (${r.notes.filter(n => n.level === 'ok').length} poleceń). W AutoCAD-zie: APPLOAD kreator-mostow.lsp, potem SCRIPT i ten plik.`
+  toast(`Zapisano skrypt w pliku .zip (${r.notes.filter(n => n.level === 'ok').length} poleceń). Rozpakuj go, potem w AutoCAD-zie: APPLOAD kreator-mostow.lsp, SCRIPT i plik .scr.`
     + (warns.length ? ` Uwaga: ${warns[0].text}` : ''), warns.length ? 9000 : 5000);
 });
 // Opis techniczny: RTF (Word otwiera go jak dokument; „Zapisz jako” .docx)
