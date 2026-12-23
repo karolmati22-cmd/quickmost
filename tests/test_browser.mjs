@@ -462,7 +462,7 @@ await page.waitForTimeout(400);
 ok('tańszy układ: Ctrl+Z przywraca poprzedni układ', (await page.evaluate(() => JSON.stringify([window.__qm.model.type, window.__qm.model.spans]))) === optBefore);
 await page.evaluate(() => window.__qm.setModel({ ...window.__qm.model, spans: [36, 18, 24] }));   // podpora na jezdni (x = 36 m)
 await page.waitForTimeout(300);
-ok('tańszy układ: przy błędzie przycisk proponuje naprawę', (await page.textContent('#optLbl')) === 'Znajdź układ bez błędów' && await page.evaluate(() => document.querySelector('#btnOpt').classList.contains('fix')));
+ok('tańszy układ: przy błędzie przycisk proponuje naprawę', (await page.textContent('#optLbl')) === 'Układ bez błędów' && await page.evaluate(() => document.querySelector('#btnOpt').classList.contains('fix')));
 await page.keyboard.press('Control+z');
 await page.waitForTimeout(300);
 

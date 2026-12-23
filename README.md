@@ -116,6 +116,12 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   w promieniu 6 km przecięcie rzeki z dokumentu z drogą o numerze z dokumentu (`ref`/`unsigned_ref` w OSM) → dalej jak wyżej.
   Sprawdzone na prawdziwej SWZ (kładka nad Chrząstową, DP 2546G, Barkowo): pełny model w ok. 35–45 s.
   Nowy przetarg czyści teren i działki poprzedniego miejsca; bez wymiarów w dokumentach przęsła dzielone od nowa wg długości.
+  Okno (grudzień 2026): pole do przeciągania plików, pasek kroków (Dokumenty → Most → Miejsce), każdą wartość można
+  poprawić w polu (lista przęseł „12 + 18 + 12”, liczby z jednostką, listy wyboru), a najważniejsze brakujące pola
+  (konstrukcja, długość, szerokość jezdni) są puste do wpisania. Obok: dane ogłoszenia o zamówieniu (BZP / e-Zamówienia —
+  zamawiający, numer ogłoszenia, identyfikator ocds, termin ofert, okres realizacji, wadium, kody CPV, rodzaj zamówienia:
+  dokumentacja / roboty / zaprojektuj i wybuduj), lokalizacja i zakres opracowań. „Nazwa zamówienia: …” z ogłoszenia
+  ma pierwszeństwo jako tytuł; rzeka także w miejscowniku („na rzece Brdzie” → Brda, `locativeToNom`).
   Skany (PDF bez tekstu) i .doc nie są czytane.
 - **Wycena projektu (dokumentacji)** w panelu wyników (`js/fee.js`, `js/feeui.js`): metoda z rozporządzenia MRiT
   z 20.12.2021 (Dz.U. 2021 poz. 2458): WPP = W% × WRB (§ 10 ust. 1), wskaźniki z części III załącznika (obiekty
@@ -147,9 +153,12 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - Działki z ULDK pobierane po 6 zapytań naraz, z limitem czasu i ponowną próbą (usługa bywa nierówna: 0,2–10 s).
 - **Układ edytora** (runda 18): pasek z grupami (Szablony / Przetarg / Lokalizacja / Warianty, cofnij–ponów, widok),
   pliki i eksport (JSON, CSV, DXF, PNG) w jednym menu `popover` (warstwa nad stroną — panele go nie ucinają), wyróżniony
-  tylko „Raport PDF”. Lewy panel w zwijanych sekcjach `<details>` (stan zapamiętany w `localStorage`, klucz
-  `qm-closed-secs`). Prawy panel: koszt i wskaźniki zawsze na górze, pod nimi zakładki Kontrole (z licznikiem ostrzeżeń
-  i błędów) / Koszt / Projekt / Statyka. Ikony to własne SVG (jedna grubość linii), nie znaki Unicode.
+  tylko „Raport PDF”. Ikony to własne SVG (jedna grubość linii), nie znaki Unicode.
+  Od grudnia 2026 (runda „nowy układ”): rysunki zajmują większość ekranu, nad nimi pasek stanu (koszt, wskaźniki —
+  te, które się nie mieszczą, chowają się w całości; licznik kontroli otwiera listę kontroli; „Tańszy układ”),
+  po prawej jeden panel-inspektor z przełącznikiem Parametry / Wyniki (`showInspector`, `data-mode`). Parametry:
+  kategorie w jednym rzędzie nad polami; Wyniki: Kontrole / Koszt / Projekt / Statyka. Na telefonie pasek stanu
+  u góry i zakładki na dole. `window.__qm.reveal(selektor)` otwiera miejsce z danym elementem (używają go testy).
 - **Przepust zamiast mostu** (runda 19, typ „Przepust / mały most (WR-M Z1)”, `js/culvert.js`, `js/culvertdraw.js`):
   katalog WR-M-21-1, zeszyt Z1 (przeszkody 0,8–5 m szerokości, do 4 m wysokości, klasa obciążenia I, C40/50) —
   karty Z1-2 okrągłe (s. 34), Z1-3 skrzynkowe (s. 35), Z1-4 dwudzielne 2 × U (s. 36), Z1-5 małe mosty ramowe (s. 37),

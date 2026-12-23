@@ -409,7 +409,7 @@ function showParamTab(name, { remember = true } = {}) {
 }
 $$('.rail-b').forEach(b => b.addEventListener('click', () => { showParamTab(b.dataset.ptab); $('#pbody').scrollTop = 0; }));
 // strzałki góra/dół na pasku kategorii przechodzą między nimi (jak w zakładkach)
-$('.rail').addEventListener('keydown', e => {
+$('.panel.params .rail').addEventListener('keydown', e => {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
   const vis = $$('.rail-b').filter(b => getComputedStyle(b).display !== 'none');
   const i = vis.indexOf(document.activeElement);
@@ -540,7 +540,7 @@ function renderResults(k, env, live) {
   $('#sbErr').textContent = nErr; $('#sbWarn').textContent = nWarn; $('#sbOk').textContent = ch.length - nErr - nWarn;
   $('#sbChecks').dataset.state = nErr ? 'err' : nWarn ? 'warn' : 'ok';
   // gdy kontrole mają błąd, przycisk optymalizatora proponuje naprawę (szuka układów bez błędów)
-  $('#optLbl').textContent = nErr ? 'Znajdź układ bez błędów' : 'Znajdź tańszy układ przęseł';
+  $('#optLbl').textContent = nErr ? 'Układ bez błędów' : 'Tańszy układ';
   $('#btnOpt').classList.toggle('fix', nErr > 0);
 
   if (cv) renderCulvertStatics(); else renderBridgeStatics(env, g);

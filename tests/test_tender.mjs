@@ -96,5 +96,35 @@ truthy('SWZ: miejscowość i numer drogi', val(r3, 'place') === 'Lipowo' && val(
 truthy('SWZ: kładka pieszo-rowerowa, szerokość 3 m jako założenie', val(r3, 'kind') === 'kladka' && val(r3, 'walk') === 3);
 truthy('działki nadal czytane: „działki nr 12/3, 14”', JSON.stringify(val(T.parseTender('na działkach nr 12/3, 14 obręb Lipowo'), 'parcels')) === '["12/3","14"]');
 
+// Ogłoszenie o zamówieniu z platformy e-Zamówienia (BZP): numerowane pola z etykietami, mało wymiarów
+const BZP = `Ogłoszenie o zamówieniu
+Roboty budowlane
+SEKCJA I - ZAMAWIAJĄCY
+1.3.) Oddział zamawiającego: Wydział Dróg
+1.4) Nazwa zamawiającego: Powiatowy Zarząd Dróg w Tucholi
+SEKCJA II – INFORMACJE PODSTAWOWE
+2.2.) Ogłoszenie dotyczy: Zamówienia publicznego
+2.3.) Nazwa zamówienia albo umowy ramowej: Przebudowa mostu na rzece Brdzie w ciągu drogi powiatowej nr 1038C w miejscowości Piła
+2.5.) Numer ogłoszenia: 2026/BZP 00412345/01
+2.6.) Wersja ogłoszenia: 01
+2.8.) Identyfikator postępowania: ocds-148610-3f1c2a7e-1b2c-11ef-9a4b-2a1d7c3e5f60
+4.2.2.) Kod CPV: 45221111-3 - Roboty budowlane w zakresie mostów drogowych
+4.2.10.) Okres realizacji zamówienia albo umowy ramowej: 8 miesiące
+Zamawiający wymaga wniesienia wadium w wysokości 15 000,00 PLN
+8.1.) Termin składania ofert: 2026-02-10 10:00`;
+const r4 = T.parseTender(BZP);
+truthy('BZP: nazwa zamówienia z pola, nie z nagłówka', /^Przebudowa mostu na rzece Brdzie/.test(val(r4, 'title')), val(r4, 'title'));
+truthy('BZP: „na rzece Brdzie” -> Brda, droga 1038C, Piła', val(r4, 'river') === 'Brda' && val(r4, 'road') === '1038C' && val(r4, 'place') === 'Piła',
+  `${val(r4, 'river')} ${val(r4, 'road')} ${val(r4, 'place')}`);
+truthy('BZP: zamawiający, numer, ocds, termin ofert, wadium', val(r4, 'buyer') === 'Powiatowy Zarząd Dróg w Tucholi' && val(r4, 'notice') === '2026/BZP 00412345/01'
+  && /^ocds-148610-/.test(val(r4, 'ocds')) && val(r4, 'offers') === '2026-02-10 10:00' && val(r4, 'wadium') === 15000,
+  JSON.stringify(['buyer', 'notice', 'ocds', 'offers', 'wadium'].map(k => val(r4, k))));
+truthy('BZP: CPV 45221111-3, roboty budowlane, okres realizacji 8 miesięcy',
+  (val(r4, 'cpv') || [])[0]?.code === '45221111-3' && val(r4, 'contract') === 'roboty budowlane' && /^8 miesi/.test(val(r4, 'deadline')),
+  JSON.stringify([val(r4, 'cpv'), val(r4, 'contract'), val(r4, 'deadline')]));
+truthy('miejscownik -> mianownik: Wiśle, Odrze, Pilicy, Bugu, Wielkiej Strudze',
+  ['Wiśle', 'Odrze', 'Pilicy', 'Bugu', 'Wielkiej', 'Strudze'].map(T.locativeToNom).join() === 'Wisła,Odra,Pilica,Bug,Wielka,Struga');
+truthy('zaprojektuj i wybuduj rozpoznane', val(T.parseTender('Zaprojektowanie i budowa mostu przez rzekę Wda w m. Osie.'), 'contract') === 'zaprojektuj i wybuduj');
+
 console.log(fails ? `\n${fails} TESTÓW NIE PRZESZŁO` : '\nWSZYSTKIE TESTY PRZETARGU OK');
 process.exit(fails ? 1 : 0);

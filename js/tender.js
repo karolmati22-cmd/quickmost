@@ -41,7 +41,16 @@ function findAll(text, re) {
   return out;
 }
 
-const COUNT_WORDS = { jedno: 1, dwu: 2, trzy: 3, cztero: 4, pięcio: 5, sześcio: 6, siedmio: 7, ośmio: 8 };
+// „na rzece Wiśle / Odrze / Brdzie / Pilicy / Bugu” -> „Wisła / Odra / Brda / Pilica / Bug” (najczęstsze końcówki;
+// wyszukiwanie rzeki w OpenStreetMap i tak porównuje tylko początek nazwy)
+const LOC_RULES = [[/dzie$/u, 'da'], [/rze$/u, 'ra'], [/cie$/u, 'ta'], [/śle$/u, 'sła'], [/dze$/u, 'ga'], [/le$/u, 'ła'], [/([iy])cy$/u, '$1ca'],
+  [/([bmnpswz])ie$/u, '$1a'], [/iej$/u, 'a'], [/ej$/u, 'a'], [/ce$/u, 'ka'], [/([^aeiouyąęó])u$/u, '$1']];
+export function locativeToNom(w) {
+  for (const [re, to] of LOC_RULES) if (re.test(w)) return w.replace(re, to);
+  return w;
+}
+
+const COUNT_WORDS ={ jedno: 1, dwu: 2, trzy: 3, cztero: 4, pięcio: 5, sześcio: 6, siedmio: 7, ośmio: 8 };
 const LANE_WORDS = { jeden: 1, jednym: 1, dwa: 2, dwoma: 2, trzy: 3, cztery: 4 };
 
 // Zakres opracowań (do wyceny projektu): klucz, etykieta, wzorzec
@@ -71,10 +80,11 @@ export function parseTender(raw) {
   const out = [];
   const add = (key, label, value, show, q) => out.push({ key, label, value, show: show ?? String(value), q });
 
-  // --- tytuł zamówienia (pierwsze sensowne zdanie o moście / kładce)
-  // nazwa bywa złamana na dwie linie (PDF) — szukamy w tekście bez podziału na linie
+  // --- tytuł zamówienia: w ogłoszeniu (BZP, e-Zamówienia) jest pole „Nazwa zamówienia: …”
+  const nz = find(text, /Nazwa zamówienia(?: albo umowy ramowej)?\s*:\s*([^\n]{8,300})/i);
+  // inaczej pierwsze sensowne zdanie o moście / kładce; nazwa bywa złamana na dwie linie (PDF) — szukamy w tekście bez podziału na linie
   const flat = text.replace(/\n/g, ' ');
-  const ti = find(flat, /(?:Opracowanie|Wykonanie|Zaprojektowanie|Przebudowa|Budowa|Rozbudowa|Remont)[^.;]{0,220}?(?:most|kładk|wiadukt|obiekt\w* mostow)(?:[^”"]{0,160}[”"]|[^.;]{0,160})/i);
+  const ti = nz ? { m: [nz.m[1]], q: nz.q } : find(flat,/(?:Opracowanie|Wykonanie|Zaprojektowanie|Przebudowa|Budowa|Rozbudowa|Remont)[^.;]{0,220}?(?:most|kładk|wiadukt|obiekt\w* mostow)(?:[^”"]{0,160}[”"]|[^.;]{0,160})/i);
   if (ti) {
     // z „Opracowanie dokumentacji … pn. „Przebudowa mostu …”” bierzemy samą nazwę zadania w cudzysłowie, jeśli jest
     const inner = /[„"]([^”"]{10,200})(?:[”"]|$)/.exec(ti.m[0]);
@@ -107,10 +117,15 @@ export function parseTender(raw) {
   // --- przeszkoda: rzeka / droga
   // nazwa: jedno słowo albo dwa w tej samej linii, drugie z wielkiej litery („Wielka Struga”), nie „TRYB”/„Zamawiający” z nagłówka
   const riv = find(text, new RegExp(`(?:przez|nad)\\s+(?:rzek[ąęa]|potok(?:iem)?|ciek(?:iem)?|kana[łl](?:em)?|rz\\.)\\s+(${W}(?: \\p{Lu}\\p{Ll}+(?=[\\s.,;]))?)`, 'u'));
+  // w nazwach zadań częściej „most na rzece Wiśle”, „na potoku Bystrym” (miejscownik)
+  const rivNa = !riv && find(text, new RegExp(`na\\s+(?:rzece|potoku|cieku|kanale|rz\\.)\\s+(${W}(?: \\p{Lu}\\p{Ll}+(?=[\\s.,;]))?)`, 'u'));
   if (riv) {
     // odmiana -> mianownik dla nazw żeńskich: „Chrząstową”, „Brdę” -> „Chrząstowa”, „Brda”
     const name = riv.m[1].trim().split(' ').map(w => w.replace(/[ąę]$/u, 'a')).join(' ');
     add('river', 'Przeszkoda: rzeka', name, `rzeka ${name}`, riv.q);
+  } else if (rivNa) {
+    const name = rivNa.m[1].trim().split(' ').map(locativeToNom).join(' ');
+    add('river', 'Przeszkoda: rzeka', name, `rzeka ${name}`, rivNa.q);
   }
   else {
     const rd = find(text, /(?:nad|przez)\s+drog\w+\s+(?:ekspresow\w+|krajow\w+|wojewódzk\w+|powiatow\w+|gminn\w+|nr\s*\d+|[A-Z]{1,2}\d+)/i);
@@ -204,8 +219,31 @@ export function parseTender(raw) {
   // --- wartość i termin (informacyjnie)
   const val = find(text, /(?:wartoś\w+\s+(?:szacunkow\w+|zamówienia)|przeznaczy\w*[^\n]{0,80}?kwot\w*|kwot\w*[^\n]{0,40}?przeznaczy\w*)[^0-9\n]{0,60}(\d[\d .]*(?:,\d{2})?)\s*zł/i);
   if (val) add('value', 'Kwota / wartość zamówienia [zł]', num(val.m[1].replace(/[ .](?=\d{3})/g, '')), `${val.m[1]} zł`, val.q);
-  const dl = find(text, /termin\w*\s+(?:wykonania|realizacji)[^.\n]{3,120}/i);
-  if (dl) add('deadline', 'Termin', dl.m[0].slice(0, 140), null, dl.q);
+  const dl = find(text, /(?:termin\w*|okres\w*)\s+(?:wykonania|realizacji)[^.\n]{3,120}/i);
+  if (dl) add('deadline', 'Termin realizacji', dl.m[0].replace(/^(?:termin\w*|okres\w*)\s+(?:wykonania|realizacji)(?:\s+zamówienia)?(?:\s+albo umowy ramowej)?\s*[:-]?\s*/i, '').slice(0, 140) || dl.m[0], null, dl.q);
+
+  // --- dane z ogłoszenia o zamówieniu (informacyjnie — pokazujemy obok parametrów mostu)
+  const buyer = find(text, /(?:Nazwa zamawiającego|Zamawiający)\s*:\s*([^\n]{3,160})/i);
+  if (buyer) add('buyer', 'Zamawiający', buyer.m[1].trim().replace(/[.;,]+$/, ''), null, buyer.q);
+  const notice = find(text, /\b(20\d\d\/BZP\s*\d{6,9}(?:\/\d{2})?)/) || find(text, /Numer ogłoszenia\s*:\s*([^\n]{5,60})/i);
+  if (notice) add('notice', 'Numer ogłoszenia', notice.m[1].trim(), null, notice.q);
+  const ocds = find(text, /\b(ocds-[a-z0-9]+-[a-f0-9-]{10,})/i);
+  if (ocds) add('ocds', 'Identyfikator postępowania', ocds.m[1], null, ocds.q);
+  const offers = find(text, /termin\w*\s+składania\s+ofert\w*\s*(?:upływa\s*)?(?:dnia\s*)?(?:do\s*(?:dnia\s*)?)?:?\s*(\d{1,4}[-.]\d{2}[-.]\d{2,4}(?:\s*r\.?)?(?:[,\s]*(?:o\s+)?(?:godz(?:\.|ina|inie)?\s*)?\d{1,2}[:.]\d{2})?)/i);
+  if (offers) add('offers', 'Termin składania ofert', offers.m[1].trim(), null, offers.q);
+  const wad = find(text, /wadium[^\n]{0,100}?(\d[\d .]*(?:,\d{2})?)\s*(?:zł|PLN)/i);
+  if (wad) add('wadium', 'Wadium [zł]', num(wad.m[1].replace(/[ .](?=\d{3})/g, '')), `${wad.m[1].trim()} zł`, wad.q);
+  const cpv = [];
+  findAll(text, /\b(\d{8}-\d)\b\s*[-–:]?\s*([^\n;]{0,90})/g).forEach(f => {
+    if (cpv.length < 6 && !cpv.some(c => c.code === f.m[1])) cpv.push({ code: f.m[1], name: f.m[2].trim().replace(/[.,]+$/, '') });
+  });
+  if (cpv.length) add('cpv', 'Kody CPV', cpv, cpv.map(c => c.code + (c.name ? ' ' + c.name : '')).join('; '), `CPV ${cpv.map(c => c.code).join(', ')}`);
+  // rodzaj zamówienia: sama dokumentacja, same roboty czy „zaprojektuj i wybuduj”
+  const db = find(text, /zaprojektuj i wybuduj|zaprojektowani\w* i (?:wykonani|budow|przebudow|rozbudow)|wykonani\w* dokumentacji projektowej (?:oraz|i) (?:robót|wykonani)/i);
+  const kindOf = db ? 'zaprojektuj i wybuduj'
+    : cpv.length && cpv.every(c => /^45/.test(c.code)) ? 'roboty budowlane'
+      : cpv.some(c => /^71/.test(c.code)) || /dokumentacj\w+ projektow|opracowani\w+ dokumentacj/i.test(text) ? 'dokumentacja projektowa' : null;
+  if (kindOf) add('contract', 'Rodzaj zamówienia', kindOf, null, db ? db.q : cpv.length ? `CPV ${cpv.map(c => c.code).join(', ')}` : 'w tekście: dokumentacja projektowa');
 
   // --- zakres opracowań
   const scope = SCOPE.filter(s => uni(s.re).test(text)).map(s => s.key);

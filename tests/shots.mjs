@@ -46,7 +46,22 @@ if (which === 'all' || which === 'app') {
   await shot('dlg_var', '/app.html', 1440, 900, { act: async p => { await p.click('#btnVariants'); await p.waitForTimeout(400); } });
   await shot('dlg_site', '/app.html', 1440, 900, { act: async p => { await p.click('#btnSite'); await p.waitForTimeout(1500); } });
   await shot('dlg_tender', '/app.html', 1440, 900, { act: async p => { await p.click('#btnTender'); await p.waitForTimeout(400); } });
-  await shot('help_pop', '/app.html', 1440, 900, { act: async p => { await p.click('[data-help="cost"]'); await p.waitForTimeout(300); } });
+  // okno przetargu po wczytaniu ogłoszenia (bez miejscowości — zostaje otwarte, nie szuka miejsca w sieci)
+  const BZP = 'Ogłoszenie o zamówieniu\n1.4) Nazwa zamawiającego: Powiatowy Zarząd Dróg w Tucholi\n2.3.) Nazwa zamówienia albo umowy ramowej: Zaprojektowanie i budowa mostu przez rzekę Brdę w ciągu drogi powiatowej nr 1038C\n' +
+    '2.5.) Numer ogłoszenia: 2026/BZP 00412345/01\n4.2.2.) Kod CPV: 45221111-3 - Roboty budowlane w zakresie mostów drogowych\n4.2.10.) Okres realizacji zamówienia albo umowy ramowej: 14 miesięcy\n' +
+    'Most dwuprzęsłowy z belek prefabrykowanych strunobetonowych, układ przęseł 18,0 + 18,0 m. Dwa pasy ruchu, chodniki obustronne, szerokość chodnika 2,0 m.\n' +
+    'Zakres: projekt budowlany, projekt wykonawczy, operat wodnoprawny, decyzja ZRID, nadzór autorski.\nWadium: 20 000,00 zł\n8.1.) Termin składania ofert: 2026-02-10 10:00';
+  await shot('dlg_tender_res', '/app.html', 1440, 900, { act: async p => {
+    await p.click('#btnTender'); await p.click('.td-paste summary'); await p.fill('#tenderText', BZP); await p.click('#tenderRead'); await p.waitForTimeout(800);
+  } });
+  await shot('app_after_tender', '/app.html', 1440, 900, { act: async p => {
+    await p.click('#btnTender'); await p.click('.td-paste summary'); await p.fill('#tenderText', BZP); await p.click('#tenderRead'); await p.waitForTimeout(800);
+    await p.click('#tenderDialog form button'); await p.waitForTimeout(800);
+  } });
+  await shot('dlg_tender_390','/app.html', 390, 844, { mobile: true, act: async p => {
+    await p.click('#btnTender'); await p.click('.td-paste summary'); await p.fill('#tenderText', BZP); await p.click('#tenderRead'); await p.waitForTimeout(800);
+  } });
+  await shot('help_pop','/app.html', 1440, 900, { act: async p => { await p.click('[data-help="cost"]'); await p.waitForTimeout(300); } });
   await shot('app_cost', '/app.html', 1500, 900, { act: async p => { await p.click('[data-itab="results"]'); await p.click('[data-rtab="cost"]'); await p.waitForTimeout(300); } });
 }
 if (which === 'all' || which === 'types') {
