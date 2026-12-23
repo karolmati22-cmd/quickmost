@@ -537,14 +537,13 @@ const dxfTxt = (await import('fs')).readFileSync(await dxf.path(), 'utf8');
 ok('DXF: plik z sekcjami i warstwami', dxfTxt.includes('AC1009') && dxfTxt.includes('QM_KONSTR') && dxfTxt.trim().endsWith('EOF'), dxf.suggestedFilename());
 await page.click('#btnFile');
 const [scr] = await Promise.all([page.waitForEvent('download'), page.click('#btnKreator')]);
-// skrypt przychodzi w .zip (przeglądarki blokują pobieranie .scr) — rozpakowujemy modułem zipfile Pythona (sprawdza też CRC)
-const { execFileSync } = await import('child_process');
-const zr = JSON.parse(execFileSync('python3', [new URL('./unzip_check.py', import.meta.url).pathname, await scr.path()]).toString());
-const scrTxt = zr.text;
-ok('skrypt Kreator Mostów: .zip z jednym plikiem .scr, sumy CRC zgodne', scr.suggestedFilename().endsWith('_kreator.zip')
-  && zr.bad === null && zr.names.length === 1 && zr.names[0].endsWith('_kreator.scr'), JSON.stringify(zr.names));
-ok('skrypt Kreator Mostów: plik .scr, tylko ASCII, bez pustych linii, kończy się ZOOM', true
-  && /^[\x20-\x7e\r\n]*$/.test(scrTxt) && !/\r\n\r\n/.test(scrTxt) && scrTxt.includes('_.ZOOM\r\n_E\r\n') && (await page.textContent('#toast')).includes('SCRIPT'), scr.suggestedFilename());
+// skrypt przychodzi jako .lsp (przeglądarki blokują .scr): w środku linie skryptu jako napisy LISP-a + SCRIPT
+const lspTxt = (await import('fs')).readFileSync(await scr.path(), 'utf8');
+const code = lspTxt.split('\r\n').filter(s => !s.startsWith(';;')).join('\n').replace(/"(?:[^"\\]|\\.)*"/g, '""');   // bez napisów
+ok('skrypt Kreator Mostów: plik .lsp, tylko ASCII, nawiasy domknięte', scr.suggestedFilename().endsWith('_kreator.lsp')
+  && /^[\x20-\x7e\r\n]*$/.test(lspTxt) && (code.match(/\(/g) || []).length === (code.match(/\)/g) || []).length, scr.suggestedFilename());
+ok('skrypt Kreator Mostów: zawiera polecenia nakładki, ZOOM i uruchomienie SCRIPT', /"MOST_[A-Z0-9]+"/.test(lspTxt)
+  && lspTxt.includes('"_.ZOOM"\r\n        "_E"') && lspTxt.includes('(command "_.SCRIPT" p)') && (await page.textContent('#toast')).includes('APPLOAD'));
 await page.click('#btnFile');
 const [rtf] = await Promise.all([page.waitForEvent('download'), page.click('#btnOpis')]);
 const rtfTxt = (await import('fs')).readFileSync(await rtf.path(), 'utf8');

@@ -201,9 +201,12 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   (Z9-FP1), MOST_Z6 (Z6-RL 20–40 m), MOST_PRZEPUST (Z1-2 / Z1-3, wariant i naziom). Nakładka zna tylko karty katalogu,
   więc wybierana jest najbliższa karta (Z5 ± 1,5 m, Z6 ± 2,5 m) z ostrzeżeniem; reszta (płytowy, żelbetowy, kładka,
   Z1-4, Z1-5) — komunikat „do narysowania ręcznie”. Plik: ASCII, CRLF, bez pustych linii (w AutoCAD-zie pusta linia =
-  Enter). Od 2026-12-23 pobierany w `.zip` (`js/zip.js`, archiwum bez kompresji): Chrome/Edge i Windows blokują
-  pobieranie samego `.scr`, bo to też rozszerzenie wygaszacza ekranu (programu). Użycie: rozpakuj zip, potem
-  `APPLOAD` → kreator-mostow.lsp, `SCRIPT` → plik .scr (AutoCAD zapyta o plik spoza zaufanych lokalizacji —
+  Enter). Od 2026-12-23 pobierany jako **plik `.lsp`** (`cadexport.lspText`): Chrome/Edge blokują pobieranie `.scr`
+  (to też rozszerzenie wygaszacza ekranu, czyli programu) — także wewnątrz `.zip` („Niepotwierdzony NNN.crdownload”),
+  a `SCRIPT` zawsze dokleja `.scr` (plik `.txt` nie działa — sprawdzone w AutoCAD 2024). Plik `.lsp` po wczytaniu
+  zapisuje skrypt `qm_kreator.scr` w `TEMPPREFIX` i uruchamia go `(command "_.SCRIPT" ...)`; bez wczytanej nakładki
+  tylko wyświetla komunikat. Mechanizm sprawdzony w accoreconsole 2024 (zapisany skrypt identyczny z `.scr`,
+  wykonany do końca). Użycie: `APPLOAD` → kreator-mostow.lsp, potem `APPLOAD` → pobrany plik .lsp (AutoCAD zapyta o plik spoza zaufanych lokalizacji —
   „Wczytaj raz”). **Sprawdzone 2026-12-21 w AutoCAD 2024 (accoreconsole)** na kopii szablonu biura: 5 skryptów,
   każda odpowiedź trafia w swoje pytanie, rysunki bez błędów LISP (audyt ezdxf 0 błędów). Klasa drogi do filara
   bierze się z pola „klasa drogi” hydrauliki przepustu (domyślnie D).

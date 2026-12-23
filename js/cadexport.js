@@ -23,7 +23,7 @@ const nearest = (list, v) => list.reduce((a, b) => (Math.abs(b - v) < Math.abs(a
 // Zwraca { lines: [...] (bez pustych), notes: [{level:'ok'|'warn', text}] }
 export function kreatorScript(m) {
   const g = C.geometry(m);
-  const lines = [`; QuickMost -> Kreator Mostow: ${ascii(m.name)}`, '; Wczytaj najpierw kreator-mostow.lsp (APPLOAD), potem polecenie SCRIPT i ten plik.'];
+  const lines = [`; QuickMost -> Kreator Mostow: ${ascii(m.name)}`, '; Wymaga wczytanej nakladki kreator-mostow.lsp (APPLOAD).'];
   const notes = [];
   const ok = t => notes.push({ level: 'ok', text: t }), warn = t => notes.push({ level: 'warn', text: t });
   const found = g.onPiles ? '_Pale' : '_Bezposredni';
@@ -93,3 +93,31 @@ export function kreatorScript(m) {
 
 // Tekst pliku .scr: CRLF (Windows), na końcu Enter
 export const scrText = r => r.lines.join('\r\n') + '\r\n';
+
+// Ten sam skrypt jako plik .lsp do wczytania poleceniem APPLOAD. Po co: Chrome i Windows blokują pobieranie .scr
+// (to też rozszerzenie wygaszacza ekranu, czyli programu), także wewnątrz .zip, a SCRIPT w AutoCAD-zie zawsze
+// dokleja „.scr” (plik .txt nie zadziała — sprawdzone w AutoCAD 2024). Plik .lsp po wczytaniu zapisuje skrypt
+// do folderu tymczasowego AutoCAD-a (TEMPPREFIX) i od razu go uruchamia.
+// extra = dodatkowe linie na końcu skryptu (tylko do testów: np. zapis wyniku).
+export function lspText(r, extra = []) {
+  const q = s => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';   // napis LISP-a
+  const lines = [...r.lines, ...extra];
+  return [
+    ';; QuickMost -> Kreator Mostow. Wczytaj poleceniem APPLOAD (najpierw kreator-mostow.lsp, potem ten plik).',
+    ';; Plik zapisuje skrypt qm_kreator.scr w folderze tymczasowym AutoCAD-a i uruchamia go poleceniem SCRIPT.',
+    '(defun qm:kreator (/ p f)',
+    '  (if (not c:MOST_PODLUZNY)',
+    '    (princ "\\nQuickMost: najpierw wczytaj nakladke kreator-mostow.lsp (APPLOAD), potem ponownie ten plik.")',
+    '    (progn',
+    '      (setq p (strcat (getvar "TEMPPREFIX") "qm_kreator.scr") f (open p "w"))',
+    '      (foreach s (list',
+    ...lines.map(s => '        ' + q(s)),
+    '        ) (write-line s f))',
+    '      (close f)',
+    '      (princ "\\nQuickMost: uruchamiam skrypt Kreatora Mostow...")',
+    '      (command "_.SCRIPT" p)))',
+    '  (princ))',
+    '(qm:kreator)',
+    '',
+  ].join('\r\n');
+}
