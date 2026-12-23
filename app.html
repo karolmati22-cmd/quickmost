@@ -52,6 +52,7 @@
   <label class="menu-i" role="menuitem">Wczytaj plik projektu <small>JSON</small><input id="fileIn" type="file" accept=".json,application/json" hidden></label>
   <div class="menu-h">Eksport</div>
   <button id="btnCsv" class="menu-i" role="menuitem">Kosztorys z zestawieniem <small>CSV</small></button>
+  <button id="btnProfile" class="menu-i bridge-only" role="menuitem" title="Co 1 m: teren (NMT), niweleta, spód konstrukcji i prześwit — do Excela albo Civil 3D">Profil terenu w osi mostu <small>CSV</small></button>
   <button id="btnDxf" class="menu-i" role="menuitem" title="Elewacja i przekrój do AutoCAD-a (metry, 1:1)">Rysunki do AutoCAD-a <small>DXF</small></button>
   <button id="btnKreator" class="menu-i" role="menuitem" title="Skrypt dla nakładki Kreator Mostów: przekrój, podłużny, filar, przepust z kart WR-M-21-1">Skrypt do nakładki Kreator Mostów <small>LSP</small></button>
   <button id="btnOpis" class="menu-i" role="menuitem" title="Opis techniczny koncepcji z modelu — otwórz w Wordzie i edytuj">Opis techniczny <small>Word (RTF)</small></button>
@@ -364,6 +365,7 @@
     <button id="siteFetch" class="btn primary" disabled>Pobierz teren i działki</button>
     <label class="chk"><input type="checkbox" id="siteFit" checked> dopasuj długość mostu do zaznaczonej</label>
     <label class="chk"><input type="checkbox" id="siteFlood" checked> sprawdź strefy powodziowe (Wody Polskie)</label>
+    <label class="chk"><input type="checkbox" id="siteUtil" checked> sprawdź uzbrojenie terenu i plan miejscowy (Geoportal)</label>
   </div>
   <div id="siteResult"></div>
   <div class="site-actions end">

@@ -8,6 +8,7 @@ import { expansionJoints, jointChecks } from './joints.js';
 import { bearingSchedule, bearingChecks } from './bearings.js';
 import { barrierChecks } from './barriers.js';
 import { accessChecks } from './access.js';
+import { siteChecks } from './otoczenie.js';
 
 // Hydraulika mostu wg WR-M-12 (null, gdy nie rzeka albo brak Q0,5%)
 export function bridgeHydro(m, g = geometry(m)) {
@@ -992,7 +993,7 @@ export function envelope(m) {
 // level: 'ok' | 'warn' | 'err'. To są REGUŁY KCIUKA do wczesnej koncepcji, nie sprawdzenie normowe.
 export function checks(m) {
   const g = geometry(m);
-  if (m.type === 'przepust') return culvertChecks(m, g);
+  if (m.type === 'przepust') return [...culvertChecks(m, g), ...siteChecks(m)];
   const out = [];
   const add = (level, text) => out.push({ level, text });
   const fmt = v => round(v, 2).toString().replace('.', ',');
@@ -1130,6 +1131,7 @@ export function checks(m) {
   bearingChecks(m, g, bearings(m, g)).forEach(c => out.push(c));   // łożyska wg WR-M-71 rozdz. 4 (js/bearings.js)
   barrierChecks(m, g, g.L + 2 * abutmentShape(g, 1).deckEnd).forEach(c => out.push(c));   // bariery wg WR-M-71 12.2 (js/barriers.js)
   accessChecks(m, g).forEach(c => out.push(c));   // schody i chodnik dla obsługi (js/access.js)
+  siteChecks(m).forEach(c => out.push(c));        // uzbrojenie terenu i plan miejscowy z Geoportalu (js/otoczenie.js)
   if (!g.isFoot) {
     const d = deckDrainage(g);
     out.push({ level: 'ok', text: `Odwodnienie: spadek podłużny ${String(round(d.slope, 2)).replace('.', ',')}% → wpusty co ≤ ${d.s} m przy obu krawężnikach, ${d.perSide} szt. na stronę${d.extra ? ' + po 2 przed dylatacją od strony napływu (pochylenie > 5%, 10.2.2 (8))' : ''} = ${d.n} szt. (WR-M-71 10.2.2 (7); w wytycznych oba warunki zapisano „> 2,0%” — przyjęto 15 m przy spadku ≤ 2,0%).` });

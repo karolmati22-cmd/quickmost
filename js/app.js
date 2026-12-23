@@ -281,6 +281,7 @@ function syncForm() {
 
 // Do której kategorii lewego panelu należy komunikat kontroli (po słowach kluczowych) — kropka na pasku i skok po kliknięciu
 const CHECK_TABS = [
+  ['przeszkoda', /^Uzbrojenie terenu|^MPZP/],
   ['woda', /WR-M-12|hydraul|Q0,5|Q1%|rozmyci|spiętrz|prędkość wody|światło mostu/i],
   ['grunt', /posadowien|pal[eia]? |pali |osiadan|grunt/i],
   ['przeszkoda', /prześwit|skrajni|przeszkod|na drodze pod|w nurcie|korycie/i],
@@ -764,6 +765,26 @@ $('#btnCsv').addEventListener('click', () => {
   // średnik + BOM, żeby polski Excel otworzył plik poprawnie
   const csv = '﻿' + lines.map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   download(`${safeName()}_kosztorys.csv`, csv, 'text/csv');
+});
+
+// Profil terenu w osi mostu (CSV): co 1 m teren, niweleta, spód konstrukcji i wysokość nad terenem —
+// rzędne w m n.p.m., gdy teren pobrano z Geoportalu (NMT), inaczej względem terenu na lewym przyczółku
+$('#btnProfile').addEventListener('click', () => {
+  const g = C.geometry(model);
+  const h0 = model.site ? model.site.h0 || 0 : 0, abs = !!model.site;
+  const xs = Array.isArray(model.terrain) && model.terrain.length ? model.terrain.map(p => p[0]) : [-10, g.L + 10];
+  const x0 = Math.floor(Math.min(...xs, 0)), x1 = Math.ceil(Math.max(...xs, g.L));
+  const num = v => C.round(v, 2).toString().replace('.', ',');
+  const u = abs ? 'm n.p.m.' : 'm wzgl. terenu przy lewym przyczółku';
+  const lines = [[`Profil w osi: ${model.name}`], [abs ? `Teren: NMT (GUGiK), pobrany ${model.site.date || ''}; poziom 0 = ${num(h0)} m n.p.m.` : 'Teren z projektu (bez danych z Geoportalu) — rzędne względne'], [],
+    ['Odległość od lewego przyczółka [m]', `Teren [${u}]`, `Niweleta [${u}]`, `Spód konstrukcji [${u}]`, 'Spód nad terenem [m]']];
+  for (let x = x0; x <= x1 + 1e-9; x += 1) {
+    const on = x >= 0 && x <= g.L, t = g.groundAt(x);
+    lines.push([num(x), num(h0 + t), on ? num(h0 + g.levelAt(x)) : '', on ? num(h0 + g.bottomAt(x)) : '', on ? num(g.undersideAt(x)) : '']);
+  }
+  const csv = '﻿' + lines.map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  download(`${safeName()}_profil.csv`, csv, 'text/csv');
+  toast(abs ? 'Profil terenu i niwelety w osi mostu zapisany (co 1 m, rzędne m n.p.m.).' : 'Profil zapisany — bez danych z Geoportalu rzędne są względne. Teren pobierzesz w oknie „Lokalizacja”.');
 });
 
 // „tylko uwagi”: ukrywa kontrole „w porządku”; wybór pamiętany w przeglądarce

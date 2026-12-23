@@ -489,6 +489,19 @@ if (geoOk) {
   ok('geoportal: elewacja z przewyższeniem pionowym', Number(await page.evaluate(() => document.querySelector('#elev').dataset.kv)) > 1);
   const wst = await page.evaluate(() => ({ grid: !!(window.__qm.model.site.grid && window.__qm.model.site.grid.h.length), flood: window.__qm.model.site.flood, mode: window.__qm.model.water.mode }));
   ok('geoportal: siatka terenu wokół mostu pobrana', wst.grid);
+  // uzbrojenie terenu (KIUT) i plan miejscowy (KIMPZP) — prawdziwe usługi GUGiK
+  const env = await page.evaluate(() => ({ u: window.__qm.model.site.utilities, p: window.__qm.model.site.mpzp,
+    ch: [...document.querySelectorAll('#checks li')].map(l => l.textContent).filter(t => /^Uzbrojenie terenu|^MPZP/.test(t)) }));
+  ok('geoportal: uzbrojenie terenu sprawdzone w osi (KIUT) i plan miejscowy (KIMPZP)', env.u && env.u.points > 20 && env.u.failed < env.u.points / 2 && env.p && 'found' in env.p,
+    JSON.stringify({ kinds: env.u && Object.keys(env.u.kinds), pts: env.u && env.u.points, failed: env.u && env.u.failed, empty: env.u && env.u.empty, plan: env.p }));
+  ok('kontrole: wpis o uzbrojeniu i o planie miejscowym', env.ch.length === 2, JSON.stringify(env.ch));
+  await page.click('#btnFile');
+  const [dlp] = await Promise.all([page.waitForEvent('download'), page.click('#btnProfile')]);
+  const prof = (await import('fs')).readFileSync(await dlp.path(), 'utf8').split('\r\n');
+  const row0 = prof.find(l => l.startsWith('"0";'));
+  ok('profil CSV: co 1 m, rzędne m n.p.m. (teren ok. 80–90 m n.p.m. nad Wisłą), niweleta w obrębie mostu',
+    dlp.suggestedFilename().endsWith('_profil.csv') && prof.length > 800 && /m n\.p\.m\./.test(prof[3]) && row0 && Number(row0.split(';')[1].replace(/"/g, '').replace(',', '.')) > 70 && row0.split(';')[2] !== '""',
+    `${dlp.suggestedFilename()} ${prof.length} wierszy, ${row0}`);
   ok('geoportal: strefy powodziowe (Q1%) i woda ustawiona na Q1%', wst.flood && wst.flood.levels.q1 && wst.mode === 'q1', JSON.stringify(wst.flood && wst.flood.levels));
   ok('geoportal: poziom wody widoczny w formularzu i na rysunku', await page.isVisible('[data-key="water.mode"]') && (await page.locator('#elev .water-t').count()) > 0);
   await page.click('.seg-b[data-view="3d"]');

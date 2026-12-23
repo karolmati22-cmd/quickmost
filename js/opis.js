@@ -6,6 +6,7 @@ import * as C from './calc.js';
 import { culvertStatics } from './culvert.js';
 import { accessStairs, steps } from './access.js';
 import { equipment } from './equipment.js';
+import * as OT from './otoczenie.js';
 
 const fmt = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
 const lvl = v => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // rzędne zawsze z 2 miejscami
@@ -48,6 +49,8 @@ export function opisBlocks(m) {
     ob.type === 'droga' || ob.type === 'droga_as' ? 'Rozporządzenie Ministra Infrastruktury z 24.06.2022 r. w sprawie przepisów techniczno-budowlanych dotyczących dróg publicznych (Dz.U. 2022 poz. 1518 ze zm.) — skrajnia drogi pod obiektem.' : null,
     site ? `Dane przestrzenne GUGiK (numeryczny model terenu, granice działek ULDK), pobrane ${site.date || '—'}.` : null,
     site && site.flood ? 'Mapy zagrożenia powodziowego (ISOK, Wody Polskie) — orientacyjne rzędne wody.' : null,
+    site && site.utilities ? 'Krajowa Integracja Uzbrojenia Terenu (GUGiK, dane GESUT powiatów) — informacyjnie, do potwierdzenia na mapie do celów projektowych.' : null,
+    site && site.mpzp ? 'Krajowa Integracja Miejscowych Planów Zagospodarowania Przestrzennego (GUGiK).' : null,
     'Model obiektu i obliczenia wstępne programu QuickMost.',
   ].filter(Boolean));
 
@@ -61,6 +64,18 @@ export function opisBlocks(m) {
     list(Object.keys(lab).filter(key => lv[key]).map(key => `Woda powodziowa ${lab[key]}: ok. ${fmt(lv[key].level, 2)} m n.p.m. (oszacowanie z NMT na granicy zalewu).`));
   }
   if (site) p(`Teren w osi obiektu przyjęto z numerycznego modelu terenu; poziom odniesienia 0,00 = ${fmt(site.h0, 2)} m n.p.m.`);
+  if (site && site.utilities) {
+    const ks = OT.UTIL_KINDS.filter(kk => site.utilities.kinds && site.utilities.kinds[kk.key]);
+    p(ks.length
+      ? `W osi obiektu występuje uzbrojenie terenu: sieć ${ks.map(kk => kk.label).join(', ')} (wg danych GESUT). Przed projektem budowlanym należy uzyskać warunki techniczne od gestorów sieci i przewidzieć przebudowę albo zabezpieczenie urządzeń kolidujących z podporami i wykopami.`
+      : `Uzbrojenie terenu: ${OT.utilitiesSummary(site.utilities)} — do potwierdzenia na mapie do celów projektowych.`);
+  }
+  if (site && site.mpzp) {
+    const pl = site.mpzp;
+    p(pl.found
+      ? `Teren objęty jest miejscowym planem zagospodarowania przestrzennego${pl.name ? ` „${pl.name}”` : ''}${pl.act ? ` (uchwała ${pl.act})` : ''}${pl.symbol || pl.purpose ? `; przeznaczenie terenu w miejscu obiektu: ${[pl.symbol, pl.purpose].filter(Boolean).join(' — ')}` : ''}.`
+      : 'W miejscu obiektu krajowa usługa planów miejscowych nie wykazuje obowiązującego planu — lokalizację inwestycji ustali decyzja (dla drogi publicznej: decyzja ZRID).');
+  }
 
   if (isCv) {
     const st = culvertStatics(m, g), s = st.s, it = s.it;

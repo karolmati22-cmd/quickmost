@@ -653,5 +653,33 @@ for (const t of TEMPLATES) {
   truthy('normalize: nowe typy zachowane', normalize({ type: 'ramowy' }).type === 'ramowy' && normalize({ type: 'skrzynkowy' }).type === 'skrzynkowy');
 }
 
+// 26) Otoczenie z Geoportalu: uzbrojenie terenu (KIUT) i plan miejscowy (KIMPZP) — odczyt odpowiedzi i kontrole
+{
+  const OT = await import('../js/otoczenie.js');
+  const { normalize } = await import('../js/model.js');
+  const base = C.defaultModel();
+  // odpowiedzi w trzech formatach spotykanych w usłudze (XML z powiatu, tekst MapServera, ArcGIS w jednym wierszu)
+  const xml = '<GetFeatureInfo_Result> <ROWSET name="siec_wodociagowa" > <ROW num="1"> <NAZWA_OBIEKTU>zasuwa lub zawór</NAZWA_OBIEKTU> <KOD_OBIEKTU>SUWW</KOD_OBIEKTU> </ROW> </ROWSET> <ROWSET name="siec_gazowa" > <ROW num="1"> <NAZWA_OBIEKTU>przewód gazowy</NAZWA_OBIEKTU> </ROW> </ROWSET>';
+  truthy('KIUT XML: zasuwa z warstwy wodociągowej -> woda, przewód gazowy -> gaz', JSON.stringify(OT.parseUtilityKinds(xml).map(x => x.kind)) === '["woda","gaz"]');
+  const ms = "GetFeatureInfo results: Layer 'siec_telekomunikacyjna_l' Feature 0: kod_obiektu = 'SUTP' nazwa_obiektu = 'Przewód telekomunikacyjny' Layer 'siec_elektroenergetyczna_l' Feature 0: kod_obiektu = 'SUEP' nazwa_obiektu = 'Przewód elektroenergetyczny'";
+  truthy('KIUT tekst: telekomunikacja i elektroenergetyka', JSON.stringify(OT.parseUtilityKinds(ms).map(x => x.kind)) === '["tele","elektr"]');
+  truthy('KIUT: „zasuwa” nie jest siecią wodną tylko przez litery „SUW” w nazwie', OT.kindOf('zasuwa') === null);
+  const arc = '@Przeznaczenia MPZP skala od 1:2000 id_pg;gdb_id;Uchwalenie;Data uchwalenia;Oznaczenie;Nazwa MPZP;WWW;opis_oznac; 9733;61AB;LXXXVIII/2145/17;08.11.2017;ZPs.5;KAZIMIERZ;http://www.bip.krakow.pl/?dok_id=92971;Tereny zieleni urządzonej; ';
+  const pl = OT.parsePlan(arc);
+  truthy('KIMPZP ArcGIS: nazwa, symbol, przeznaczenie, uchwała, link', pl.found && pl.name === 'KAZIMIERZ' && pl.symbol === 'ZPs.5' && pl.purpose === 'Tereny zieleni urządzonej'
+    && pl.act === 'LXXXVIII/2145/17 z 08.11.2017' && pl.www.startsWith('http://www.bip.krakow.pl'), JSON.stringify(pl));
+  truthy('KIMPZP: „no features were found” = brak planu', OT.parsePlan('no features were found').found === false && OT.parsePlan('m. Warszawa: brak wyniku dla wskazanego obszaru').found === false);
+  const site = { a: { lat: 50, lon: 20 }, b: { lat: 50.001, lon: 20 }, h0: 0, length: 100 };
+  const withU = { ...base, site: { ...site, utilities: { kinds: { gaz: { n: 2, at: [10, 20], names: ['przewód gazowy'] } }, points: 10, failed: 0, empty: 0 }, mpzp: { found: true, name: 'X', symbol: 'ZPs.5', purpose: 'Tereny zieleni' } } };
+  const sc = OT.siteChecks(withU);
+  truthy('kontrole: sieć gazowa w osi -> ostrzeżenie; plan z zielenią (nie drogą) -> ostrzeżenie', sc.length === 2 && sc.every(c => c.level === 'warn') && /gazowa/.test(sc[0].text), JSON.stringify(sc.map(c => c.level)));
+  const road = OT.siteChecks({ ...base, site: { ...site, mpzp: { found: true, symbol: '1KDZ', purpose: 'Tereny dróg publicznych' } } });
+  truthy('kontrole: teren drogi (KDZ) w planie -> w porządku', road.length === 1 && road[0].level === 'ok');
+  // zapis projektu (normalize) zachowuje uzbrojenie i plan, a kontrole mostu je pokazują
+  const saved = normalize({ ...withU, terrain: [[-10, 0], [110, 0]] });
+  truthy('zapis projektu zachowuje uzbrojenie i plan; kontrole mostu je pokazują', saved.site && saved.site.utilities.kinds.gaz.n === 2 && saved.site.mpzp.symbol === 'ZPs.5'
+    && C.checks(saved).filter(c => /^Uzbrojenie terenu|^MPZP/.test(c.text)).length === 2);
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

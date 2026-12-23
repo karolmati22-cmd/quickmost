@@ -6,6 +6,7 @@ import { renderSection } from './section.js';
 
 import { costChartHTML } from './chart.js';
 import { siteMapUrls } from './site.js';
+import * as OT from './otoczenie.js';
 import { renderPlan } from './plan.js';
 import { culvertStatics } from './culvert.js';
 import { designFee, FEE_ACT, LEVELS } from './fee.js';
@@ -32,6 +33,18 @@ function feeSection(m, k, g) {
   <p class="r-small">Szacunek wg ${FEE_ACT}: koszt prac projektowych = W% × planowany koszt robót, podział na fazy wg § 10 ust. 6. Rozporządzenie służy zamawiającemu do oszacowania wartości zamówienia — oferty bywają niższe lub wyższe. Mapy, geologia, operaty i inwentaryzacje nie wchodzą w tę kwotę (§ 10 ust. 5)${r.extrasSum > 0 ? ' — wpisane osobno powyżej' : ''}.</p>`;
 }
 
+// Uzbrojenie terenu i plan miejscowy (js/otoczenie.js) — tabelka w sekcji „Lokalizacja”
+function envRows(s) {
+  if (!s.utilities && !s.mpzp) return '';
+  const rows = [];
+  if (s.utilities) rows.push(['Uzbrojenie terenu w osi mostu', OT.utilitiesSummary(s.utilities)]);
+  if (s.mpzp) rows.push(['Plan miejscowy (MPZP)', s.mpzp.found
+    ? [s.mpzp.name && `„${s.mpzp.name}”`, s.mpzp.symbol && `teren ${s.mpzp.symbol}`, s.mpzp.purpose, s.mpzp.act && `uchwała ${s.mpzp.act}`].filter(Boolean).join(', ') || 'plan jest (szczegóły w usłudze gminy)'
+    : 'brak planu w usłudze krajowej']);
+  return `<table class="r-tab two">${rows.map(([a, b]) => `<tr><td>${a}</td><td>${esc(b)}</td></tr>`).join('')}</table>
+  <p class="r-small">Sieci: dane GESUT powiatów w usłudze Krajowej Integracji Uzbrojenia Terenu (GUGiK), sprawdzone w punktach co ${fmt(s.utilities ? s.utilities.step : 0, 0)} m wzdłuż osi — orientacyjnie, rozstrzyga mapa do celów projektowych. Plany: Krajowa Integracja MPZP (GUGiK).</p>`;
+}
+
 // Sekcja „Lokalizacja”: ortofotomapa z działkami (Geoportal, pobierana przy druku) i lista działek
 function siteSection(s) {
   const u = siteMapUrls(s);
@@ -40,6 +53,7 @@ function siteSection(s) {
   <div class="r-map">
     <img src="${u.orto}" alt="Ortofotomapa" width="${u.w}" height="${u.h}">
     <img src="${u.kieg}" alt="" width="${u.w}" height="${u.h}">
+    ${s.utilities ? `<img src="${u.kiut}" alt="" width="${u.w}" height="${u.h}">` : ''}
     <svg viewBox="0 0 ${u.w} ${u.h}"><line x1="${u.A.x}" y1="${u.A.y}" x2="${u.B.x}" y2="${u.B.y}" stroke="#f08a3c" stroke-width="5" stroke-linecap="round"/>
       <circle cx="${u.A.x}" cy="${u.A.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/><circle cx="${u.B.x}" cy="${u.B.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/></svg>
   </div>
@@ -48,6 +62,7 @@ function siteSection(s) {
     return `<tr><td>Woda powodziowa ${lab}</td><td class="num">${v ? `ok. ${fmt(v.level, 2)} m n.p.m.${v.beyondStart || v.beyondEnd ? ' (zalew poza mostem)' : ''}` : 'brak zalewu'}</td></tr>`;
   }).join('')}</table>
   <p class="r-small">Zasięg zalewu: mapy zagrożenia powodziowego Wód Polskich (ISOK, usługa INSPIRE NZ.Fluvial); poziom wody oszacowany z wysokości terenu (NMT) na granicy zalewu — orientacyjnie, rzędne do projektu z operatu hydrologicznego.</p>` : ''}
+  ${envRows(s)}
   <p class="r-small">Początek ${s.a.lat.toFixed(6)}, ${s.a.lon.toFixed(6)} · koniec ${s.b.lat.toFixed(6)}, ${s.b.lon.toFixed(6)} (WGS84) · długość ${fmt(s.length, 1)} m · teren z NMT, poziom 0 = ${fmt(s.h0, 2)} m n.p.m. · dane GUGiK pobrane ${esc(s.date)}.</p>
   ${s.parcels.length ? `<table class="r-tab"><thead><tr><th>Działka</th><th>Obręb</th><th>Gmina</th><th>Identyfikator</th></tr></thead><tbody>
     ${s.parcels.map(p => `<tr><td>${esc(p.nr)}</td><td>${esc(p.obreb)}</td><td>${esc(p.gmina)}</td><td>${esc(p.id)}</td></tr>`).join('')}</tbody></table>

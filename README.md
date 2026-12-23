@@ -100,6 +100,19 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   sprawdzone 2026-12-20); poziom wody = najwyższy teren (NMT) w zasięgu zalewu, granice dosiadane połowieniem.
   Woda tylko w zasięgu zalewu (tereny za wałami nie są zalewane). Prześwit liczony nad wodą; ostrzeżenie, gdy zalew
   sięga przyczółka. Orientacyjnie — rzędne do projektu z operatu hydrologicznego.
+- **Uzbrojenie terenu i plan miejscowy** (`js/otoczenie.js`, grudzień 2026 — pomysł z MojGeoportal.pl): przy „Pobierz teren
+  i działki” (opcja „sprawdź uzbrojenie terenu i plan miejscowy”) aplikacja pyta dwie krajowe usługi GUGiK (WMS GetFeatureInfo,
+  CORS `*`, sprawdzone 2026-12-23): **KIUT** `integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaUzbrojeniaTerenu` (dane GESUT
+  powiatów; punkty co L/12, 5–15 m, wzdłuż osi, od 10 m przed do 10 m za mostem) i **KIMPZP**
+  `mapy.geoportal.gov.pl/wss/ext/KrajowaIntegracjaMiejscowychPlanowZagospodarowaniaPrzestrzennego` (plan w środku mostu,
+  potem na końcach). Odpowiedzi przychodzą z serwerów powiatów i gmin w różnych formatach (XML, tekst MapServera,
+  ArcGIS „nagłówki;…; wartości;…” w jednym wierszu) — odczyt na słowa kluczowe i kody GESUT (SUW…, SUG…).
+  Wynik: lista sieci z położeniem w oknie lokalizacji, kontrola (ostrzeżenie przy sieciach w osi albo planie
+  z przeznaczeniem innym niż komunikacyjne), wiersze w raporcie PDF (z warstwą sieci na mapie) i akapity w opisie technicznym.
+  Na mapie lokalizacji w rogu: warstwy „Uzbrojenie terenu (sieci)” i „Plany miejscowe (MPZP)”. Nie wszystkie powiaty
+  udostępniają GESUT (np. tucholski — wtedy komunikat „brak danych”); dane orientacyjne, rozstrzyga mapa do celów projektowych.
+- **Profil terenu w osi mostu** (menu „Pliki i eksport” → CSV): co 1 m teren, niweleta, spód konstrukcji i prześwit,
+  w m n.p.m. gdy teren jest z NMT (inaczej względnie) — do Excela albo Civil 3D.
 - **Rzut z góry** (`js/plan.js`): przełącznik „Elewacja / Rzut z góry” nad rysunkiem. Pomost z jezdnią, chodnikami
   i liniami pasów, podpory (ukośne przy skosie), przyczółki, oś, przeszkoda, zasięg wody, podziałka.
   Z lokalizacją z Geoportalu rzut leży na ortofotomapie z działkami (WMS ORTO + KIEG, EPSG:3857), północ u góry.

@@ -4,6 +4,7 @@
 import * as G from './geo.js';
 import * as C from './calc.js';
 import * as OSM from './osm.js';
+import * as OT from './otoczenie.js';
 
 const ORTO = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution';
 const KIEG = 'https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow';
@@ -24,6 +25,12 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
     // działki pojawiają się dopiero przy dużym przybliżeniu (tak działa usługa KIEG)
     L.tileLayer.wms(KIEG, { layers: 'dzialki,numery_dzialek', format: 'image/png', transparent: true, minZoom: 16, maxZoom: 20,
       attribution: 'Działki © GUGiK (KIEG)' }).addTo(map);
+    // warstwy do włączenia w rogu mapy: uzbrojenie terenu (sieci) i plany miejscowe — obie z krajowych usług GUGiK
+    const util = L.tileLayer.wms(OT.KIUT, { layers: OT.KIUT_LAYERS, format: 'image/png', transparent: true, minZoom: 15, maxZoom: 20,
+      attribution: 'Uzbrojenie terenu © GUGiK (KIUT, dane powiatów)' });
+    const plans = L.tileLayer.wms(OT.MPZP, { layers: OT.MPZP_LAYERS, format: 'image/png', transparent: true, opacity: 0.65, minZoom: 13, maxZoom: 20,
+      attribution: 'Plany miejscowe © GUGiK (KIMPZP, dane gmin)' });
+    L.control.layers(null, { 'Uzbrojenie terenu (sieci)': util, 'Plany miejscowe (MPZP)': plans }, { collapsed: false, position: 'topright' }).addTo(map);
     map.on('click', e => addPoint(e.latlng.lat, e.latlng.lng));
   }
 
@@ -138,10 +145,19 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
         flood = await G.fetchFlood(pts[0], pts[1], profile, { onProgress: (i, n) => status(`Sprawdzam strefy powodziowe (Wody Polskie, ISOK)… ${i}/${n}`) })
           .catch(() => null);
       }
+      // uzbrojenie terenu w osi mostu i plan miejscowy (GUGiK) — informacyjnie, błąd nie przerywa reszty
+      let utilities = null, mpzp = null;
+      if ($('#siteUtil').checked) {
+        status('Sprawdzam uzbrojenie terenu (sieci) i plan miejscowy (Geoportal)…');
+        [utilities, mpzp] = await Promise.all([
+          OT.fetchUtilities(pts[0], pts[1], { onProgress: (i, n) => status(`Sprawdzam uzbrojenie terenu w osi mostu (KIUT)… ${i}/${n}`) }).catch(() => null),
+          OT.fetchPlan(pts[0], pts[1]).catch(() => null),
+        ]);
+      }
       // rzeka i drogi do rzutu z góry (OpenStreetMap) — bez nich też działa, więc błąd tylko pomijamy
       status('Pobieram drogi i rzekę z OpenStreetMap…');
       const osmNow = await loadOsm(midOf()).catch(() => null);
-      fetched = { Lm, profile, parcels, grid, flood, osm: osmNow ? OSM.clipOsm(osmNow, midOf(), Math.max(160, Lm / 2 + 100)) : null };
+      fetched = { Lm, profile, parcels, grid, flood, utilities, mpzp, osm:osmNow ? OSM.clipOsm(osmNow, midOf(), Math.max(160, Lm / 2 + 100)) : null };
       showResult();
       status(parcels.failed
         ? `Gotowe, ale ${parcels.failed} punktów nie udało się sprawdzić (usługa działek odpowiadała zbyt wolno) — lista działek może być niepełna. Możesz pobrać ponownie.`
@@ -173,6 +189,7 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       <label class="chk site-water"><input type="checkbox" id="siteWater" ${water ? 'checked' : 'disabled'}>
         ${water ? `wykryto wodę: ok. ${fmt(water.width)} m szerokości, ${fmt(water.center)} m od początku — ustaw jako przeszkodę „rzeka”` : 'nie wykryto wody pod mostem (przeszkodę ustawisz ręcznie)'}</label>
       ${floodHTML(fetched.flood)}
+      ${envHTML(fetched.utilities, fetched.mpzp, $('#siteUtil').checked)}
       <div class="site-parcels"><b>Działki pod mostem (${parcels.length}):</b>
         ${parcels.length ? `<ul>${parcels.map(p => `<li>${esc(p.nr)} — obręb ${esc(p.obreb)}, ${esc(p.gmina)} <span class="hint">(${esc(p.id)})</span></li>`).join('')}</ul>` : '<p class="hint">Nie znaleziono działek (np. teren wód lub brak danych).</p>'}
       </div>`;
@@ -197,7 +214,8 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
     const today = new Date().toISOString().slice(0, 10);
     m.site = { a: pts[0], b: pts[1], h0: t.h0, length: t.length, parcels: fetched.parcels, date: today,
       label: $('#siteSearch').value || '', grid: fetched.grid, osm: fetched.osm,
-      flood: fetched.flood ? { levels: fetched.flood.levels, date: today, failed: fetched.flood.failed } : null };
+      flood: fetched.flood ? { levels: fetched.flood.levels, date: today, failed: fetched.flood.failed } : null,
+      utilities: fetched.utilities ? { ...fetched.utilities, date: today } : null, mpzp: fetched.mpzp };
     // domyślnie woda stuletnia (Q1%), jeśli mapa powodziowa ją ma — typowy scenariusz do projektowania mostów
     const lv = fetched.flood && fetched.flood.levels;
     m.water = { mode: lv && lv.q1 ? 'q1' : lv && lv.q10 ? 'q10' : 'nmt', manual: (m.water && m.water.manual) || 0 };
@@ -303,6 +321,23 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
   return { openAt, openAtPoint };
 }
 
+// Uzbrojenie terenu i plan miejscowy w oknie lokalizacji
+function envHTML(u, p, asked) {
+  if (!asked) return '';
+  const sw = k => `<i style="background:${k.color}"></i>`;
+  const ks = u ? OT.UTIL_KINDS.filter(k => u.kinds[k.key]) : [];
+  const util = !u ? '<p class="hint">Uzbrojenie terenu: usługa nie odpowiedziała — spróbuj pobrać ponownie.</p>'
+    : ks.length ? `<ul class="site-utils">${ks.map(k => `<li>${sw(k)}sieć ${k.label} — ${u.kinds[k.key].at.map(s => fmt(s, 0)).join(', ')} m od początku mostu</li>`).join('')}</ul>`
+      : `<p class="hint">${esc(OT.utilitiesSummary(u))}.</p>`;
+  const plan = !p ? '<p class="hint">Plan miejscowy: usługa nie odpowiedziała.</p>'
+    : !p.found ? '<p class="hint">Plan miejscowy: w usłudze krajowej nie ma planu w miejscu mostu (gmina go nie ma albo nie udostępnia).</p>'
+      : `<p>${p.name ? `Plan „${esc(p.name)}”` : 'Plan miejscowy'}${p.symbol ? `, teren <b>${esc(p.symbol)}</b>` : ''}${p.purpose ? ` — ${esc(p.purpose)}` : ''}` +
+        `${p.act ? `, uchwała ${esc(p.act)}` : ''}${p.www ? ` · <a href="${esc(p.www)}" target="_blank" rel="noopener">uchwała / rysunek planu</a>` : ''}` +
+        `${p.raw ? `<br><span class="hint">${esc(p.raw)}</span>` : ''}</p>`;
+  return `<div class="site-env"><b>Uzbrojenie terenu w osi mostu</b> <span class="hint">(GESUT z powiatów, usługa KIUT — orientacyjnie, rozstrzyga mapa do celów projektowych)</span>${util}
+    <b>Plan miejscowy (MPZP)</b>${plan}</div>`;
+}
+
 // Opis wyników map powodziowych w oknie lokalizacji
 function floodHTML(flood) {
   if (!flood) return `<p class="hint">Strefy powodziowe: nie sprawdzono (zaznacz opcję i pobierz ponownie) albo usługa Wód Polskich nie odpowiedziała.</p>`;
@@ -372,5 +407,6 @@ export function siteMapUrls(site, w = 720, h = 300) {
   const bbox = [cx - hw, cy - hh, cx + hw, cy + hh].map(v => v.toFixed(1)).join(',');
   const q = (base, layers, fmtImg, extra = '') => `${base}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${layers}&STYLES=&CRS=EPSG:3857&BBOX=${bbox}&WIDTH=${w}&HEIGHT=${h}&FORMAT=${fmtImg}${extra}`;
   const px = p => ({ x: (p.x - (cx - hw)) / (2 * hw) * w, y: ((cy + hh) - p.y) / (2 * hh) * h });
-  return { orto: q(ORTO, 'Raster', 'image/jpeg'), kieg: q(KIEG, 'dzialki,numery_dzialek', 'image/png', '&TRANSPARENT=true'), A: px(a), B: px(b), w, h };
+  return { orto: q(ORTO, 'Raster', 'image/jpeg'), kieg: q(KIEG, 'dzialki,numery_dzialek', 'image/png', '&TRANSPARENT=true'),
+    kiut: q(OT.KIUT, OT.KIUT_LAYERS, 'image/png', '&TRANSPARENT=true'), A: px(a), B: px(b), w, h };
 }

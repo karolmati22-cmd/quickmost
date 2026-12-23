@@ -178,7 +178,30 @@ function cleanSite(s) {
     flood = { levels: lv, date: str(s.flood.date), failed: Number(s.flood.failed) || 0 };
   }
   return { a, b, h0: Number(s.h0) || 0, length: Number(s.length) || 0, parcels, date: str(s.date), label: str(s.label), grid, flood,
-    osm: cleanOsm(s.osm) };
+    osm: cleanOsm(s.osm), utilities: cleanUtilities(s.utilities), mpzp: cleanPlan(s.mpzp) };
+}
+
+// Uzbrojenie terenu w osi mostu (js/otoczenie.js): rodzaj sieci -> liczba punktów, położenia, nazwy
+const UTIL_KEYS = ['woda', 'kan', 'elektr', 'gaz', 'cieplo', 'tele', 'inna'];
+function cleanUtilities(u) {
+  if (!u || typeof u !== 'object') return null;
+  const kinds = {};
+  UTIL_KEYS.forEach(k => {
+    const e = u.kinds && u.kinds[k];
+    if (!e) return;
+    kinds[k] = { n: Math.max(0, Math.round(Number(e.n) || 0)), at: (Array.isArray(e.at) ? e.at : []).slice(0, 40).map(Number).filter(Number.isFinite),
+      names: (Array.isArray(e.names) ? e.names : []).slice(0, 6).map(v => String(v).slice(0, 60)) };
+  });
+  const n = v => Math.max(0, Math.round(Number(v) || 0));
+  return { kinds, points: n(u.points), failed: n(u.failed), empty: n(u.empty), step: Number(u.step) || 0, date: String(u.date || '').slice(0, 10) };
+}
+// Plan miejscowy w miejscu mostu (js/otoczenie.js)
+function cleanPlan(p) {
+  if (!p || typeof p !== 'object') return null;
+  const str = (v, k = 160) => String(v == null ? '' : v).slice(0, k);
+  if (!p.found) return { found: false };
+  return { found: true, name: str(p.name), symbol: str(p.symbol, 40), purpose: str(p.purpose), act: str(p.act, 80),
+    www: /^https?:\/\//i.test(String(p.www || '')) ? str(p.www, 300) : '', at: str(p.at, 30), raw: str(p.raw, 300) };
 }
 
 // Drogi i wody z OpenStreetMap (do rzutu z góry): tylko punkty i kilka prostych opisów, z limitami

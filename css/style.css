@@ -543,6 +543,14 @@ body.is-frame .no-frame { display: none; }
 body:not(.has-water) .water-only, body:not(.water-manual) .water-manual { display: none; }
 .site-flood { font-size: 12.5px; margin: 8px 0; background: #3a7dbd12; border-radius: 8px; padding: 8px 10px; }
 .site-flood ul { margin: 4px 0; padding-left: 18px; }
+.site-env { font-size: 12.5px; margin: 8px 0; background: #f4f6f9; border-radius: 8px; padding: 8px 10px; }
+.site-env p { margin: 4px 0 8px; }
+.site-utils { list-style: none; margin: 4px 0 8px; padding: 0; }
+.site-utils li { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.site-utils i { width: 14px; height: 3px; border-radius: 2px; flex: none; }
+/* przełącznik warstw na mapie lokalizacji */
+.leaflet-control-layers { font: inherit; font-size: 12.5px; border-radius: 8px !important; }
+.leaflet-control-layers-expanded { padding: 6px 10px 6px 8px; }
 .cost-chart { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; font-size: 12px; }
 .cost-chart svg { width: 120px; height: 120px; }
 .cost-chart ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
