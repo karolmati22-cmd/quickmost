@@ -199,7 +199,9 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     el('path', { d: `M${a.xWallB},${Y(a.deckTop)} L${xe},${Y(g.levelAt(xe) - 0.1)} L${xe},${Y(gr(xe))} L${a.xWallB},${Y(gr(a.xWallB))} Z`, class: 'embankment' }, world);
     el('rect', { ...xr(a.footA, a.footB), y: Y(a.base), height: H(a.footH), class: 'concrete dark' }, world);
     el('path', { d: pathOf(a.outline), class: 'concrete' }, world);
-    el('rect', { x: a.xe - 0.35, y: Y(a.seat), width: 0.7, height: H(a.seat - a.shelf), class: 'concrete bearing' }, world);
+    // rama zintegrowana: zamiast łożyska — pełne połączenie płyty z korpusem (węzeł monolityczny)
+    if (g.isFrame) el('rect', { ...xr(a.xe - s * 0.6, a.xe + s * 0.6), y: Y(a.seat), height: H(a.seat - a.shelf), class: 'concrete' }, world);
+    else el('rect', { x: a.xe - 0.35, y: Y(a.seat), width: 0.7, height: H(a.seat - a.shelf), class: 'concrete bearing' }, world);
     if (a.pp) el('path', { d: pathOf(a.pp.outline), class: 'approach-slab' }, world);
     el('path', { d: pathOf(a.wing), class: 'concrete wing' }, world);
     // stożek: od wierzchołka (koniec korony przy skrzydle) tworzącą 1:1,5 w stronę przęsła, aż do terenu
@@ -223,7 +225,8 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     el('rect', { x: x - p.t / 2, y: Y(shaftTop), width: p.t, height: H(Math.max(0.2, shaftTop - p.footTop)), class: p.form === 'slupy' ? 'concrete column' : 'concrete' }, world);
     if (p.head) el('path', { d: pathOf([[x - p.t / 2, shaftTop], [x + p.t / 2, shaftTop], [x + p.head.l / 2, shaftTop + p.head.flare], [x + p.head.l / 2, p.top], [x - p.head.l / 2, p.top], [x - p.head.l / 2, shaftTop + p.head.flare]]), class: 'concrete' }, world);
     else if (p.capH > 0) el('rect', { x: x - p.capW / 2, y: Y(p.top), width: p.capW, height: H(p.capH), class: 'concrete dark' }, world);
-    el('rect', { x: x - 0.35, y: Y(g.bottomAt(x)), width: 0.7, height: H(g.bottomAt(x) - p.top), class: 'concrete bearing' }, world);
+    const bw = g.isFrame ? Math.max(p.t, 0.7) : 0.7;   // rama: ściana/oczep wchodzi w płytę na całej grubości
+    el('rect', { x: x - bw / 2, y: Y(g.bottomAt(x)), width: bw, height: H(g.bottomAt(x) - p.top), class: g.isFrame ? 'concrete' : 'concrete bearing' }, world);
   });
 
   // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar — do końca płyty za osią łożysk (karty Z8)

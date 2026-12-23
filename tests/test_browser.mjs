@@ -15,6 +15,17 @@ const ok = (name, v, extra = '') => { console.log(`${v ? 'OK  ' : 'FAIL'} ${name
 const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
+// Lewy panel ma kategorie (widać jedną naraz). Zanim test wpisze coś w pole albo sprawdzi, czy jest widoczne,
+// otwieramy kategorię z tym polem — tak jak zrobiłby to użytkownik (window.__qm.showField).
+const reveal = async sel => {
+  if (typeof sel !== 'string') return;
+  const m = /data-key="([^"]+)"/.exec(sel) || /^(#[\w-]+)/.exec(sel);
+  if (m) await page.evaluate(k => { try { return window.__qm && window.__qm.showField(k); } catch (e) { return false; } }, m[1]).catch(() => {});
+};
+for (const fn of ['fill', 'selectOption', 'isVisible', 'click', 'press']) {
+  const orig = page[fn].bind(page);
+  page[fn] = async (sel, ...rest) => { await reveal(sel); return orig(sel, ...rest); };
+}
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
 // błędy ładowania z zewnętrznych usług (Geoportal, Wody Polskie bywają przeciążone — aplikacja ponawia) nie są błędami aplikacji
@@ -71,7 +82,7 @@ const s1 = await page.textContent('#dSpans');
 const t1 = await page.textContent('#dTotal');
 ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
 ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
-ok('landing: 6 kart szablonów (z przepustem)', (await page.locator('.tpl-card').count()) === 6);
+ok('landing: 8 kart szablonów (z przepustem, ramą i skrzynką)', (await page.locator('.tpl-card').count()) === 8);
 ok('landing: sekcja „Dla kogo” (6 kart) i przycisk „Zgłoś uwagę” do GitHub Issues',
   (await page.locator('#dla-kogo .feat').count()) === 6 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
 await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
@@ -152,10 +163,13 @@ ok('menu plików: otwiera się pod przyciskiem', await page.isVisible('#btnCsv')
 await page.screenshot({ path: OUT + 'app_menu_pliki.png' });
 await page.keyboard.press('Escape');
 ok('menu plików: Escape zamyka', !(await page.isVisible('#btnCsv')));
-await page.click('details[data-sec="loads"] > summary');
-ok('sekcje: nagłówek zwija sekcję', !(await page.isVisible('[data-key="settlement"]')));
-await page.click('details[data-sec="loads"] > summary');
-ok('sekcje: i rozwija z powrotem', await page.isVisible('[data-key="settlement"]'));
+await page.click('.rail-b[data-ptab="przekroj"]');
+ok('panel: kategoria „Przekrój” pokazuje pasy, chowa niweletę', await page.locator('[data-key="lanes"]').isVisible() && !(await page.locator('[data-key="deckLevel"]').isVisible()));
+await page.click('.rail-b[data-ptab="grunt"]');
+ok('panel: kategoria „Grunt” z osiadaniem; jednostka w polu', await page.locator('[data-key="settlement"]').isVisible()
+  && (await page.getAttribute('.inp:has([data-key="settlement"])', 'data-u')) === 'mm');
+await page.click('.rail-b[data-ptab="ustroj"]');
+ok('panel: kategoria zapamiętana w przeglądarce', (await page.evaluate(() => localStorage.getItem('qm-ptab'))) === 'ustroj');
 
 // własna cena
 await page.fill('[data-price="beton"]', '2500');
@@ -375,6 +389,27 @@ await page.click('[data-tpl="plytowy"]');
 await page.waitForTimeout(600);
 ok('szablon płytowy: typ i ukryte pola dźwigarów', await page.evaluate(() => window.__qm.model.type === 'plytowy') && !(await page.isVisible('[data-key="girderCount"]')));
 await page.screenshot({ path: OUT + 'app_plytowy.png' });
+
+// nowe typy: rama zintegrowana (bez łożysk) i skrzynka sprężona
+await page.click('#btnTemplates');
+await page.click('[data-tpl="rama"]');
+await page.waitForTimeout(600);
+ok('rama: typ, brak symboli łożysk na elewacji, ukryty punkt stały',
+  await page.evaluate(() => window.__qm.model.type === 'ramowy') && (await page.locator('#elev .brg-fixed, #elev .brg-free').count()) === 0
+  && !(await page.isVisible('#jFixed')));
+ok('rama: kontrola „bez łożysk” na liście', /Rama zintegrowana: bez łożysk/.test(await page.textContent('#checks')));
+await page.click('#btnTemplates');
+await page.click('[data-tpl="estakada"]');
+await page.waitForTimeout(600);
+ok('skrzynka: przekrój z komorą, etykieta „Liczba skrzynek”',
+  (await page.locator('#sect path[fill-rule="evenodd"]').count()) === 1 && (await page.textContent('#nLbl')) === 'Liczba skrzynek');
+await page.selectOption('[data-key="type"]', 'sprezony');
+await page.waitForTimeout(300);
+ok('zmiana skrzynka → belki: znika komora, wraca „Liczba dźwigarów”',
+  (await page.locator('#sect path[fill-rule="evenodd"]').count()) === 0 && (await page.textContent('#nLbl')) === 'Liczba dźwigarów');
+await page.click('#btnTemplates');            // z powrotem płytowy — na nim zapisujemy wariant poniżej
+await page.click('[data-tpl="plytowy"]');
+await page.waitForTimeout(500);
 
 // warianty: zapisz dwa i porównaj
 await page.click('#btnVariants');

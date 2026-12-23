@@ -57,6 +57,64 @@ function setModel(m, { commit = true, live = false } = {}) {
 // ---------- Formularz ----------
 const typeSel = $('[data-key="type"]');
 Object.entries(C.TYPES).forEach(([k, t]) => typeSel.add(new Option(t.label, k)));
+// Wybór typu kafelkami: mały przekrój, zakres przęseł i różnica kosztu względem obecnego typu.
+// Lista <select> zostaje w kodzie (ukryta wizualnie) — kafelek ustawia jej wartość i wywołuje to samo „change”.
+const TYPE_TILES = {
+  plytowy: ['Płytowy', '<path d="M3 9h34v5H3z" class="f"/>'],
+  ramowy: ['Rama zintegrowana', '<path d="M3 7h34v4H3z M4 11h3v9H4z M33 11h3v9h-3z" class="f"/>'],
+  zelbet: ['Płytowo-belkowy', '<path d="M3 6h34v3H3z M7 9h3v7H7z M18.5 9h3v7h-3z M30 9h3v7h-3z" class="f"/>'],
+  sprezony: ['Belki prefabrykowane', '<path d="M3 5h34v3H3z" class="f"/><path d="M7 8v8M5 16h4M14.5 8v8M12.5 16h4M22 8v8M20 16h4M29.5 8v8M27.5 16h4M35 8v8M33 16h3"/>'],
+  skrzynkowy: ['Skrzynkowy', '<path d="M2 5h36v3H2z" class="f"/><path d="M10 8l3 10h14l3-10" stroke-width="2.2"/><path d="M13 17.2h14" stroke-width="2.4"/>'],
+  zespolony: ['Stalowo-betonowy', '<path d="M3 5h34v3H3z" class="f"/><path d="M8 9h6M11 9v8M8 17h6M26 9h6M29 9v8M26 17h6" class="st"/>'],
+  kladka: ['Kładka', '<path d="M5 11h30v2H5z" class="f"/><path d="M6 11V4M34 11V4M6 5h28"/>'],
+  przepust: ['Przepust', '<path d="M2 7h36"/><circle cx="20" cy="14" r="5"/><path d="M2 20h36" stroke-dasharray="2 2"/>'],
+};
+const typeGrid = $('#typeGrid');
+typeGrid.innerHTML = Object.keys(C.TYPES).map(k => `<button type="button" class="type-tile" role="radio" data-type="${k}" title="${C.TYPES[k].label}">
+  <svg viewBox="0 0 40 22" aria-hidden="true">${TYPE_TILES[k][1]}</svg><b>${TYPE_TILES[k][0]}</b><small></small><i class="dc"></i></button>`).join('');
+typeGrid.addEventListener('click', e => {
+  const b = e.target.closest('.type-tile');
+  if (!b || b.dataset.type === model.type) return;
+  typeSel.value = b.dataset.type;
+  typeSel.dispatchEvent(new Event('change'));
+});
+// Odświeżenie kafelków: zaznaczenie, zakres przęseł, czy typ „sięga” obecnego przęsła i różnica kosztu (te same przęsła,
+// wysokość i liczba dźwigarów dobrane automatycznie). Kładka i przepust to inne obiekty — bez porównania kosztu.
+function syncTypeTiles(g) {
+  const road = !['kladka', 'przepust'].includes(model.type);
+  const base = road ? C.costs({ ...model, girderH: 0, girderCount: 0 }).total : 0;
+  typeGrid.querySelectorAll('.type-tile').forEach(b => {
+    const k = b.dataset.type, t = C.TYPES[k], on = k === model.type;
+    const tooShort = k !== 'przepust' && g.maxSpan > t.maxSpan + 1e-9;
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.classList.toggle('out', tooShort && !on);
+    b.querySelector('small').textContent = k === 'przepust' ? 'otwór do 5 m' : tooShort ? `przęsło > ${t.maxSpan} m` : `przęsła do ${t.maxSpan} m`;
+    let dc = '';
+    if (road && !on && !tooShort && !['kladka', 'przepust'].includes(k)) {
+      const d = C.costs({ ...model, type: k, girderH: 0, girderCount: 0 }).total / base - 1;
+      dc = `${d > 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}%`;
+      b.querySelector('.dc').className = 'dc ' + (d < -0.005 ? 'dn' : 'up');
+    } else b.querySelector('.dc').className = 'dc';
+    b.querySelector('.dc').textContent = on ? 'wybrany' : dc;
+    b.classList.remove('bad');
+  });
+  // Czy inny typ ma błędy, których obecny nie ma (np. za mała nośność)? Kontrole dla 6 typów to ~150 ms,
+  // więc liczymy je dopiero po chwili bez zmian (nie przy każdym ruchu podpory) i oznaczamy kafelek „błędy”.
+  clearTimeout(tileTimer);
+  if (!road) return;
+  tileTimer = setTimeout(() => {
+    const cur = new Set(C.checks(model).filter(c => c.level === 'err').map(c => c.text));
+    typeGrid.querySelectorAll('.type-tile').forEach(b => {
+      const k = b.dataset.type;
+      if (k === model.type || ['kladka', 'przepust'].includes(k) || b.classList.contains('out')) return;
+      const bad = C.checks({ ...model, type: k, girderH: 0, girderCount: 0 }).filter(c => c.level === 'err' && !cur.has(c.text));
+      if (bad.length) { b.classList.add('bad'); b.querySelector('.dc').textContent = 'błędy'; b.title = `${C.TYPES[k].label} — ${bad[0].text}`; }
+      else b.title = C.TYPES[k].label;
+    });
+    C.envelope(model);   // z powrotem w pamięci obliczeń obwiednia obecnego modelu
+  }, 450);
+}
+let tileTimer = null;
 const obSel = $('[data-key="obstacle.type"]');
 Object.entries(C.OBSTACLES).forEach(([k, t]) => obSel.add(new Option(t.label, k)));
 const waterSel = $('[data-key="water.mode"]');
@@ -170,6 +228,8 @@ function syncForm() {
     : p0.form === 'slupy' ? `(${p0.card}: ${p0.n} × Ø${fmt(p0.d)} m${p0.cap ? ' + oczep' : ''})` : `(${p0.card}: gr. ${fmt(p0.t)} m)`;
   document.body.classList.toggle('is-foot', g.isFoot);
   document.body.classList.toggle('is-slab', g.isSlab);
+  document.body.classList.toggle('is-frame', !!g.isFrame);   // rama: bez łożysk — chowamy wybór punktu stałego
+  $('#nLbl').textContent = g.isBox ? 'Liczba skrzynek' : 'Liczba dźwigarów';
   // poziom wody: tylko dla rzeki z terenem z Geoportalu; scenariusze bez danych z mapy — wyszarzone
   document.body.classList.toggle('has-water', !!g.water);
   document.body.classList.toggle('water-manual', !!g.water && model.water.mode === 'manual');
@@ -179,7 +239,7 @@ function syncForm() {
   // Lokalizacja z Geoportalu (jeśli wskazana)
   const s = model.site;
   $('#siteBadge').innerHTML = s
-    ? `📍 Teren z Geoportalu (NMT), poziom 0 = ${fmt(s.h0, 2)} m n.p.m.${s.parcels.length ? `, ${s.parcels.length} dział${s.parcels.length === 1 ? 'ka' : s.parcels.length < 5 ? 'ki' : 'ek'}` : ''} ${helpQ('site')}`
+    ? `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.75-4.4 4.75-8a4.75 4.75 0 0 0-9.5 0c0 3.6 4.75 8 4.75 8z"/><circle cx="8" cy="6.5" r="1.75"/></svg> Teren z Geoportalu (NMT), poziom 0 = ${fmt(s.h0, 2)} m n.p.m.${s.parcels.length ? `, ${s.parcels.length} dział${s.parcels.length === 1 ? 'ka' : s.parcels.length < 5 ? 'ki' : 'ek'}` : ''} ${helpQ('site')}`
     : '';
   document.body.classList.toggle('no-obst', model.obstacle.type === 'brak');
   // lista przęseł
@@ -204,7 +264,31 @@ function syncForm() {
       box.appendChild(lab);
     });
   }
+  // pasek proporcji przęseł: szerokość odcinka = długość przęsła, najdłuższe wyróżnione
+  const mx = Math.max(...model.spans);
+  $('#spanBar').innerHTML = model.spans.length > 1
+    ? model.spans.map(s => `<span style="--w:${s}" class="${s === mx ? 'max' : ''}">${fmt(s, 1)}</span>`).join('') : '';
+  // rozkład szerokości: jezdnia + chodniki + gzymsy = B
+  $('#widthSum').textContent = g.isFoot
+    ? `Szerokość kładki ${fmt(g.B)} m (użytkowa ${fmt(g.walk)} m + gzymsy 2 × ${fmt(C.CAP_W)} m).`
+    : `Szerokość mostu ${fmt(g.B)} m = jezdnia ${fmt(g.carriageway)} + chodniki ${fmt(g.walk)} + gzymsy 2 × ${fmt(C.CAP_W)} m.`;
+  $('#typeNote').textContent = C.TYPES[model.type].note || '';
+  syncTypeTiles(g);
+  // kategoria mogła zniknąć (np. „Woda” po zmianie rzeki na drogę) — wtedy wróć do „Ustrój”
+  const act = $('.rail-b.active');
+  if (act && getComputedStyle(act).display === 'none') showParamTab('ustroj', { remember: false });
 }
+
+// Do której kategorii lewego panelu należy komunikat kontroli (po słowach kluczowych) — kropka na pasku i skok po kliknięciu
+const CHECK_TABS = [
+  ['woda', /WR-M-12|hydraul|Q0,5|Q1%|rozmyci|spiętrz|prędkość wody|światło mostu/i],
+  ['grunt', /posadowien|pal[eia]? |pali |osiadan|grunt/i],
+  ['przeszkoda', /prześwit|skrajni|przeszkod|na drodze pod|w nurcie|korycie/i],
+  ['przekroj', /chodnik|pas(y|ów)? ruchu|szerokość (mostu|kładki|jezdni)|barier|balustrad|opask/i],
+  ['przesla', /przęsł|podpor|filar|łożysk|dylatac|punkt stały|płyt[ay] przejściow|skrzydł|stożk/i],
+  ['ustroj', /.*/],
+];
+const checkTab = text => CHECK_TABS.find(([, re]) => re.test(text))[0];
 
 $('#projName').addEventListener('change', e => { const m = clone(model); m.name = e.target.value || 'Mój most'; setModel(m); });
 $('#addSpan').addEventListener('click', () => {
@@ -216,6 +300,16 @@ $('#addSpan').addEventListener('click', () => {
 $('#delSpan').addEventListener('click', () => {
   if (model.spans.length < 2) return toast('Most musi mieć co najmniej jedno przęsło.');
   const m = clone(model); m.spans.pop(); setModel(m);
+});
+// „wyrównaj”: ta sama długość mostu, wszystkie przęsła równe (co 0,1 m, reszta w środkowym)
+$('#evenSpans').addEventListener('click', () => {
+  const m = clone(model), n = m.spans.length, L = m.spans.reduce((a, b) => a + b, 0);
+  if (n < 2) return toast('Jedno przęsło — nie ma czego wyrównywać.');
+  m.spans = Array(n).fill(Math.round(L / n * 10) / 10);
+  const mid = Math.floor((n - 1) / 2);
+  m.spans[mid] = C.round(m.spans[mid] + L - m.spans.reduce((a, b) => a + b, 0), 2);
+  setModel(m);
+  toast(`Przęsła wyrównane: ${n} × ~${fmt(L / n, 1)} m.`);
 });
 
 // ---------- Widoki ----------
@@ -290,17 +384,48 @@ function showResultsTab(name) {
 }
 $$('[data-rtab]').forEach(b => b.addEventListener('click', () => showResultsTab(b.dataset.rtab)));
 
-// Sekcje lewego panelu: zapamiętujemy, które użytkownik zwinął (w tej przeglądarce)
-const closedSecs = new Set(JSON.parse(localStorage.getItem('qm-closed-secs') || '[]'));
-$$('details.sec').forEach(d => {
-  if (closedSecs.has(d.dataset.sec)) d.open = false;
-  d.addEventListener('toggle', () => {
-    d.open ? closedSecs.delete(d.dataset.sec) : closedSecs.add(d.dataset.sec);
-    localStorage.setItem('qm-closed-secs', JSON.stringify([...closedSecs]));
-  });
+// Lewy panel: kategorie parametrów (pasek z ikonami). Widać jedną kategorię naraz; wybór zapamiętany w przeglądarce.
+const PTAB = 'qm-ptab';
+function showParamTab(name, { remember = true } = {}) {
+  const btn = $(`.rail-b[data-ptab="${name}"]`);
+  if (!btn || getComputedStyle(btn).display === 'none') name = 'ustroj';   // kategoria niedostępna dla tego obiektu
+  $$('.rail-b').forEach(b => { const on = b.dataset.ptab === name; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+  $$('[data-ptab-pane]').forEach(p => p.classList.toggle('active', p.dataset.ptabPane === name));
+  if (remember) try { localStorage.setItem(PTAB, name); } catch (e) { /* */ }
+}
+$$('.rail-b').forEach(b => b.addEventListener('click', () => { showParamTab(b.dataset.ptab); $('#pbody').scrollTop = 0; }));
+// strzałki góra/dół na pasku kategorii przechodzą między nimi (jak w zakładkach)
+$('.rail').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const vis = $$('.rail-b').filter(b => getComputedStyle(b).display !== 'none');
+  const i = vis.indexOf(document.activeElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const nx = vis[(i + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : vis.length - 1)) % vis.length];
+  nx.focus(); showParamTab(nx.dataset.ptab);
 });
-// „?” w nagłówku sekcji pokazuje wyjaśnienie, ale nie zwija sekcji
-$$('details.sec > summary .help').forEach(h => h.addEventListener('click', e => e.preventDefault()));
+// pokaż kategorię z danym polem i ustaw na nim kursor (używają tego kontrole i testy)
+function showField(key) {
+  const inp = $(`[data-key="${key}"]`) || $(key);
+  const pane = inp && inp.closest('[data-ptab-pane]');
+  if (!pane) return false;
+  const mt = $('.mtabs [data-mtab="params"]');
+  if (innerWidth <= 820 && mt) mt.click();
+  showParamTab(pane.dataset.ptabPane);
+  inp.scrollIntoView({ block: 'center' });
+  return true;
+}
+try { showParamTab(localStorage.getItem(PTAB) || 'ustroj', { remember: false }); } catch (e) { /* */ }
+// kliknięcie komunikatu kontroli otwiera kategorię parametrów, której dotyczy
+$('#checks').addEventListener('click', e => {
+  const li = e.target.closest('li[data-tab]');
+  if (!li || e.target.closest('.help, a')) return;
+  const mt = $('.mtabs [data-mtab="params"]');
+  if (innerWidth <= 820 && mt) mt.click();
+  showParamTab(li.dataset.tab);
+  const b = $(`.rail-b[data-ptab="${li.dataset.tab}"]`);
+  if (b) { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); }
+});
 
 // Menu „Pliki i eksport” (popover = warstwa nad stroną, nie ucina go żaden panel): stawiamy je pod przyciskiem
 const fileMenu = $('#fileMenu');
@@ -374,7 +499,12 @@ function renderResults(k, env, live) {
   const ch = C.checks(model);
   // najpierw błędy, potem ostrzeżenia, na końcu „w porządku” (sort stabilny — kolejność w grupie bez zmian)
   const rank = { err: 0, warn: 1, ok: 2 };
-  $('#checks').innerHTML = [...ch].sort((a, b) => rank[a.level] - rank[b.level]).map(c => `<li class="${c.level}">${c.text}</li>`).join('');
+  $('#checks').innerHTML = [...ch].sort((a, b) => rank[a.level] - rank[b.level])
+    .map(c => `<li class="${c.level}" data-tab="${checkTab(c.text)}" title="Kliknij — pokaż parametry, od których to zależy">${c.text}</li>`).join('');
+  // kropki na pasku kategorii: czerwona = błąd, żółta = uwaga w tej kategorii
+  const flags = {};
+  ch.forEach(c => { if (c.level !== 'ok') { const t = checkTab(c.text); if (flags[t] !== 'err') flags[t] = c.level; } });
+  $$('.rail-b').forEach(b => { if (flags[b.dataset.ptab]) b.dataset.flag = flags[b.dataset.ptab]; else delete b.dataset.flag; });
   // licznik na zakładce „Kontrole”: błędy na czerwono, same ostrzeżenia na żółto, nic = pusty
   const nErr = ch.filter(c => c.level === 'err').length, nWarn = ch.filter(c => c.level === 'warn').length;
   const badge = $('#checkBadge');
@@ -636,4 +766,4 @@ setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
 if (location.hash === '#szablony') openTemplates();
 render();
-window.__qm = { get model() { return model; }, setModel, ortho: orthoState }; // do testów automatycznych
+window.__qm = { get model() { return model; }, setModel, ortho: orthoState, showField }; // do testów automatycznych

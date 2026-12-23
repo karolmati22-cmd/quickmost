@@ -614,5 +614,44 @@ for (const t of TEMPLATES) {
   truthy('bieżący model nietknięty', JSON.stringify(m) === JSON.stringify(normalize(T('wiadukt'))));
 }
 
+// 25) Nowe typy: rama zintegrowana i skrzynka sprężona
+{
+  console.log('\n--- 25) Rama zintegrowana i skrzynka ---');
+  const { TEMPLATES, normalize } = await import('../js/model.js');
+  const T = id => TEMPLATES.find(t => t.id === id).model;
+  // belka obustronnie utwierdzona, obciążenie równomierne: M przęsłowy = wL²/24, M nad podporą = −wL²/12
+  const Uc = F.unitCases([12], true);
+  const ec = F.envelopeFor(Uc, { g: 10, gamG: 1, gamQ: 1 });
+  near('utwierdzona: M w przęśle = wL²/24', Math.max(...ec.Mmax), 10 * 144 / 24, 1e-3);
+  near('utwierdzona: M nad podporą = −wL²/12', Math.min(...ec.Mmin), -10 * 144 / 12, 1e-3);
+  truthy('pamięć obliczeń: rama i belka swobodna to dwa różne wyniki', F.unitCases([12], true) !== F.unitCases([12]));
+
+  const rama = normalize(T('rama'));
+  const gr = C.geometry(rama);
+  truthy('rama: flaga isFrame i liczona jak płyta', gr.isFrame && gr.isSlab && !gr.isBox);
+  truthy('rama: bez łożysk i dylatacji', C.bearings(rama, gr) === null && C.joints(rama, gr) === null && C.quantities(rama).q.lozyska_szt === 0 && C.quantities(rama).q.dylatacje_m === 0);
+  const eR = C.envelope(rama), eP = C.envelope({ ...rama, type: 'plytowy' });
+  truthy('rama: moment ujemny przy przyczółku (utwierdzenie)', eR.MEdNeg < -1 && Math.abs(eP.MEdNeg) < 1e-6);
+  truthy('rama: moment w przęśle mniejszy niż w płycie swobodnie podpartej', eR.MEdPos < eP.MEdPos);
+  truthy('rama 24 m: bez błędów', C.checks(rama).every(c => c.level !== 'err'));
+  truthy('rama: ostrzeżenie przy długości > 60 m', C.checks({ ...rama, spans: [22, 22, 22] }).some(c => /zintegrowana o długości/.test(c.text)));
+  truthy('rama: tańsza od płyty z łożyskami w wyposażeniu', C.quantities(rama).q.lozyska_szt < C.quantities({ ...rama, type: 'plytowy' }).q.lozyska_szt);
+
+  const est = normalize(T('estakada'));
+  const gb = C.geometry(est);
+  const b = C.boxDims(gb);
+  truthy('skrzynka: 1 skrzynka przy B ≤ 18 m, 2 przy szerszym', gb.n === 1 && C.geometry({ ...est, sidewalkL: 3, sidewalkR: 3, lanes: 3 }).n === 2);
+  truthy('skrzynka: wymiary sensowne (płyta dolna węższa od górnej, wspornik ≤ 5 m)', b.bb <= b.bt && b.bt < b.s && (b.s - b.bt) / 2 <= 5);
+  const sec = C.girderSection(est);
+  truthy('skrzynka: przekrój „skrzynka”, środek ciężkości wewnątrz', sec.kind === 'skrzynka' && sec.yc > 0 && sec.yc < gb.h);
+  const eB = C.envelope(est);
+  truthy('skrzynka 45+60+60+45: kable w zasięgu, wykorzystanie < 100%', eB.girder.cap.bend < 1 && eB.girder.cap.cables.hog <= eB.girder.cap.cables.max);
+  truthy('skrzynka: 2 łożyska w linii podpór', C.bearings(est, gb).every(r => r.nb === 2) && C.bearingZs(gb).length === 2);
+  truthy('skrzynka: stal sprężająca w ilościach', C.quantities(est).q.stal_spr_kg > 0);
+  truthy('skrzynka: niska skrzynka → błąd zginania', C.checks({ ...est, girderH: 1.8 }).some(c => c.level === 'err' && /Zginanie skrzynki/.test(c.text)));
+  truthy('skrzynka: krótkie przęsło → uwaga o opłacalności', C.checks({ ...est, spans: [25, 25] }).some(c => /Skrzynka przy przęśle/.test(c.text)));
+  truthy('normalize: nowe typy zachowane', normalize({ type: 'ramowy' }).type === 'ramowy' && normalize({ type: 'skrzynkowy' }).type === 'skrzynkowy');
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

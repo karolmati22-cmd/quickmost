@@ -13,7 +13,7 @@ export const JOINT_MAT = {
   beton:    { label: 'konstrukcja betonowa, żelbetowa lub sprężona', alpha: 10e-6, dt: 65, range: 'od −25 do +40 °C' },
   zespolona: { label: 'konstrukcja zespolona (stal + płyta żelbetowa)', alpha: 10e-6, dt: 100, range: 'od −35 do +65 °C' },
 };
-const MAT_OF = { plytowy: 'beton', zelbet: 'beton', sprezony: 'beton', zespolony: 'zespolona', kladka: 'stal' };
+const MAT_OF = { plytowy: 'beton', ramowy: 'beton', zelbet: 'beton', sprezony: 'beton', skrzynkowy: 'beton', zespolony: 'zespolona', kladka: 'stal' };
 
 // tab. 5.2.2 — od najmniejszej kompensacji; foot = tylko obiekty pieszo-rowerowe (przypis 1: z płytą zabezpieczającą)
 export const JOINT_TYPES = [

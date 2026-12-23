@@ -49,7 +49,8 @@ function endForces(L, u, w) {
   return { Vs: f[0], Ms: -f[1], Ve: -f[2], Me: f[3], R0: f[0], R1: f[2] };
 }
 
-export function solveUnitCases(spans) {
+// clampEnds = true: końce belki utwierdzone (obrót = 0) — skrajny przypadek ramy zintegrowanej z przyczółkami
+export function solveUnitCases(spans, clampEnds = false) {
   const mesh = buildMesh(spans);
   const { xs, spanOfEl, supportNodes, Nn, Ne } = mesh;
   const N = 2 * Nn;
@@ -62,8 +63,9 @@ export function solveUnitCases(spans) {
   }
   // podpory: ugięcie = 0
   const fixed = new Uint8Array(N);
-  supportNodes.forEach(s => {
-    const d = 2 * s;
+  const fixDofs = supportNodes.map(s => 2 * s);
+  if (clampEnds) fixDofs.push(1, 2 * (Nn - 1) + 1);
+  fixDofs.forEach(d => {
     fixed[d] = 1;
     for (let j = Math.max(0, d - B); j <= Math.min(N - 1, d + B); j++) { A[at(d, j)] = 0; A[at(j, d)] = 0; }
     A[at(d, d)] = 1;
@@ -147,11 +149,11 @@ export function solveUnitCases(spans) {
 
 // Pamięć ostatnich obliczeń: przy zmianie np. ceny nie liczymy MES od nowa.
 const cache = new Map();
-export function unitCases(spans) {
-  const key = spans.join(',');
+export function unitCases(spans, clampEnds = false) {
+  const key = spans.join(',') + (clampEnds ? '|u' : '');
   if (!cache.has(key)) {
     if (cache.size > 20) cache.clear();
-    cache.set(key, solveUnitCases(spans));
+    cache.set(key, solveUnitCases(spans, clampEnds));
   }
   return cache.get(key);
 }

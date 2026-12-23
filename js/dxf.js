@@ -1,7 +1,7 @@
 // dxf.js — eksport rysunku do DXF (AutoCAD i inne programy CAD).
 // Format R12 (AC1009) — najprostszy, czyta go każdy CAD. Jednostki: metry, skala 1:1, bez przewyższenia.
 // Elewacja w punkcie (0,0) = lewy przyczółek na poziomie terenu; przekrój poprzeczny pod elewacją.
-import { geometry, round, CAP_W, SURFACING, steelDims, abutmentShape, pierShape, joints } from './calc.js';
+import { geometry, round, CAP_W, SURFACING, steelDims, boxDims, abutmentShape, pierShape, joints } from './calc.js';
 import { bands } from './section.js';
 import { culvertDXF } from './culvertdraw.js';
 
@@ -81,7 +81,8 @@ export function bridgeDXF(m) {
     const r = (p, q, y, h) => rect('QM_KONSTR', Math.min(p, q), y, Math.abs(q - p), h);
     poly('QM_KONSTR', a.outline, true);                                  // korpus
     r(a.footA, a.footB, a.base - a.footH, a.footH);                      // ława fundamentowa
-    r(a.xe - 0.35, a.xe + 0.35, a.shelf, a.seat - a.shelf);              // łożysko z ciosem
+    if (g.isFrame) r(a.xe - 0.6, a.xe + 0.6, a.shelf, a.seat - a.shelf);   // rama: węzeł monolityczny zamiast łożyska
+    else r(a.xe - 0.35, a.xe + 0.35, a.shelf, a.seat - a.shelf);         // łożysko z ciosem
     if (a.pp) poly('QM_KONSTR', a.pp.outline, true);                     // płyta przejściowa
     poly('QM_KONSTR', a.wing, true);                                     // skrzydło podwieszone
     poly('QM_TEREN', [[a.xc, a.deckTop], [a.xToe, gr(a.xToe)]]);         // tworząca stożka 1:1,5
@@ -94,7 +95,8 @@ export function bridgeDXF(m) {
     if (p.head) poly('QM_KONSTR', [[x - p.t / 2, shaftTop], [x + p.t / 2, shaftTop], [x + p.head.l / 2, shaftTop + p.head.flare],
       [x + p.head.l / 2, p.top], [x - p.head.l / 2, p.top], [x - p.head.l / 2, shaftTop + p.head.flare]], true);
     else if (p.capH > 0) rect('QM_KONSTR', x - p.capW / 2, shaftTop, p.capW, p.capH);
-    rect('QM_KONSTR', x - 0.35, p.top, 0.7, g.bottomAt(x) - p.top);   // łożysko z ciosem
+    const bw = g.isFrame ? Math.max(p.t, 0.7) : 0.7;                  // rama: podpora wchodzi w płytę (bez łożyska)
+    rect('QM_KONSTR', x - bw / 2, p.top, bw, g.bottomAt(x) - p.top);
     rect('QM_KONSTR', x - p.foot.b / 2, p.footTop - p.foot.h, p.foot.b, p.foot.h);
     text('QM_OPIS', x, p.footTop - p.foot.h - 1.0, TH, `P${i + 1} ${p.card}`, 1);
   });
@@ -127,7 +129,15 @@ export function bridgeDXF(m) {
   const slabTop = cy - SURFACING, slabBot = slabTop - g.slab, girBot = cy - g.depth;
   rect('QM_KONSTR', cx - B / 2, slabBot, B, g.slab);
   const usable = B - 2 * CAP_W;
-  for (let i = 0; i < (g.isSlab ? 0 : g.n); i++) {
+  if (g.isBox) {   // skrzynka: obrys zewnętrzny i komora (dwie zamknięte polilinie)
+    const b = boxDims(g), it = b.bt / 2 - b.tw, ib = b.bb / 2 - b.tw;
+    for (let i = 0; i < g.n; i++) {
+      const zc = cx - B / 2 + b.s * (i + 0.5);
+      poly('QM_KONSTR', [[zc - b.bt / 2, slabBot], [zc + b.bt / 2, slabBot], [zc + b.bb / 2, girBot], [zc - b.bb / 2, girBot]], true);
+      poly('QM_KONSTR', [[zc - it, slabBot], [zc + it, slabBot], [zc + ib, girBot + b.tb], [zc - ib, girBot + b.tb]], true);
+    }
+  }
+  for (let i = 0; i < (g.isSlab || g.isBox ? 0 : g.n); i++) {
     const z = cx - usable / 2 + usable * (i + 0.5) / g.n;
     if (m.type === 'zelbet') rect('QM_KONSTR', z - 0.25, girBot, 0.5, slabBot - girBot);
     else if (m.type === 'sprezony') {
@@ -156,7 +166,7 @@ export function bridgeDXF(m) {
   if (!g.isFoot && m.lanes > 0) {
     [cx - B / 2 + CAP_W + m.sidewalkL + 0.05, cx + B / 2 - CAP_W - m.sidewalkR - 0.05].forEach(zz => rect('QM_KONSTR', zz - 0.06, cy, 0.12, 0.95));
   }
-  text('QM_OPIS', cx - B / 2, cy + 2.2, TS * 1.6, `Przekrój poprzeczny — ${g.isSlab ? `płyta h = ${fmt(g.h)} m` : `${g.n} dźwigary, h = ${fmt(g.h)} m`}`);
+  text('QM_OPIS', cx - B / 2, cy + 2.2, TS * 1.6, `Przekrój poprzeczny — ${g.isFrame ? `rama, płyta h = ${fmt(g.h)} m` : g.isSlab ? `płyta h = ${fmt(g.h)} m` : g.isBox ? `skrzynka sprężona, h = ${fmt(g.h)} m` : `${g.n} dźwigary, h = ${fmt(g.h)} m`}`);
   text('QM_OPIS', x0, gMin - 4, TH, 'QuickMost — koncepcja, wymiary w metrach. Nie jest projektem budowlanym.');
 
   return finish();

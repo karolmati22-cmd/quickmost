@@ -1,7 +1,7 @@
 // view3d.js — widok 3D mostu (Three.js). Oś X wzdłuż mostu, Y w górę, Z w poprzek.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/addons/OrbitControls.js';
-import { geometry, CAP_W, SURFACING, steelDims, abutmentShape, pierShape, pierWallPlan, bearingZs, WRM } from './calc.js';
+import { geometry, CAP_W, SURFACING, steelDims, abutmentShape, pierShape, pierWallPlan, bearingZs, boxDims, WRM } from './calc.js';
 import { bands } from './section.js';
 import { orthoFrame } from './site.js';
 import { culvertShape, CULVERT_ASSUMED } from './culvert.js';
@@ -438,10 +438,13 @@ export function buildBridge(m) {
   const mid = (p, q) => (p + q) / 2, len = (p, q) => Math.abs(q - p);
   const ground2 = groundFn(g.terrain && m.site && m.site.grid, gr);
   const bz = bearingZs(g);
-  const bearings = (x, y0, h) => bz.forEach(zz => {      // cios (cokół) + łożysko pod każdym dźwigarem
-    box(0.7, h - 0.08, 0.7, MAT.concreteDark, x, y0 + (h - 0.08) / 2, zz, grp);
-    box(0.5, 0.08, 0.5, MAT.bearing, x, y0 + h - 0.04, zz, grp);
-  });
+  const bearings = (x, y0, h) => g.isFrame
+    // rama zintegrowana: zamiast łożysk ciągły blok betonu — płyta połączona z podporą na całej szerokości
+    ? box(1.0, h, B - 2 * CAP_W, MAT.concrete, x, y0 + h / 2, 0, grp)
+    : bz.forEach(zz => {                                  // cios (cokół) + łożysko pod każdym dźwigarem
+      box(0.7, h - 0.08, 0.7, MAT.concreteDark, x, y0 + (h - 0.08) / 2, zz, grp);
+      box(0.5, 0.08, 0.5, MAT.bearing, x, y0 + h - 0.04, zz, grp);
+    });
   [-1, 1].forEach(s => {
     const a = abutmentShape(g, s);
     const wA = B;                                          // szerokość przyczółka = szerokość pomostu
@@ -483,7 +486,19 @@ export function buildBridge(m) {
   const usable = B - 2 * CAP_W;
   const slabTop = top - SURFACING, slabBot = slabTop - g.slab;
   const gh = slabBot - sub;
-  for (let i = 0; i < (g.isSlab ? 0 : g.n); i++) {   // most płytowy: sama płyta
+  if (g.isBox) {
+    // skrzynka: płyta dolna + dwa pochylone środniki (pryzmat w poprzek osi mostu); komora pusta w środku
+    const b = boxDims(g);
+    for (let i = 0; i < g.n; i++) {
+      const zc = -B / 2 + b.s * (i + 0.5);
+      box(LD, b.tb, b.bb, MAT.girder, L / 2, sub + b.tb / 2, zc, sup);
+      [-1, 1].forEach(sd => {
+        const web = [[zc + sd * (b.bb / 2), sub], [zc + sd * (b.bb / 2 - b.tw), sub], [zc + sd * (b.bt / 2 - b.tw), slabBot], [zc + sd * (b.bt / 2), slabBot]];
+        sup.add(prismAcross(web.map(([zz, y]) => [-zz, y]), LD, L / 2, MAT.girder));   // prismAcross odwraca oś z
+      });
+    }
+  }
+  for (let i = 0; i < (g.isSlab || g.isBox ? 0 : g.n); i++) {   // most płytowy: sama płyta
     const z = -usable / 2 + usable * (i + 0.5) / g.n;
     if (m.type === 'zelbet') box(LD, gh, 0.5, MAT.girder, L / 2, sub + gh / 2, z, sup);
     else if (m.type === 'sprezony') {

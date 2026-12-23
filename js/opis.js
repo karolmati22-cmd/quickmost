@@ -81,7 +81,12 @@ export function opisBlocks(m) {
     p(g.isFoot ? `Kładka o szerokości użytkowej ${fmt(g.walk, 2)} m.`
       : `Jezdnia ${m.lanes} × ${fmt(m.laneWidth, 2)} m z opaskami ${fmt(m.shoulder, 2)} m; chodniki ${fmt(m.sidewalkL, 2)} m (lewy) i ${fmt(m.sidewalkR, 2)} m (prawy).`);
     h(`${n}.3. Ustrój nośny`);
-    p(g.isSlab ? `Płyta żelbetowa pełna o grubości ${fmt(g.h, 2)} m.` : `${C.TYPES[m.type].label}: ${g.n} dźwigarów o wysokości ${fmt(g.h, 2)} m, płyta pomostu ${fmt(g.slab, 2)} m.`);
+    if (g.isBox) {
+      const b = C.boxDims(g);
+      p(`Ustrój skrzynkowy z betonu sprężonego C50/60, ${g.n === 1 ? 'jedna skrzynka jednokomorowa' : `${g.n} skrzynki jednokomorowe`} o wysokości ${fmt(g.h, 2)} m: środniki grubości ${fmt(b.tw, 2)} m, płyta dolna ${fmt(b.bb, 2)} m × ${fmt(b.tb, 2)} m (nad podporami pogrubiona do ${fmt(C.BOX.tbSup, 2)} m), płyta górna ${fmt(g.slab, 2)} m ze wspornikami ${fmt((b.s - b.bt) / 2, 2)} m. Sprężenie kablami 19T15 prowadzonymi w środnikach. Technologia wykonania (rusztowanie, nasuwanie podłużne lub metoda nawisowa) do ustalenia w dalszej fazie.`);
+    } else if (g.isFrame) {
+      p(`Rama żelbetowa zintegrowana: płyta pełna o grubości ${fmt(g.h, 2)} m połączona monolitycznie z przyczółkami${g.spans.length > 1 ? ' i podporami pośrednimi' : ''}. Obiekt bez łożysk i urządzeń dylatacyjnych; zmiany długości od temperatury przejmuje nasyp za przyczółkami (płyty przejściowe). Momenty w koncepcji z obwiedni dwóch skrajnych warunków utwierdzenia końców.`);
+    } else p(g.isSlab ? `Płyta żelbetowa pełna o grubości ${fmt(g.h, 2)} m.` : `${C.TYPES[m.type].label}: ${g.n} dźwigarów o wysokości ${fmt(g.h, 2)} m, płyta pomostu ${fmt(g.slab, 2)} m.`);
     h(`${n}.4. Podpory`);
     p(`Przyczółki masywne wg karty ${a.card} (WR-M-21-1), skrzydła podwieszone długości ${fmt(a.wingLen, 1)} m, stożki nasypu 1:1,5${a.pp ? `, płyty przejściowe długości ${fmt(a.pp.Lpp, 1)} m (WR-M-11 p. 6.6)` : ''}.`);
     if (g.pierHeights.length) {

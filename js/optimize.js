@@ -4,7 +4,7 @@
 import * as C from './calc.js';
 import { clone } from './model.js';
 
-const ROAD_TYPES = ['plytowy', 'zelbet', 'sprezony', 'zespolony'];
+const ROAD_TYPES = ['plytowy', 'ramowy', 'zelbet', 'sprezony', 'skrzynkowy', 'zespolony'];
 const MIN_SPAN = 6;        // krótszych przęseł nie proponujemy (zbyt wiele podpór)
 const MAX_SPANS = 8;
 const EDGE = 1.0;          // odsunięcie podpory od krawędzi przeszkody [m]
@@ -133,7 +133,7 @@ export async function optimizeAsync(m, { sameType = false, limit = 6, onProgress
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const zl = v => Math.round(v).toLocaleString('pl-PL') + ' zł';
 const num = v => String(Math.round(v * 100) / 100).replace('.', ',');
-const SHORT = { plytowy: 'Płytowy żelbetowy', zelbet: 'Płytowo-belkowy żelbetowy', sprezony: 'Belki strunobetonowe', zespolony: 'Stalowo-betonowy zespolony', kladka: 'Kładka stalowa' };
+const SHORT = { plytowy: 'Płytowy żelbetowy', ramowy: 'Rama zintegrowana', skrzynkowy: 'Skrzynkowy sprężony', zelbet: 'Płytowo-belkowy żelbetowy', sprezony: 'Belki strunobetonowe', zespolony: 'Stalowo-betonowy zespolony', kladka: 'Kładka stalowa' };
 const short = t => SHORT[t] || t;
 const spansTxt = s => s.map(num).join(' + ');
 const pctTxt = v => (Number.isFinite(v) ? Math.round(v * 100) + '%' : '—');

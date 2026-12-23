@@ -1,5 +1,5 @@
 // section.js — przekrój poprzeczny pomostu (SVG) z wymiarami.
-import { geometry, round, CAP_W, SURFACING, steelDims } from './calc.js';
+import { geometry, round, CAP_W, SURFACING, steelDims, boxDims } from './calc.js';
 import { metresPerPx } from './elevation.js';
 import { renderCulvertSection } from './culvertdraw.js';
 
@@ -33,14 +33,16 @@ export function renderSection(svg, m) {
   svg.innerHTML = '';
   const B = g.B;
   const yTop = -2.2, hView = g.depth + 2.2 + 2.0;
-  // --u = metry na 1 piksel ekranu (napisy mają stałą wielkość na ekranie); margines mieści napis "h=..."
-  let pad = 1.2;
-  let u = metresPerPx(svg, B + 2 * pad, hView);
+  // --u = metry na 1 piksel ekranu (napisy mają stałą wielkość na ekranie). Po prawej margines na napis "h=...",
+  // po lewej tylko wąski pas — dzięki temu sam przekrój zajmuje większość szerokości panelu
+  let padL = 0.5, padR = 1.2;
+  let u = metresPerPx(svg, B + padL + padR, hView);
   for (let i = 0; i < 3; i++) { // dwa-trzy przybliżenia: margines zależy od skali i odwrotnie
-    pad = Math.max(1.2, 0.6 + u * 75);
-    u = metresPerPx(svg, B + 2 * pad, hView);
+    padL = Math.max(0.4, u * 14);
+    padR = Math.max(1.0, 0.5 + u * 46);
+    u = metresPerPx(svg, B + padL + padR, hView);
   }
-  svg.setAttribute('viewBox', `${-B / 2 - pad} ${yTop} ${B + 2 * pad} ${hView}`);
+  svg.setAttribute('viewBox', `${-B / 2 - padL} ${yTop} ${B + padL + padR} ${hView}`);
   svg.style.setProperty('--u', u.toFixed(4));
   const w = el('g', {}, svg);
   const Y = y => -y;
@@ -51,7 +53,20 @@ export function renderSection(svg, m) {
 
   // dźwigary
   const usable = B - 2 * CAP_W;
-  for (let i = 0; i < (g.isSlab ? 0 : g.n); i++) {   // most płytowy: brak dźwigarów — cała płyta jest nośna
+  if (g.isBox) {
+    // skrzynka: obrys zewnętrzny (środniki pochylone, od bt u góry do bb u dołu) minus komora — reguła evenodd
+    const b = boxDims(g);
+    for (let i = 0; i < g.n; i++) {
+      const zc = -B / 2 + b.s * (i + 0.5);
+      const out = [[zc - b.bt / 2, slabBot], [zc + b.bt / 2, slabBot], [zc + b.bb / 2, girBot], [zc - b.bb / 2, girBot]];
+      const hc = 0.25;   // skosy w narożach komory
+      const iT = slabBot, iB = girBot + b.tb, it = b.bt / 2 - b.tw, ib = b.bb / 2 - b.tw;
+      const inn = [[zc - it + hc, iT], [zc + it - hc, iT], [zc + it, iT - hc], [zc + ib, iB + hc * 0.6], [zc + ib - hc, iB], [zc - ib + hc, iB], [zc - ib, iB + hc * 0.6], [zc - it, iT - hc]];
+      const d = pts => 'M' + pts.map(([x, y]) => `${x},${Y(y)}`).join(' L') + ' Z';
+      el('path', { d: d(out) + ' ' + d(inn), class: 'girder', 'fill-rule': 'evenodd' }, w);
+    }
+  }
+  for (let i = 0; i < (g.isSlab || g.isBox ? 0 : g.n); i++) {   // most płytowy: brak dźwigarów — cała płyta jest nośna
     const z = -usable / 2 + usable * (i + 0.5) / g.n;
     const hh = slabBot - girBot;
     if (m.type === 'zelbet') {
@@ -110,5 +125,8 @@ export function renderSection(svg, m) {
   const ht = el('text', { x: zx + 0.15, y: Y(girBot / 2), class: 'lbl tiny' }, w);
   ht.textContent = `h=${fmt(g.h)}`;
   const nt = el('text', { x: -B / 2, y: Y(1.7), class: 'lbl small muted' }, w);
-  nt.textContent = g.isSlab ? `płyta pełna, grubość ${fmt(g.h)} m` : `${g.n} dźwigar${g.n === 1 ? '' : g.n < 5 ? 'e' : 'y'}, rozstaw ~${fmt(usable / g.n)} m`;
+  nt.textContent = g.isFrame ? `rama, płyta pełna ${fmt(g.h)} m`
+    : g.isSlab ? `płyta pełna, grubość ${fmt(g.h)} m`
+    : g.isBox ? `${g.n === 1 ? 'skrzynka' : `${g.n} skrzynki`}, dół ${fmt(boxDims(g).bb)} m`
+    : `${g.n} dźwigar${g.n === 1 ? '' : g.n < 5 ? 'e' : 'y'}, rozstaw ~${fmt(usable / g.n)} m`;
 }

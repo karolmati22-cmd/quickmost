@@ -92,6 +92,8 @@ export function parseTender(raw) {
   const types = [
     ['kladka', /kładk\w* (?:stalow|pieszo|dla pieszych)/i],
     ['zespolony', /zespolon|stalowo-betonow/i],
+    ['skrzynkowy', /(?:dźwigar\w*|ustr[óo]j\w*|przekr[óo]j\w*) skrzynkow|skrzynk\w* sprężon|metod\w+ (?:nawisow|nasuwani)/i],
+    ['ramowy', /zintegrowan|ram\w* żelbetow|konstrukcj\w+ ramow|ustr[óo]j\w* ramow/i],
     ['sprezony', /strunobeton|sprężon|belk\w+ prefabrykowan|prefabrykowan\w+ belk|\bT-?27\b|\bKujan/i],
     ['plytowy', /płyt\w* żelbetow\w* (?:pełn|monolityczn)|płytow\w+ żelbet|żelbetow\w+ płytow/i],
     ['zelbet', /żelbetow/i],

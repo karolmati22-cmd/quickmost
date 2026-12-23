@@ -47,5 +47,13 @@ if (which === 'all' || which === 'app') {
   await shot('help_pop', '/app.html', 1440, 900, { act: async p => { await p.click('[data-help="cost"]'); await p.waitForTimeout(300); } });
   await shot('app_cost', '/app.html', 1500, 900, { act: async p => { await p.click('[data-rtab="cost"]'); await p.waitForTimeout(300); } });
 }
+if (which === 'all' || which === 'types') {
+  // każdy szablon: edytor po wczytaniu (rysunek, przekrój) i widok 3D
+  const tpl = id => async p => { await p.click('#btnTemplates'); await p.waitForTimeout(300); await p.click(`[data-tpl="${id}"]`); await p.waitForTimeout(700); };
+  for (const id of ['rama', 'estakada']) {
+    await shot(`type_${id}`, '/app.html', 1500, 900, { act: tpl(id) });
+    await shot(`type_${id}_3d`, '/app.html', 1500, 900, { act: async p => { await tpl(id)(p); await p.click('.seg-b:nth-child(2)'); await p.waitForTimeout(900); } });
+  }
+}
 console.log(errors.length ? 'BŁĘDY:\n' + errors.join('\n') : 'bez błędów strony');
 await browser.close();

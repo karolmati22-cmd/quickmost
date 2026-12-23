@@ -46,6 +46,22 @@ export const TEMPLATES = [
     model: { ...defaultModel(), name: 'Wiadukt nad drogą ekspresową' },
   },
   {
+    id: 'rama',
+    title: 'Wiadukt ramowy nad drogą lokalną',
+    desc: 'Rama żelbetowa zintegrowana 24 m: bez łożysk i dylatacji, najtańsza w utrzymaniu.',
+    model: { name: 'Wiadukt ramowy nad drogą lokalną', type: 'ramowy', spans: [24], deckLevel: 6.0, lanes: 2, laneWidth: 3.5, shoulder: 1.0,
+      sidewalkL: 2.0, sidewalkR: 0, slabThk: 0.22, girderCount: 0, girderH: 0,
+      obstacle: { type: 'droga', center: 12, width: 7, clearance: 4.5 }, prices: {} },
+  },
+  {
+    id: 'estakada',
+    title: 'Estakada skrzynkowa',
+    desc: 'Skrzynka sprężona, 4 przęsła 45–60–60–45 m nad doliną z rzeką; jeden dźwigar na cały przekrój.',
+    model: { name: 'Estakada skrzynkowa', type: 'skrzynkowy', spans: [45, 60, 60, 45], deckLevel: 14.0, lanes: 2, laneWidth: 3.5, shoulder: 1.0,
+      sidewalkL: 2.0, sidewalkR: 2.0, slabThk: 0.25, girderCount: 0, girderH: 0,
+      obstacle: { type: 'rzeka', center: 75, width: 40, clearance: 1.5 }, prices: {} },
+  },
+  {
     id: 'rzeka',
     title: 'Most przez rzekę',
     desc: 'Stalowo-betonowy, 3 przęsła 40–55–40 m, koryto 45 m.',
@@ -71,7 +87,7 @@ export function normalize(m) {
   const out = { ...d, ...m };
   for (const k in RANGES) out[k] = num(out[k], d[k], RANGES[k]);
   out.lanes = Math.round(out.lanes); out.girderCount = Math.round(out.girderCount);
-  if (!['plytowy', 'zelbet', 'sprezony', 'zespolony', 'kladka', 'przepust'].includes(out.type)) out.type = d.type;
+  if (!['plytowy', 'ramowy', 'zelbet', 'sprezony', 'skrzynkowy', 'zespolony', 'kladka', 'przepust'].includes(out.type)) out.type = d.type;
   const cv = m.culvert || {};
   out.culvert = { kind: CULVERT_KINDS[cv.kind] ? cv.kind : 'auto', size: CULVERTS.some(c => c.id === cv.size) ? cv.size : 'auto' };
   out.hydro = hydroSettings(m);   // hydraulika przepustu (WR-M-12)

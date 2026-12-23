@@ -12,7 +12,8 @@
 const f = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('pl-PL');
 
 export function bearingsPerLine(g) {
-  return g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n;   // jak w kosztorysie (calc.quantities)
+  // jak w kosztorysie (calc.quantities); skrzynka — łożysko pod każdym środnikiem
+  return g.isBox ? 2 * g.n : g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n;
 }
 
 export function bearingSchedule(m, g, env, jt) {

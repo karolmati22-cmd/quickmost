@@ -19,15 +19,37 @@ export function bridgeHydro(m, g = geometry(m)) {
 // ---------- Typy mostów ----------
 // ratio = typowa smukłość L/h (rozpiętość / wysokość dźwigara), range = rozsądny zakres,
 // maxSpan = orientacyjna górna granica rozpiętości dla tego typu, spacing = rozstaw dźwigarów.
+// note = krótki opis typu w panelu (zakresy rozpiętości orientacyjne — praktyka projektowa, nie przepis).
 export const TYPES = {
-  plytowy:   { label: 'Żelbetowy płytowy (płyta pełna)', ratio: 20, range: [15, 28], maxSpan: 18, spacing: 1.0 },
-  zelbet:    { label: 'Żelbetowy płytowo-belkowy',      ratio: 13, range: [10, 16], maxSpan: 25, spacing: 2.0 },
-  sprezony:  { label: 'Belki strunobetonowe (prefabrykat)', ratio: 20, range: [16, 25], maxSpan: 40, spacing: 1.0 },
-  zespolony: { label: 'Stalowo-betonowy zespolony',     ratio: 22, range: [18, 28], maxSpan: 80, spacing: 3.0 },
-  kladka:    { label: 'Kładka pieszo-rowerowa (stal)',  ratio: 25, range: [18, 32], maxSpan: 50, spacing: 99 },
+  plytowy:   { label: 'Żelbetowy płytowy (płyta pełna)', ratio: 20, range: [15, 28], maxSpan: 18, spacing: 1.0,
+    note: 'Płyta żelbetowa pełna, zwykle przęsła 6–18 m. Najprostsza w wykonaniu, mała wysokość konstrukcji.' },
+  ramowy:    { label: 'Rama zintegrowana (bez łożysk)', ratio: 20, range: [15, 28], maxSpan: 25, spacing: 1.0,
+    note: 'Płyta połączona sztywno z przyczółkami i podporami — bez łożysk i urządzeń dylatacyjnych, mniej utrzymania. Zwykle przęsła 8–25 m, cały obiekt orientacyjnie do ok. 60 m.' },
+  zelbet:    { label: 'Żelbetowy płytowo-belkowy',      ratio: 13, range: [10, 16], maxSpan: 25, spacing: 2.0,
+    note: 'Płyta z żebrami betonowanymi na miejscu, zwykle przęsła 12–25 m.' },
+  sprezony:  { label: 'Belki strunobetonowe (prefabrykat)', ratio: 20, range: [16, 25], maxSpan: 40, spacing: 1.0,
+    note: 'Prefabrykowane belki strunobetonowe z płytą betonowaną na miejscu, zwykle przęsła 15–40 m. Szybki montaż bez rusztowań.' },
+  skrzynkowy: { label: 'Skrzynkowy sprężony', ratio: 20, range: [16, 26], maxSpan: 90, spacing: 99,
+    note: 'Dźwigar skrzynkowy sprężony kablami, betonowany na miejscu (rusztowanie, nasuwanie albo metoda nawisowa). Zwykle przęsła 40–90 m przy stałej wysokości; sztywny na skręcanie.' },
+  zespolony: { label: 'Stalowo-betonowy zespolony',     ratio: 22, range: [18, 28], maxSpan: 80, spacing: 3.0,
+    note: 'Stalowe dźwigary zespolone z płytą betonową, zwykle przęsła 30–80 m. Lekki ustrój, montaż dźwigami albo nasuwaniem.' },
+  kladka:    { label: 'Kładka pieszo-rowerowa (stal)',  ratio: 25, range: [18, 32], maxSpan: 50, spacing: 99,
+    note: 'Stalowa kładka dla pieszych i rowerzystów; decydują drgania i komfort użytkowania.' },
   // przepust / mały most z katalogu WR-M-21-1 Z1 (js/culvert.js) — liczby ratio/spacing tylko po to, żeby geometria się liczyła
-  przepust:  { label: 'Przepust / mały most (WR-M Z1)', ratio: 20, range: [1, 99], maxSpan: 5, spacing: 2.0 },
+  przepust:  { label: 'Przepust / mały most (WR-M Z1)', ratio: 20, range: [1, 99], maxSpan: 5, spacing: 2.0,
+    note: 'Prefabrykowany przepust albo mały most ramowy dobrany z kart katalogu WR-M-21-1 (Z1).' },
 };
+// Dźwigar skrzynkowy (do koncepcji, wartości przyjęte): środniki 0,45 m, płyta dolna 0,25 m (nad podporami
+// pogrubiona do 0,60 m — typowo na ~15% długości przęsła), kable 19 splotów 0,6" (19T15)
+export const BOX = { tw: 0.45, tb: 0.25, tbSup: 0.60, cableAp: 19 * 140e-6, cablesPerWeb: 8, psKgPerM3: 40 };
+// Wymiary skrzynki: s = szerokość płyty górnej na skrzynkę, bb = szerokość płyty dolnej, bt = rozstaw środników u góry
+// (środniki lekko pochylone), hw = wysokość środnika. Wspornik płyty = (s − bt) / 2.
+export function boxDims(g) {
+  const s = g.B / g.n, hw = Math.max(0.3, g.h - g.slab - BOX.tb);
+  const bb = Math.max(2.5, Math.min(0.5 * s, s - 3));
+  const bt = Math.max(bb, Math.min(s - 1.0, bb + 0.5 * (g.h - g.slab)));
+  return { s, bb, bt, tw: BOX.tw, tb: BOX.tb, hw };
+}
 
 export const OBSTACLES = {
   // Skrajnia jezdni: § 80 ust. 1 rozporządzenia MI z 24.06.2022 (Dz.U. 2022 poz. 1518, zm. Dz.U. 2025 poz. 1352)
@@ -49,6 +71,7 @@ export const DEFAULT_PRICES = {
   stal_konstr: { label: 'Stal konstrukcyjna',     unit: 'kg', price: 19, ref: 'S10: 13,3 zł/kg z montażem; KIO25: sama stal S355 5 zł/kg' },
   prefabr:     { label: 'Belki prefabrykowane',   unit: 'm³', price: 4200, ref: 'S10: 2290 zł/m³ (belki T z nadbetonem)' },
   stal_spr:    { label: 'Stal sprężająca',                  unit: 'kg', price: 22, ref: 'brak źródła' },
+  skrzynka_tech: { label: 'Technologia skrzynki (rusztowania, nasuwanie albo nawisy)', unit: 'm²', price: 2200, ref: 'brak źródła — przyjęte; zależy od metody budowy i wysokości nad terenem' },
   lozyska:     { label: 'Łożyska',                          unit: 'szt', price: 7000, ref: 'S10: 1200–4550 zł/szt elastomerowe; garnkowe są znacznie droższe' },
   dylatacje:   { label: 'Urządzenia dylatacyjne',           unit: 'm',  price: 6500, ref: 'S10: 3280 zł/m (modułowe)' },
   izolacja:    { label: 'Izolacja pomostu',                 unit: 'm²', price: 130, ref: 'S10: 46–66 zł/m²' },
@@ -113,11 +136,13 @@ export function geometry(m) {
   // Skos: kąt między osią podpór a prostopadłą do osi mostu (0° = most prosty)
   const skew = Math.min(45, Math.max(0, Number(m.skew) || 0));
   const Bs = B / Math.cos(skew * Math.PI / 180);        // długość linii podpory (ukośnej)
-  const isSlab = m.type === 'plytowy';
-  const autoH = Math.max(isSlab ? 0.4 : 0.6, Math.ceil((maxSpan / t.ratio) * 20) / 20);
+  const isFrame = m.type === 'ramowy';                  // rama zintegrowana: płyta sztywno połączona z podporami
+  const isSlab = m.type === 'plytowy' || isFrame;
+  const isBox = m.type === 'skrzynkowy';
+  const autoH = Math.max(isSlab ? 0.4 : isBox ? 1.6 : 0.6, Math.ceil((maxSpan / t.ratio) * 20) / 20);
   const h = m.girderH > 0 ? m.girderH : autoH; // całkowita wysokość konstrukcji nośnej (z płytą)
-  // most płytowy: zamiast dźwigarów liczymy pasma płyty o szerokości 1 m
-  const autoN = isFoot ? 2 : isSlab ? Math.max(2, Math.round(B - 2 * CAP_W)) : Math.max(2, Math.round(B / t.spacing));
+  // most płytowy: zamiast dźwigarów liczymy pasma płyty o szerokości 1 m; skrzynkowy: 1 skrzynka do ~18 m szerokości
+  const autoN = isFoot ? 2 : isSlab ? Math.max(2, Math.round(B - 2 * CAP_W)) : isBox ? (B <= 18 ? 1 : 2) : Math.max(2, Math.round(B / t.spacing));
   const n = m.girderCount > 0 && !isSlab ? m.girderCount : autoN;
   const slab = isSlab ? h : isFoot ? Math.min(m.slabThk, 0.18) : m.slabThk;
   const depth = h + SURFACING;                    // od niwelety do spodu dźwigara
@@ -156,7 +181,7 @@ export function geometry(m) {
   }
   const minUnderside = Math.min(undersideAt(0), undersideAt(L));
   const onPiles = !!(m.found && m.found.soil === 'slaby');   // posadowienie na palach (grunt słaby)
-  return { onPiles, t, isFoot, isSlab, spans, L, maxSpan, carriageway, walk, B, Bs, skew, h, autoH, n, autoN, slab, depth, underside, minUnderside,
+  return { onPiles, t, isFoot, isSlab, isFrame, isBox, spans, L, maxSpan, carriageway, walk, B, Bs, skew, h, autoH, n, autoN, slab, depth, underside, minUnderside,
     supports, grade, levelAt, groundAt, bottomAt, undersideAt, terrain, pierHeights, clrX, water, waterRel };
 }
 
@@ -228,6 +253,11 @@ export const WRM = {
 
 // Położenia łożysk w poprzek mostu (z): pod każdym dźwigarem; most płytowy — co ok. 3 m
 export function bearingZs(g) {
+  if (g.isBox) {   // skrzynka: łożysko pod każdym środnikiem (na dole, w rozstawie płyty dolnej)
+    const b = boxDims(g), out = [];
+    for (let i = 0; i < g.n; i++) { const zc = -g.B / 2 + b.s * (i + 0.5); out.push(zc - b.bb / 2 + b.tw / 2, zc + b.bb / 2 - b.tw / 2); }
+    return out;
+  }
   const usable = g.B - 2 * CAP_W;
   const n = g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n;
   return Array.from({ length: n }, (_, i) => -usable / 2 + usable * (i + 0.5) / n);
@@ -376,6 +406,14 @@ export function quantities(m) {
     q.prefabr_m3 = g.n * (0.35 * (g.h - g.slab) + 0.08) * g.L;
     q.stal_spr_kg = q.prefabr_m3 * 35;
   }
+  if (g.isBox) {
+    // środniki + płyta dolna, +8% na poprzecznice i pogrubienia nad podporami; kable ~40 kg/m³ ustroju (przyjęte)
+    const b = boxDims(g);
+    q.belki_m3 = g.n * (2 * b.tw * b.hw * 1.02 + b.bb * b.tb) * g.L * 1.08;
+    q.stal_spr_kg = (q.plyta_m3 + q.belki_m3) * BOX.psKgPerM3;
+  }
+  // skrzynka betonowana na miejscu: rusztowania / deskowanie przesuwne / nasuwanie — koszt na m² pomostu
+  q.skrzynka_tech_m2 = g.isBox ? g.B * g.L : 0;
   if (steelTypes) q.stal_konstr_kg = g.n * steelGirderKgPerM(g.h, g.slab) * g.L;
 
   // Podpory pośrednie wg kart Z9: ściana albo słupy (+ oczep, głowica) + ława fundamentowa
@@ -420,8 +458,9 @@ export function quantities(m) {
 
   // Wyposażenie
   // most płytowy: łożyska co ok. 3 m szerokości w każdej linii podpór
-  q.lozyska_szt = (g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n) * (g.spans.length + 1);
-  q.dylatacje_m = 2 * g.Bs;
+  // skrzynka stoi na 2 łożyskach w każdej linii; rama zintegrowana — bez łożysk i bez urządzeń dylatacyjnych
+  q.lozyska_szt = g.isFrame ? 0 : (g.isBox ? 2 * g.n : g.isSlab ? Math.max(2, Math.ceil(g.B / 3)) : g.n) * (g.spans.length + 1);
+  q.dylatacje_m = g.isFrame ? 0 : 2 * g.Bs;
   q.izolacja_m2 = g.B * g.L;
   q.nawierzchnia_m2 = (g.carriageway + g.walk) * g.L;
   q.bariery_m = g.isFoot ? 0 : 2 * g.L;
@@ -465,7 +504,7 @@ export function costs(m) {
   const rows = [
     ['prefabr_przep', q.przepust_prefabr_m3], ['podsypka', q.podsypka_m3],
     ['beton', q.beton_m3], ['stal_zbr', q.stal_zbr_kg], ['stal_konstr', q.stal_konstr_kg],
-    ['prefabr', q.prefabr_m3], ['stal_spr', q.stal_spr_kg], ['lozyska', q.lozyska_szt],
+    ['prefabr', q.prefabr_m3], ['stal_spr', q.stal_spr_kg], ['skrzynka_tech', q.skrzynka_tech_m2], ['lozyska', q.lozyska_szt],
     ['dylatacje', q.dylatacje_m], ['izolacja', q.izolacja_m2], ['nawierzchnia', q.nawierzchnia_m2],
     ['bariery', q.bariery_m], ['balustrady', q.balustrady_m], ['odwodnienie', q.odwodnienie_szt],
     ['ziemne', q.ziemne_m3], ['pale', q.pale_m],
@@ -493,7 +532,7 @@ export function costBreakdown(m) {
   const parts = [
     { key: 'ustroj', label: 'Ustrój nośny (płyta, belki)', value:
       conc(q.plyta_m3 + q.belki_m3) + reb(q.plyta_m3 * REBAR.plyta + q.belki_m3 * REBAR.belki + q.prefabr_m3 * 60)
-      + q.prefabr_m3 * P('prefabr') + q.stal_spr_kg * P('stal_spr') + q.stal_konstr_kg * P('stal_konstr') },
+      + q.prefabr_m3 * P('prefabr') + q.stal_spr_kg * P('stal_spr') + q.stal_konstr_kg * P('stal_konstr') + (q.skrzynka_tech_m2 || 0) * P('skrzynka_tech') },
     { key: 'podpory', label: 'Podpory pośrednie', value:
       conc(q.podpory_m3 + q.fund_podpor_m3) + reb(q.podpory_m3 * REBAR.podpory + q.fund_podpor_m3 * REBAR.fundamenty)
       + (q.pale_podpory_m || 0) * P('pale') },
@@ -620,6 +659,12 @@ export function girderSection(m) {
     // beton zarysowany: do ugięć bierzemy połowę sztywności przekroju niezarysowanego (uproszczenie)
     return { kind: 'zelbet', s, t, h, bw: 0.5, E: 33e6, ...p, EI: 0.5 * 33e6 * p.I };
   }
+  if (g.isBox) {
+    // cała skrzynka (płyta górna na szerokość s = B/n, dwa środniki, płyta dolna); beton sprężony — przekrój niezarysowany
+    const b = boxDims(g);
+    const p = rectProps([[b.s, t, h - t], [2 * b.tw, b.hw, b.tb], [b.bb, b.tb, 0]]);
+    return { kind: 'skrzynka', s: b.s, t, h, bw: 2 * b.tw, box: b, E: 36e6, ...p, EI: 36e6 * p.I };
+  }
   if (m.type === 'sprezony') {
     const bw = Math.min(0.9, s - 0.05);
     const p = rectProps([[s, t, h - t], [0.2, Math.max(0.1, h - t - 0.25), 0.25], [bw, 0.25, 0]]);
@@ -716,8 +761,20 @@ export function girderCapacity(m, Mp, Mn, V, sls = null) {
         : `~${nStr} splotów 0,6" (mieści się ok. ${nMax}); liczone w ULS — w praktyce często decydują naprężenia w SLS`,
       shearText: `V_Rd,max ≈ ${Math.round(VRd)} kN (C50/60, środnik 0,2 m)` };
   }
+  if (sec.kind === 'skrzynka') {
+    // kable sprężające 19T15 w środnikach: w przęśle dołem, nad podporą górą; ściskana płyta dolna nad podporą
+    const fcd = 33.3e3, fpd = 1426e3, d = sec.h - 0.15, z = 0.9 * d, b = sec.box;
+    const per = BOX.cableAp * fpd * z;                                   // moment od jednego kabla [kNm]
+    const nSag = Math.ceil(Math.max(0, Mp) / per - 1e-9), nHog = Math.ceil(Mneg / per - 1e-9);
+    const nMax = 2 * BOX.cablesPerWeb;
+    const uComp = Mneg / (0.85 * fcd * b.bb * BOX.tbSup * z);            // płyta dolna ściskana nad podporą (tam pogrubiona)
+    const VRd = 0.5 * 0.6 * (1 - 50 / 250) * fcd * 2 * b.tw * z;
+    return { bend: Math.max(nSag / nMax, nHog / nMax, uComp), shear: V / VRd, cables: { sag: nSag, hog: nHog, max: nMax },
+      bendText: `kable 19T15: w przęśle ~${nSag}, nad podporą ~${nHog} (w dwóch środnikach mieści się ok. ${nMax}); płyta dolna nad podporą (pogrubiona do ${Math.round(BOX.tbSup * 100)} cm) ${Math.round(uComp * 100)}%`,
+      shearText: `V_Rd,max ≈ ${Math.round(VRd)} kN (C50/60, 2 środniki × ${f1(b.tw * 100)} cm)` };
+  }
   const fy = 355e3;
-  const sSag = Math.max(0, Mp) * sec.yc / sec.I;                                         // spód stali, przekrój zespolony
+  const sSag = Math.max(0, Mp) * sec.yc / sec.I;                                        // spód stali, przekrój zespolony
   const sHog = Mneg * Math.max(sec.steel.yc, sec.hs - sec.steel.yc) / sec.steel.I;       // nad podporą sama stal
   const tau = V / (sec.hw * sec.tw);
   return { bend: Math.max(sSag, sHog) / fy, shear: tau / (fy / Math.sqrt(3)),
@@ -856,6 +913,19 @@ export function indirectActions(m, U, EI) {
 // Cały most: obwiednia momentów do wykresu i reakcje. Dźwigar skrajny: udział z Courbona,
 // nośność, ugięcie od ruchu, częstotliwość drgań. Wynik pamiętamy dla ostatniego modelu.
 let lastKey = '', lastRes = null;
+// Rama zintegrowana: sztywność połączenia płyty z przyczółkami (ściana + grunt za nią) nie jest znana na etapie
+// koncepcji. Liczymy dwa skrajne przypadki — końce przegubowe i całkowicie utwierdzone. Moment podporowy (ujemny)
+// i siły tnące: gorszy z dwóch. Moment przęsłowy i ugięcie: średnia obu, czyli utwierdzenie częściowe ~50%
+// (typowe założenie dla ram z przyczółkami na ławach; pełny przegub dałby płytę jak w moście swobodnym).
+function envBoth(U, Uc, opts) {
+  const a = envelopeFor(U, opts);
+  if (!Uc) return a;
+  const b = envelopeFor(Uc, opts);
+  for (let i = 0; i < a.Mmax.length; i++) { a.Mmax[i] = (a.Mmax[i] + b.Mmax[i]) / 2; a.Mmin[i] = Math.min(a.Mmin[i], b.Mmin[i]); a.ylive[i] = (a.ylive[i] + b.ylive[i]) / 2; }
+  for (let i = 0; i < a.Vabs.length; i++) a.Vabs[i] = Math.max(a.Vabs[i], b.Vabs[i]);
+  for (let i = 0; i < a.Rmax.length; i++) { a.Rmax[i] = Math.max(a.Rmax[i], b.Rmax[i]); a.Rmin[i] = Math.min(a.Rmin[i], b.Rmin[i]); }
+  return a;
+}
 export function envelope(m) {
   // przepust nie jest belką — momenty bierzemy z tablic katalogu (culvert.culvertStatics), tu tylko znacznik
   if (m.type === 'przepust') return { culvert: true, points: [], MEdPos: 0, MEdNeg: 0, Rmax: [0], freq: NaN };
@@ -864,9 +934,10 @@ export function envelope(m) {
   const g = geometry(m);
   const Ld = loads(m);
   const U = unitCases(g.spans);
+  const Uc = g.isFrame ? unitCases(g.spans, true) : null;   // rama: drugi przypadek z utwierdzonymi końcami
   // stałe: albo wszystko na belce ciągłej, albo (prefabrykaty) g1 na przęsłach swobodnych + g2 na ciągłej
   const gC = Ld.phased ? Ld.g2 : Ld.gk, gS = Ld.phased ? Ld.g1 : 0;
-  const whole = envelopeFor(U, { g: gC, gS, q: Ld.qk, P: Ld.Pk, gamG: 1.35, gamQ: 1.35 });
+  const whole = envBoth(U, Uc, { g: gC, gS, q: Ld.qk, P: Ld.Pk, gamG: 1.35, gamQ: 1.35 });
   const sec = girderSection(m);
   // osiadanie i temperatura (belka ciągła, sztywność całego mostu) — dodajemy do obwiedni
   const ind = indirectActions(m, U, sec.EI * g.n);
@@ -881,7 +952,7 @@ export function envelope(m) {
   let G = null;
   [1, -1].forEach(side => {
     const sh = girderShare(m, side);
-    const e = envelopeFor(U, { g: gC / g.n, gS: gS / g.n, q: sh.qG, P: sh.PG, gamG: 1.35, gamQ: 1.35 });
+    const e = envBoth(U, Uc, { g: gC / g.n, gS: gS / g.n, q: sh.qG, P: sh.PG, gamG: 1.35, gamQ: 1.35 });
     addInd(e, 1 / g.n);
     // siłę tnącą bierzemy w odległości d ≈ 0,9·h od osi podpory (EC2 pozwala sprawdzać ścinanie w tym przekroju)
     const dV = 0.9 * g.h;
@@ -1021,15 +1092,25 @@ export function checks(m) {
   }
 
   const spacing = (g.B - 2 * CAP_W) / g.n;
-  if (!g.isFoot && spacing > 4.0) add('warn', `Rozstaw dźwigarów ~${fmt(spacing)} m — duży, płyta pomostu będzie gruba. Dodaj dźwigar.`);
+  if (!g.isFoot && !g.isBox && spacing > 4.0) add('warn', `Rozstaw dźwigarów ~${fmt(spacing)} m — duży, płyta pomostu będzie gruba. Dodaj dźwigar.`);
+  if (g.isBox && g.n === 1 && g.B > 18) add('warn', `Pomost ${fmt(g.B)} m na jednej skrzynce — wsporniki płyty wychodzą bardzo długie. Przy szerokości > 18 m zwykle dwie skrzynki (pole „liczba dźwigarów” = 2).`);
+  if (g.isBox && g.maxSpan < 35) add('warn', `Skrzynka przy przęśle ${fmt(g.maxSpan)} m — zwykle opłaca się od ~40 m; przy krótszych przęsłach tańsze są belki prefabrykowane lub płyta.`);
+  if (g.isFrame) {
+    // Most zintegrowany: zmiany długości od temperatury przejmuje grunt za przyczółkami — długość i skos są ograniczone
+    // (wartości orientacyjne z praktyki projektowej; brak jednej granicy w normie)
+    if (g.L > 60) add('warn', `Rama zintegrowana o długości ${fmt(g.L)} m — powyżej ~60 m przemieszczenia od temperatury za przyczółkami są duże (pękanie nawierzchni). Rozważ łożyska i dylatacje.`);
+    if (g.skew > 30) add('warn', `Rama zintegrowana ze skosem ${fmt(g.skew)}° — powyżej ~30° pojawia się obrót ustroju w planie od parcia gruntu; sprawdź w modelu przestrzennym.`);
+    add('ok', 'Rama zintegrowana: bez łożysk i urządzeń dylatacyjnych. Momenty z dwóch skrajnych przypadków (końce przegubowe i utwierdzone): nad podporą gorszy, w przęśle średni (utwierdzenie częściowe ~50%).');
+  }
 
   // --- Statyka dźwigara skrajnego ---
   const env = envelope(m);
   const G = env.girder;
   const pct = u => Math.round(u * 100) + '%';
   const lvl = u => (u > 1 ? 'err' : u > 0.85 ? 'warn' : 'ok');
-  const who = g.isSlab ? 'pasma płyty' : 'dźwigara skrajnego';
-  add(lvl(G.cap.bend), `Zginanie ${who}: wykorzystanie ${pct(G.cap.bend)} — ${G.cap.bendText}.${G.cap.bend > 1 ? (g.isSlab ? ' Zwiększ grubość płyty.' : ' Zwiększ h albo liczbę dźwigarów.') : ''}`);
+  const who = g.isSlab ? 'pasma płyty' : g.isBox ? (g.n === 1 ? 'skrzynki' : 'skrzynki skrajnej') : 'dźwigara skrajnego';
+  const fixTip = g.isSlab ? ' Zwiększ grubość płyty.' : g.isBox ? ' Zwiększ wysokość skrzynki h.' : ' Zwiększ h albo liczbę dźwigarów.';
+  add(lvl(G.cap.bend), `Zginanie ${who}: wykorzystanie ${pct(G.cap.bend)} — ${G.cap.bendText}.${G.cap.bend > 1 ? fixTip : ''}`);
   add(lvl(G.cap.shear), `Ścinanie ${who}: wykorzystanie ${pct(G.cap.shear)} — ${G.cap.shearText}.`);
   const worst = G.defl.reduce((a, d) => (d.ratio < a.ratio ? d : a), G.defl[0]);
   if (worst && Number.isFinite(worst.ratio)) {
@@ -1069,11 +1150,12 @@ export function fmtPLN(v) {
 
 // Dylatacje płyty pomostu wg WR-M-71 (js/joints.js): przemieszczenia końców od punktu stałego i typ zabezpieczenia
 export function joints(m, g = geometry(m)) {
+  if (g.isFrame) return null;   // rama zintegrowana: bez urządzeń dylatacyjnych (zmiany długości przejmuje grunt za przyczółkami)
   return expansionJoints(m, g);
 }
 
 // Zestawienie łożysk w liniach podpór (js/bearings.js): reakcje z obwiedni MES, przesuwy od punktu stałego
 export function bearings(m, g = geometry(m)) {
-  if (m.type === 'przepust') return null;
+  if (m.type === 'przepust' || g.isFrame) return null;   // rama zintegrowana nie ma łożysk
   return bearingSchedule(m, g, envelope(m), joints(m, g));
 }

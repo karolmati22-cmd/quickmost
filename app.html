@@ -61,128 +61,141 @@
 
 <main class="editor view-all">
   <aside class="panel params" aria-label="Parametry mostu">
+    <nav class="rail" role="tablist" aria-label="Grupy parametrów">
+      <button class="rail-b active" role="tab" data-ptab="ustroj" aria-selected="true" title="Typ konstrukcji, niweleta, dźwigary"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11M2.5 13h11M8 3v10"/></svg><span>Ustrój</span></button>
+      <button class="rail-b bridge-only" role="tab" data-ptab="przesla" aria-selected="false" title="Przęsła, podpory, punkt stały"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 5.5h13M3 5.5v7M8 5.5v7M13 5.5v7M1.75 12.5h2.5M6.75 12.5h2.5M11.75 12.5h2.5"/></svg><span>Przęsła</span></button>
+      <button class="rail-b" role="tab" data-ptab="przekroj" aria-selected="false" title="Pasy ruchu i chodniki"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6h13M2.5 6v2h11V6M5 8v3.5M11 8v3.5M1.5 3.5V6M14.5 3.5V6"/></svg><span>Przekrój</span></button>
+      <button class="rail-b" role="tab" data-ptab="przeszkoda" aria-selected="false" title="Droga albo rzeka pod mostem"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5h13M4 13.5 6.5 3M12 13.5 9.5 3M8 5v1.5M8 9v2"/></svg><span>Teren</span></button>
+      <button class="rail-b river-only" role="tab" data-ptab="woda" aria-selected="false" title="Hydraulika wg WR-M-12"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6c1.6-1.3 3-1.3 4.3 0s2.7 1.3 4.3 0 3-1.3 4.4 0M1.5 10.5c1.6-1.3 3-1.3 4.3 0s2.7 1.3 4.3 0 3-1.3 4.4 0"/></svg><span>Woda</span></button>
+      <button class="rail-b bridge-only" role="tab" data-ptab="grunt" aria-selected="false" title="Posadowienie i oddziaływania"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 5.5h13M4.5 5.5v8M11.5 5.5v8M1.5 9.5h2M6.5 9.5h3M13.5 9.5h1"/></svg><span>Grunt</span></button>
+    </nav>
+    <div class="pbody" id="pbody">
     <div id="siteBadge" class="site-badge"></div>
-    <details class="sec" open data-sec="most">
-    <summary>Konstrukcja</summary>
-    <div class="sec-b">
-    <label class="f">Typ konstrukcji <span class="help" data-help="type" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
-      <select data-key="type"></select>
-    </label>
-    <div class="culvert-only">
-      <label class="f">Rodzaj przepustu <span class="help" data-help="culvert" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
-        <select data-key="culvert.kind" id="cvKind"></select>
-      </label>
-      <label class="f">Wymiar w świetle <span class="hint" id="cvHint"></span><select data-key="culvert.size" id="cvSize"></select></label>
-    </div>
 
-    <label class="f">Kąt skosu [°] <span class="help" data-help="skew" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = most prosty</span><input type="number" step="1" min="0" max="45" data-key="skew"></label>
-    </div>
-    </details>
-
-    <details class="sec bridge-only" open data-sec="spans">
-    <summary>Przęsła i podpory <span class="help" data-help="spans" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
-    <div class="sec-b">
-    <p class="hint sec-note">Długości wpisz tutaj albo przeciągnij podpory na rysunku.</p>
-    <div id="spans" class="spans"></div>
-    <div class="row2">
-      <button id="addSpan" class="btn small">+ przęsło</button>
-      <button id="delSpan" class="btn small">− przęsło</button>
-    </div>
-    <label class="f">Podpory pośrednie <span class="help" data-help="pierForm" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="pierHint"></span>
-      <select data-key="pierForm"><option value="sciana">ściana (filar)</option><option value="slupy">słupy</option></select>
-    </label>
-    <label class="f">Punkt stały (łożyska nieprzesuwne) <span class="help" data-help="joints" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
-      <select data-key="joints.fixed" id="jFixed"></select>
-    </label>
-    </div>
-    </details>
-
-    <details class="sec" open data-sec="height">
-    <summary>Wysokość i ustrój</summary>
-    <div class="sec-b">
-    <label class="f"><span class="bridge-only">Niweleta na lewym przyczółku [m]</span><span class="culvert-only">Niweleta drogi [m]</span> <span class="help" data-help="deckLevel" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="1" data-key="deckLevel"></label>
-    <label class="f">Spadek podłużny [%] <span class="help" data-help="grade" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">+ w górę w prawo</span><input type="number" step="0.1" min="-8" max="8" data-key="grade"></label>
-    <label class="f bridge-only">Wysokość dźwigarów h [m] <span class="help" data-help="girderH" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoH"></span><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></label>
-    <label class="f girders-only bridge-only">Liczba dźwigarów <span class="help" data-help="girderCount" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoN"></span><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></label>
-    <label class="f girders-only bridge-only">Grubość płyty [m] <span class="help" data-help="slabThk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.01" min="0.15" data-key="slabThk"></label>
-    </div>
-    </details>
-
-    <details class="sec" open data-sec="section">
-    <summary>Przekrój poprzeczny</summary>
-    <div class="sec-b">
-    <div class="road-only">
-      <label class="f">Liczba pasów ruchu <span class="help" data-help="lanes" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="1" min="0" max="6" data-key="lanes"></label>
-      <label class="f">Szerokość pasa [m] <span class="help" data-help="laneWidth" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="2.5" data-key="laneWidth"></label>
-      <label class="f">Opaska [m] <span class="help" data-help="shoulder" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="0" data-key="shoulder"></label>
-      <label class="f bridge-only">Klasa drogi na obiekcie <span class="help" data-help="roadClass" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><select data-key="hydro.road" id="brRoad"></select></label>
-    </div>
-    <label class="f"><span class="foot-swap">Chodnik lewy [m]</span> <span class="help" data-help="sidewalk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.25" min="0" data-key="sidewalkL"></label>
-    <label class="f">Chodnik prawy [m]<input type="number" step="0.25" min="0" data-key="sidewalkR"></label>
-    </div>
-    </details>
-
-    <details class="sec" open data-sec="obstacle">
-    <summary>Przeszkoda pod mostem <span class="help" data-help="obstacle" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
-    <div class="sec-b">
-    <label class="f">Rodzaj<select data-key="obstacle.type"></select></label>
-    <div class="obst-only">
-      <label class="f">Środek przeszkody x [m]<input type="number" step="0.5" data-key="obstacle.center"></label>
-      <label class="f">Szerokość [m]<input type="number" step="0.5" min="1" data-key="obstacle.width"></label>
-      <label class="f">Wymagany prześwit [m] <span class="help" data-help="clearance" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><input type="number" step="0.1" min="0" data-key="obstacle.clearance"></label>
-      <div class="water-only">
-        <label class="f">Poziom wody <span class="help" data-help="water" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="waterAbs"></span><select data-key="water.mode"></select></label>
-        <label class="f water-manual">Rzędna wody [m n.p.m.]<input type="number" step="0.01" data-key="water.manual"></label>
+    <section class="ptab active" data-ptab-pane="ustroj" role="tabpanel">
+      <header class="ptab-h"><h2>Ustrój nośny</h2><p>Rodzaj konstrukcji i jej wysokość.</p></header>
+      <div class="f">
+        <span class="f-lbl">Typ konstrukcji <span class="help" data-help="type" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">koszt względem obecnego</span></span>
+        <select data-key="type" class="vh" aria-label="Typ konstrukcji" tabindex="-1"></select>
+        <div class="type-grid" id="typeGrid" role="radiogroup" aria-label="Typ konstrukcji"></div>
       </div>
-    </div>
-    </div>
-    </details>
+      <p class="type-note hint" id="typeNote"></p>
+      <div class="culvert-only">
+        <label class="f">Rodzaj przepustu <span class="help" data-help="culvert" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
+          <select data-key="culvert.kind" id="cvKind"></select>
+        </label>
+        <label class="f">Wymiar w świetle <span class="hint" id="cvHint"></span><select data-key="culvert.size" id="cvSize"></select></label>
+      </div>
+      <h3 class="sub">Niweleta</h3>
+      <div class="fgrid">
+        <label class="f"><span class="bridge-only">Na lewym przyczółku</span><span class="culvert-only">Niweleta drogi</span> <span class="help" data-help="deckLevel" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.1" min="1" data-key="deckLevel"></span></label>
+        <label class="f">Spadek <span class="help" data-help="grade" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="%"><input type="number" step="0.1" min="-8" max="8" data-key="grade" title="+ w górę w prawo"></span></label>
+        <label class="f">Kąt skosu <span class="help" data-help="skew" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="°"><input type="number" step="1" min="0" max="45" data-key="skew" title="0 = most prosty"></span></label>
+      </div>
+      <div class="bridge-only">
+        <h3 class="sub">Dźwigary i płyta</h3>
+        <div class="fgrid">
+          <label class="f">Wysokość h <span class="help" data-help="girderH" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoH"></span><span class="inp" data-u="m"><input type="number" step="0.05" min="0" data-key="girderH" placeholder="auto"></span></label>
+          <label class="f girders-only"><span id="nLbl">Liczba dźwigarów</span> <span class="help" data-help="girderCount" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="autoN"></span><span class="inp" data-u="szt"><input type="number" step="1" min="0" data-key="girderCount" placeholder="auto"></span></label>
+          <label class="f girders-only">Grubość płyty <span class="help" data-help="slabThk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.01" min="0.15" data-key="slabThk"></span></label>
+        </div>
+      </div>
+    </section>
 
-    <details class="sec culvert-only river-only" open data-sec="hydro">
-    <summary>Hydraulika przepustu (WR-M-12) <span class="help" data-help="hydro" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
-    <div class="sec-b">
-      <label class="f">Przepływ Q1% [m³/s] <span class="hint">0 = bez obliczeń</span><input type="number" step="0.1" min="0" data-key="hydro.Q"></label>
-      <label class="f">Woda za przepustem H2 [m] <span class="help" data-help="hydroH2" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = swobodny odpływ</span><input type="number" step="0.05" min="0" data-key="hydro.H2"></label>
-      <label class="f">Dopuszczalna woda przed przepustem [m] <span class="help" data-help="hydroH1" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">do brzegu koryta</span><input type="number" step="0.05" min="0" data-key="hydro.H1max"></label>
-      <label class="f">Spadek dna przepustu [%] <span class="hint">min. 0,5%</span><input type="number" step="0.1" min="0" data-key="hydro.slope"></label>
-      <label class="f">Wlot<select data-key="hydro.inlet" id="hyInlet"></select></label>
-      <label class="f">Klasa drogi <span class="hint">najmniejszy przewód</span><select data-key="hydro.road" id="hyRoad"></select></label>
-      <p class="hint" id="hyRes"></p>
-    </div>
-    </details>
+    <section class="ptab bridge-only" data-ptab-pane="przesla" role="tabpanel">
+      <header class="ptab-h"><h2>Przęsła i podpory <span class="help" data-help="spans" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2><p>Wpisz długości albo przeciągnij podpory na rysunku.</p></header>
+      <div class="span-bar" id="spanBar" aria-hidden="true"></div>
+      <div id="spans" class="spans"></div>
+      <div class="row2">
+        <button id="addSpan" class="btn small">+ przęsło</button>
+        <button id="delSpan" class="btn small">− przęsło</button>
+        <button id="evenSpans" class="btn small ghost" title="Ta sama długość mostu, przęsła po równo">wyrównaj</button>
+      </div>
+      <h3 class="sub">Podpory</h3>
+      <label class="f">Podpory pośrednie <span class="help" data-help="pierForm" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="pierHint"></span>
+        <select data-key="pierForm"><option value="sciana">ściana (filar)</option><option value="slupy">słupy</option></select>
+      </label>
+      <label class="f no-frame">Punkt stały (łożyska nieprzesuwne) <span class="help" data-help="joints" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
+        <select data-key="joints.fixed" id="jFixed"></select>
+      </label>
+    </section>
 
-    <details class="sec bridge-only river-only" open data-sec="bhydro">
-    <summary>Hydraulika mostu (WR-M-12) <span class="help" data-help="bhydro" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
-    <div class="sec-b">
-      <label class="f">Przepływ Q0,5% [m³/s] <span class="hint">0 = bez obliczeń</span><input type="number" step="1" min="0" data-key="bhydro.Q"></label>
-      <label class="f">Głębokość średnia przy Qm [m] <span class="help" data-help="bhydroHm" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = z terenu</span><input type="number" step="0.1" min="0" data-key="bhydro.hm"></label>
-      <label class="f">Zwierciadło Qm nad dnem koryta [m] <span class="hint">0 = z poziomu wody</span><input type="number" step="0.1" min="0" data-key="bhydro.hw"></label>
-      <label class="f">Szerokość zwierciadła przed mostem Bo [m] <span class="help" data-help="bhydroBo" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">0 = koryto / teren</span><input type="number" step="1" min="0" data-key="bhydro.Bo"></label>
-      <label class="f">Dno pod mostem<select data-key="bhydro.bed"><option value="rozmywalne">naturalne, rozmywalne (5.3.1)</option><option value="nierozmywalne">nierozmywalne / umocnione (5.3.2)</option></select></label>
-      <label class="f bed-erod">Fundament (dopuszczalne rozmycie)<select data-key="bhydro.fund" id="bhFund"></select></label>
-      <label class="f bed-fixed">Grunt / umocnienie dna<select data-key="bhydro.soil" id="bhSoil"></select></label>
-      <label class="f bed-fixed">Skrzydła przyczółków (μm)<select data-key="bhydro.wings" id="bhWings"></select></label>
-      <label class="f">Ciek<select data-key="bhydro.river" id="bhRiver"></select></label>
-      <label class="f">Spływ lodu przy Qm<select data-key="bhydro.ice"><option value="false">nie</option><option value="true">tak (+15%)</option></select></label>
-      <p class="hint" id="bhRes"></p>
-      <button type="button" class="btn small" id="bhFit">Dopasuj most: długość i niweletę</button>
-    </div>
-    </details>
+    <section class="ptab" data-ptab-pane="przekroj" role="tabpanel">
+      <header class="ptab-h"><h2>Przekrój poprzeczny</h2><p>Jezdnia, opaski i chodniki — szerokość mostu liczy się sama.</p></header>
+      <div class="road-only">
+        <div class="fgrid">
+          <label class="f">Pasy ruchu <span class="help" data-help="lanes" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="szt"><input type="number" step="1" min="0" max="6" data-key="lanes"></span></label>
+          <label class="f">Szerokość pasa <span class="help" data-help="laneWidth" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.25" min="2.5" data-key="laneWidth"></span></label>
+          <label class="f">Opaska <span class="help" data-help="shoulder" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.25" min="0" data-key="shoulder"></span></label>
+        </div>
+        <label class="f bridge-only">Klasa drogi na obiekcie <span class="help" data-help="roadClass" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><select data-key="hydro.road" id="brRoad"></select></label>
+      </div>
+      <div class="fgrid">
+        <label class="f"><span class="foot-swap">Chodnik lewy</span> <span class="help" data-help="sidewalk" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.25" min="0" data-key="sidewalkL"></span></label>
+        <label class="f">Chodnik prawy<span class="inp" data-u="m"><input type="number" step="0.25" min="0" data-key="sidewalkR"></span></label>
+      </div>
+      <p class="hint width-sum" id="widthSum"></p>
+    </section>
 
-    <details class="sec bridge-only" open data-sec="found">
-    <summary>Posadowienie <span class="help" data-help="found" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></summary>
-    <div class="sec-b">
-      <label class="f">Grunt pod podporami<select data-key="found.soil"><option value="katalog">nośny (piasek średni, jak w WR-M) — ławy</option><option value="slaby">słaby — pale wiercone Ø1,2 m</option></select></label>
-      <label class="f piles-only">Długość pali [m] <span class="hint">z badań gruntu</span><input type="number" step="1" min="6" max="40" data-key="found.pileL"></label>
-    </div>
-    </details>
+    <section class="ptab" data-ptab-pane="przeszkoda" role="tabpanel">
+      <header class="ptab-h"><h2>Przeszkoda pod mostem <span class="help" data-help="obstacle" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2><p>Droga albo rzeka — przesuwasz ją też na rysunku.</p></header>
+      <label class="f">Rodzaj<select data-key="obstacle.type"></select></label>
+      <div class="obst-only">
+        <div class="fgrid">
+          <label class="f">Środek x<span class="inp" data-u="m"><input type="number" step="0.5" data-key="obstacle.center"></span></label>
+          <label class="f">Szerokość<span class="inp" data-u="m"><input type="number" step="0.5" min="1" data-key="obstacle.width"></span></label>
+          <label class="f">Wymagany prześwit <span class="help" data-help="clearance" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.1" min="0" data-key="obstacle.clearance"></span></label>
+        </div>
+        <div class="water-only">
+          <label class="f">Poziom wody <span class="help" data-help="water" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint" id="waterAbs"></span><select data-key="water.mode"></select></label>
+          <label class="f water-manual">Rzędna wody<span class="inp" data-u="m n.p.m."><input type="number" step="0.01" data-key="water.manual"></span></label>
+        </div>
+      </div>
+    </section>
 
-    <details class="sec bridge-only" open data-sec="loads">
-    <summary>Oddziaływania</summary>
-    <div class="sec-b">
-    <label class="f">Osiadanie podpory [mm] <span class="help" data-help="settlement" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span> <span class="hint">każda podpora osobno</span><input type="number" step="1" min="0" max="100" data-key="settlement"></label>
+    <section class="ptab river-only" data-ptab-pane="woda" role="tabpanel">
+      <div class="culvert-only">
+        <header class="ptab-h"><h2>Hydraulika przepustu <span class="help" data-help="hydro" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2><p>Wg wytycznych WR-M-12. Q = 0 — bez obliczeń.</p></header>
+        <div class="fgrid">
+          <label class="f">Przepływ Q1%<span class="inp" data-u="m³/s"><input type="number" step="0.1" min="0" data-key="hydro.Q"></span></label>
+          <label class="f">Woda za przepustem H2 <span class="help" data-help="hydroH2" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.05" min="0" data-key="hydro.H2" title="0 = swobodny odpływ"></span></label>
+          <label class="f">Dopuszczalna woda przed <span class="help" data-help="hydroH1" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.05" min="0" data-key="hydro.H1max" title="do brzegu koryta"></span></label>
+          <label class="f">Spadek dna <span class="hint">min. 0,5%</span><span class="inp" data-u="%"><input type="number" step="0.1" min="0" data-key="hydro.slope"></span></label>
+        </div>
+        <label class="f">Wlot<select data-key="hydro.inlet" id="hyInlet"></select></label>
+        <label class="f">Klasa drogi <span class="hint">najmniejszy przewód</span><select data-key="hydro.road" id="hyRoad"></select></label>
+        <p class="hint res-box" id="hyRes"></p>
+      </div>
+      <div class="bridge-only">
+        <header class="ptab-h"><h2>Hydraulika mostu <span class="help" data-help="bhydro" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2><p>Wg wytycznych WR-M-12. Q = 0 — bez obliczeń.</p></header>
+        <div class="fgrid">
+          <label class="f">Przepływ Q0,5%<span class="inp" data-u="m³/s"><input type="number" step="1" min="0" data-key="bhydro.Q"></span></label>
+          <label class="f">Głębokość średnia przy Qm <span class="help" data-help="bhydroHm" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="0.1" min="0" data-key="bhydro.hm" title="0 = z terenu"></span></label>
+          <label class="f">Zwierciadło Qm nad dnem<span class="inp" data-u="m"><input type="number" step="0.1" min="0" data-key="bhydro.hw" title="0 = z poziomu wody"></span></label>
+          <label class="f">Szerokość zwierciadła Bo <span class="help" data-help="bhydroBo" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="m"><input type="number" step="1" min="0" data-key="bhydro.Bo" title="0 = koryto / teren"></span></label>
+        </div>
+        <label class="f">Dno pod mostem<select data-key="bhydro.bed"><option value="rozmywalne">naturalne, rozmywalne (5.3.1)</option><option value="nierozmywalne">nierozmywalne / umocnione (5.3.2)</option></select></label>
+        <label class="f bed-erod">Fundament (dopuszczalne rozmycie)<select data-key="bhydro.fund" id="bhFund"></select></label>
+        <label class="f bed-fixed">Grunt / umocnienie dna<select data-key="bhydro.soil" id="bhSoil"></select></label>
+        <label class="f bed-fixed">Skrzydła przyczółków (μm)<select data-key="bhydro.wings" id="bhWings"></select></label>
+        <div class="fgrid">
+          <label class="f">Ciek<select data-key="bhydro.river" id="bhRiver"></select></label>
+          <label class="f">Spływ lodu<select data-key="bhydro.ice"><option value="false">nie</option><option value="true">tak (+15%)</option></select></label>
+        </div>
+        <p class="hint res-box" id="bhRes"></p>
+        <button type="button" class="btn small" id="bhFit">Dopasuj most: długość i niweletę</button>
+      </div>
+    </section>
+
+    <section class="ptab bridge-only" data-ptab-pane="grunt" role="tabpanel">
+      <header class="ptab-h"><h2>Grunt i oddziaływania</h2><p>Posadowienie podpór i osiadanie do obliczeń statycznych.</p></header>
+      <label class="f">Grunt pod podporami <span class="help" data-help="found" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><select data-key="found.soil"><option value="katalog">nośny (piasek średni, jak w WR-M) — ławy</option><option value="slaby">słaby — pale wiercone Ø1,2 m</option></select></label>
+      <div class="fgrid">
+        <label class="f piles-only">Długość pali <span class="hint">z badań</span><span class="inp" data-u="m"><input type="number" step="1" min="6" max="40" data-key="found.pileL"></span></label>
+        <label class="f">Osiadanie podpory <span class="help" data-help="settlement" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span><span class="inp" data-u="mm"><input type="number" step="1" min="0" max="100" data-key="settlement" title="każda podpora osobno"></span></label>
+      </div>
+    </section>
     </div>
-    </details>
   </aside>
 
   <section class="views">
