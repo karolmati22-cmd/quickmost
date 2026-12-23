@@ -39,13 +39,15 @@ if (which === 'all' || which === 'app') {
   await shot('app_390_3d', '/app.html', 390, 844, { mobile: true, act: async p => { await p.tap('[data-mtab="3d"]'); await p.waitForTimeout(600); } });
   await shot('app_1024_3d', '/app.html', 1024, 768, { act: async p => { await p.click('.seg-b:nth-child(2)'); await p.waitForTimeout(600); } });
   await shot('app_menu', '/app.html', 1500, 900, { act: async p => { const b = await p.$('#btnFile'); if (b) { await b.click(); await p.waitForTimeout(300); } } });
-  await shot('app_stat', '/app.html', 1500, 900, { act: async p => { await p.click('[data-rtab="statics"]'); await p.waitForTimeout(300); } });
+  await shot('app_checks', '/app.html', 1500, 900, { act: async p => { await p.click('#sbChecks'); await p.waitForTimeout(300); } });
+  await shot('app_390_res', '/app.html', 390, 844, { mobile: true, act: async p => { await p.tap('[data-mtab="results"]'); await p.waitForTimeout(400); } });
+  await shot('app_stat', '/app.html', 1500, 900, { act: async p => { await p.click('[data-itab="results"]'); await p.click('[data-rtab="statics"]'); await p.waitForTimeout(300); } });
   await shot('dlg_tpl', '/app.html', 1440, 900, { act: async p => { await p.click('#btnTemplates'); await p.waitForTimeout(400); } });
   await shot('dlg_var', '/app.html', 1440, 900, { act: async p => { await p.click('#btnVariants'); await p.waitForTimeout(400); } });
   await shot('dlg_site', '/app.html', 1440, 900, { act: async p => { await p.click('#btnSite'); await p.waitForTimeout(1500); } });
   await shot('dlg_tender', '/app.html', 1440, 900, { act: async p => { await p.click('#btnTender'); await p.waitForTimeout(400); } });
   await shot('help_pop', '/app.html', 1440, 900, { act: async p => { await p.click('[data-help="cost"]'); await p.waitForTimeout(300); } });
-  await shot('app_cost', '/app.html', 1500, 900, { act: async p => { await p.click('[data-rtab="cost"]'); await p.waitForTimeout(300); } });
+  await shot('app_cost', '/app.html', 1500, 900, { act: async p => { await p.click('[data-itab="results"]'); await p.click('[data-rtab="cost"]'); await p.waitForTimeout(300); } });
 }
 if (which === 'all' || which === 'types') {
   // każdy szablon: edytor po wczytaniu (rysunek, przekrój) i widok 3D

@@ -90,10 +90,26 @@ body.app { height: 100vh; overflow: hidden; display: flex; flex-direction: colum
 .menu-i small { font-size: 11px; font-weight: 600; color: var(--muted); background: var(--bg); border-radius: 4px; padding: 1px 5px; }
 .menu-i:hover small { background: #fff; }
 
-.editor { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr 370px; gap: 0; }
-@media (max-width: 1400px) { .editor { grid-template-columns: 320px 1fr 350px; } }
-.panel { overflow-y: auto; padding: 12px 16px 30px; background: #fff; border-right: 1px solid var(--line); }
-.panel.results { border-right: 0; border-left: 1px solid var(--line); }
+/* Układ edytora: po lewej obszar roboczy (pasek podsumowania + rysunki na „papierze”), po prawej jeden panel —
+   „inspektor” z przełącznikiem Parametry / Wyniki. Bez lewej kolumny: rysunek dostaje całą szerokość. */
+.editor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 392px; grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "status insp" "views insp"; }
+@media (max-width: 1400px) { .editor { grid-template-columns: minmax(0, 1fr) 360px; } }
+.editor > .statusbar { grid-area: status; }
+.editor > .views { grid-area: views; }
+.editor > .inspector { grid-area: insp; }
+.panel { overflow-y: auto; padding: 12px 16px 30px; background: #fff; }
+
+/* ---------- Inspektor (prawy panel) ---------- */
+.inspector { display: flex; flex-direction: column; min-height: 0; background: #fff; border-left: 1px solid var(--line); box-shadow: -1px 0 0 #13233a05, -8px 0 24px -16px #13233a26; position: relative; z-index: 1; }
+.insp-head { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.insp-b { font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent;
+  padding: 13px 4px 11px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin-bottom: -1px;
+  transition: color .15s ease-out, border-color .15s ease-out; }
+.insp-b:hover { color: var(--ink); }
+.insp-b.active { color: var(--navy); border-bottom-color: var(--accent); }
+.inspector > .panel { flex: 1; min-height: 0; display: none; }
+.inspector[data-mode="params"] > .params, .inspector[data-mode="results"] > .results { display: flex; }
 .panel h2 { font-size: 15px; margin-bottom: 10px; }
 .panel h3 { font-size: 13.5px; font-weight: 650; color: var(--navy); margin: 18px 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .panel h3 .hint { text-transform: none; letter-spacing: 0; }
@@ -117,27 +133,27 @@ body:not(.bed-erod-on) .bed-erod { display: none; }
 body.bed-erod-on .bed-fixed { display: none; }
 .feedback { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; justify-content: center; }
 
-/* ---------- Lewy panel: pionowy pasek kategorii + pola jednej kategorii ---------- */
-.panel.params { padding: 0; display: grid; grid-template-columns: 66px 1fr; overflow: hidden; background: #fff; }
-.rail { display: flex; flex-direction: column; gap: 2px; padding: 10px 6px; background: #f6f8fa; border-right: 1px solid var(--line); overflow-y: auto; }
-.rail-b { font: inherit; font-size: 10.5px; font-weight: 600; letter-spacing: .01em; color: #5b6878; background: transparent; border: 0; border-radius: 9px;
-  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 2px 8px; cursor: pointer; position: relative;
-  transition: background-color .15s ease-out, color .15s ease-out; }
-.rail-b .ic { width: 20px; height: 20px; stroke-width: 1.4; }
-.rail-b:hover { background: #e9eef3; color: var(--navy); }
-.rail-b.active { background: #fff; color: var(--navy); box-shadow: 0 1px 3px #13233a1f, 0 0 0 1px #13233a0f; }
+/* ---------- Parametry: kategorie jako kafelki w siatce 3 × 2 nad polami jednej kategorii ---------- */
+.panel.params { padding: 0; flex-direction: column; overflow: hidden; }
+.rail { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 12px 16px; background: #f7f9fb; border-bottom: 1px solid var(--line); }
+.rail-b { font: inherit; font-size: 12.5px; font-weight: 600; color: #4d5a6b; background: transparent; border: 1px solid transparent; border-radius: 8px;
+  display: flex; align-items: center; gap: 7px; padding: 7px 9px; cursor: pointer; position: relative; min-width: 0; white-space: nowrap;
+  transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out; }
+.rail-b span { overflow: hidden; text-overflow: ellipsis; }
+.rail-b .ic { width: 16px; height: 16px; stroke-width: 1.5; color: #7a8899; }
+.rail-b:hover { background: #fff; border-color: var(--line); color: var(--navy); }
+.rail-b.active { background: #fff; color: var(--navy); border-color: #cfd8e2; box-shadow: 0 1px 2px #13233a14; }
 .rail-b.active .ic { color: var(--accent-d); }
 /* kropka przy kategorii, w której kontrole mają błąd lub uwagę */
-.rail-b[data-flag]::after { content: ""; position: absolute; top: 7px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px #f6f8fa; }
+.rail-b[data-flag]::after { content: ""; position: absolute; top: 50%; right: 8px; margin-top: -3.5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .rail-b[data-flag="err"]::after { background: var(--err); }
-.rail-b.active[data-flag]::after { box-shadow: 0 0 0 2px #fff; }
 .rail-b.pulse { animation: railPulse .6s ease-out; }
 @keyframes railPulse { 0% { box-shadow: 0 0 0 0 #f08a3c80; } 100% { box-shadow: 0 0 0 10px #f08a3c00; } }
 #checks li[data-tab] { cursor: pointer; transition: border-color .15s ease-out, background-color .15s ease-out; }
 #checks li.ok[data-tab]:hover { border-color: #d5dce4; }
 #checks li.warn[data-tab]:hover { background: #c98a1226; }
 #checks li.err[data-tab]:hover { background: #c8432f26; }
-.pbody { overflow-y: auto; padding: 14px 16px 30px; min-width: 0; scrollbar-gutter: stable; }
+.pbody { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px 30px; min-width: 0; scrollbar-gutter: stable; }
 .ptab { display: none; }
 .ptab.active { display: block; animation: ptabIn .18s ease-out; }
 @keyframes ptabIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
@@ -186,10 +202,13 @@ body.bed-erod-on .bed-fixed { display: none; }
   display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .span-bar span.max { background: #fbe3cf; color: var(--accent-d); }
 
-.views { min-width: 0; min-height: 0; display: grid; grid-template-rows: 1.15fr 1fr; gap: 10px; padding: 10px; }
-.bottom { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; min-height: 0; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; overflow: hidden; box-shadow: 0 1px 2px #13233a0a; }
-.card-h { display: flex; align-items: center; gap: 12px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; color: #3a4554; border-bottom: 1px solid var(--line); min-height: 38px; }
+/* obszar rysunków: „papier kreślarski” w kropki, na nim arkusze z rysunkami */
+.views { min-width: 0; min-height: 0; display: grid; grid-template-rows: 1.2fr 1fr; gap: 12px; padding: 12px 14px 14px;
+  background-color: #e9edf2; background-image: radial-gradient(#cfd7e1 1px, transparent 1.2px); background-size: 18px 18px; }
+.bottom { display: grid; grid-template-columns: 1fr 1.35fr; gap: 12px; min-height: 0; }
+.card { background: var(--card); border: 1px solid #d6dde6; border-radius: 10px; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  box-shadow: 0 1px 2px #13233a0d, 0 6px 18px -10px #13233a2e; }
+.card-h { display: flex; align-items: center; gap: 12px; padding: 5px 10px 5px 12px; font-size: 12px; font-weight: 650; color: #3a4554; border-bottom: 1px solid #e6ebf0; min-height: 36px; background: #fbfcfd; }
 .card-h .btn, .card-h .hint:last-child { margin-left: auto; }
 .chk { font-weight: 400; display: flex; gap: 4px; align-items: center; }
 .drawing { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
@@ -266,20 +285,19 @@ body.bed-erod-on .bed-fixed { display: none; }
 .handle .arrows { stroke: #fff; stroke-width: .14; fill: none; stroke-linecap: round; }
 .dragging, .dragging * { cursor: grabbing !important; }
 
-/* wyniki: koszt i wskaźniki zawsze u góry, pod nimi zakładki; przewija się tylko treść zakładki */
-.panel.results { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
-.panel.results > .cost-big, .panel.results > .kpis, .rtabs { flex: none; }
-.rtabs { display: flex; gap: 2px; margin: 12px -16px 0; padding: 0 12px; border-bottom: 1px solid var(--line); }
+/* Wyniki: przełącznik zakładek (Kontrole / Koszt / Projekt / Statyka) u góry, przewija się tylko treść zakładki */
+.panel.results { flex-direction: column; overflow: hidden; padding: 0; }
+.rtabs { flex: none; display: grid; grid-template-columns: repeat(4, auto); gap: 2px; margin: 12px 16px 0; padding: 3px; background: #eef1f5; border-radius: 9px; }
 .rtab {
-  font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 9px 8px 8px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 5px; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s ease-out;
+  font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: 6px 6px; cursor: pointer; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: color .15s ease-out, background-color .15s ease-out;
 }
 .rtab:hover { color: var(--ink); }
-.rtab.active { color: var(--navy); font-weight: 600; border-bottom-color: var(--accent); }
+.rtab.active { color: var(--navy); background: #fff; box-shadow: 0 1px 2px #13233a1f; }
 .badge { font-size: 11px; font-weight: 700; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: none; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .badge.warn { display: inline-flex; background: #c98a1226; color: #8a5d05; }
 .badge.err { display: inline-flex; background: var(--err); color: #fff; }
-.rpane { display: none; flex: 1; min-height: 0; overflow-y: auto; margin: 0 -16px; padding: 2px 16px 30px; }
+.rpane { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 2px 16px 30px; }
 .rpane.active { display: block; }
 .rpane > h3:first-child { margin-top: 12px; }
 .pane-note { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 12px 0 10px; line-height: 1.4; }
@@ -291,15 +309,39 @@ body.bed-erod-on .bed-fixed { display: none; }
 .cost-big .lbl-s { font-size: 12px; color: #a9bbd0; }
 .cost-big .big { font-size: 28px; font-weight: 700; margin: 2px 0; font-variant-numeric: tabular-nums; }
 .cost-big .sub { font-size: 12px; color: #c9d5e3; }
-.delta { font-size: 12.5px; margin-top: 6px; font-weight: 600; min-height: 1em; }
-.bench { font-size: 11px; color: #a9bbd0; margin-top: 6px; line-height: 1.35; }
+.delta { font-size: 12px; font-weight: 600; }
+.bench { font-size: 12px; color: var(--muted); margin: 12px 0 0; line-height: 1.4; padding: 9px 11px; background: #f4f6f9; border-radius: 8px; }
+.bench:empty { display: none; }
+
+/* ---------- Pasek stanu nad rysunkami: koszt, wskaźniki, kontrole, optymalizacja ---------- */
+.statusbar { display: flex; align-items: center; gap: 18px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); min-width: 0; overflow: hidden; }
+.sb-cost { flex: none; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sb-cost .lbl-s { font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.sb-cost .big { font-size: 22px; font-weight: 700; color: var(--navy); line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.sb-sub { display: flex; gap: 10px; align-items: baseline; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-sub .sub { color: var(--muted); }
+/* wskaźniki w jednym wierszu: te, które się nie mieszczą, zawijają się do niewidocznego drugiego wiersza (zamiast uciętego napisu) */
+.statusbar .kpis { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0; margin: 0; overflow: hidden; height: 38px; }
+.statusbar .kpi { background: none; border-radius: 0; padding: 2px 14px; border-left: 1px solid var(--line); white-space: nowrap; font-size: 11.5px; }
+.statusbar .kpi b { font-size: 14px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.sb-checks { flex: none; margin-left: auto; font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; gap: 12px; padding: 7px 12px; background: #f4f6f9; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; color: var(--ink); transition: background-color .15s ease-out, border-color .15s ease-out; }
+.sb-checks:hover { background: #fff; border-color: #cfd8e2; }
+.sbc { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; }
+.sbc b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.sbc em { font-style: normal; }
+.sbc i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.sbc.err i { background: var(--err); } .sbc.warn i { background: var(--warn); } .sbc.ok i { background: var(--ok); }
+.sb-checks[data-state="err"] { background: #c0392b0f; border-color: #c0392b55; }
+.sb-checks[data-state="err"] .sbc.err b { color: var(--err); }
+.sb-checks[data-state="ok"] .sbc.err, .sb-checks[data-state="ok"] .sbc.warn, .sb-checks[data-state="warn"] .sbc.err { opacity: .45; }
+.statusbar .opt-btn { flex: none; margin-top: 0; }
 .boq td.ref { font-size: 10.5px; color: var(--muted); padding-top: 0; border-bottom: 1px solid #eef1f4; }
-/* przycisk „Znajdź tańszy układ” w ciemnej karcie kosztu */
-.opt-btn { font: inherit; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
-  color: #fff; background: #ffffff14; border: 1px solid #ffffff2e; border-radius: 8px; padding: 6px 10px; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
-.opt-btn:hover { background: #ffffff24; border-color: #ffffff52; }
-.opt-btn .ic { color: var(--accent); }
-.opt-btn.fix { background: var(--accent); border-color: var(--accent); }
+/* przycisk „Znajdź tańszy układ” w pasku stanu */
+.opt-btn { font: inherit; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  color: var(--navy); background: #fff; border: 1px solid #cfd8e2; border-radius: 8px; padding: 7px 11px; cursor: pointer; transition: background-color .15s ease-out, border-color .15s ease-out; }
+.opt-btn:hover { background: #f4f6f9; border-color: var(--accent); }
+.opt-btn .ic { color: var(--accent-d); }
+.opt-btn.fix { background: var(--accent); border-color: var(--accent); color: #fff; }
 .opt-btn.fix .ic { color: #fff; }
 .opt-btn.fix:hover { background: var(--accent-d); }
 .opt-table td:first-child, .opt-table th:first-child { text-align: left; }
@@ -312,8 +354,8 @@ body.bed-erod-on .bed-fixed { display: none; }
 .opt-table .w { cursor: help; text-decoration: underline dotted; }
 #optProg { width: 120px; height: 8px; accent-color: var(--accent); }
 #optProg[hidden] { display: none; }
-.delta.up { color: #ffb38a; }
-.delta.down { color: #8fe0b0; }
+.delta.up { color: var(--err); }
+.delta.down { color: var(--ok); }
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .kpi { background: var(--bg); border-radius: 8px; padding: 6px 8px; font-size: 11px; color: var(--muted); }
 .kpi b { display: block; color: var(--ink); font-size: 13.5px; margin-top: 1px; }
@@ -386,9 +428,13 @@ body.bed-erod-on .bed-fixed { display: none; }
   .projname { width: 130px; }
 }
 @media (max-width: 1100px) {
-  .editor { grid-template-columns: 290px 1fr 300px; }
-  .panel.params { grid-template-columns: 58px 1fr; }
-  .rail-b { font-size: 9.5px; }
+  .editor { grid-template-columns: minmax(0, 1fr) 330px; }
+  .statusbar { gap: 12px; padding: 8px 12px; }
+  .statusbar .kpis { display: none; }
+  .sbc em { display: none; }
+  .rail { gap: 2px; padding: 10px 12px; }
+  .rail-b { font-size: 12px; padding: 7px 5px; gap: 5px; }
+  .opt-btn span { display: none; }
   /* wąski środek: przekrój nad modelem 3D (obok siebie przekrój byłby za mały, a napisy nachodziłyby na siebie) */
   .views { grid-template-rows: 1fr 1.25fr; }
   .bottom { grid-template-columns: 1fr; grid-template-rows: .8fr 1fr; }
@@ -406,17 +452,22 @@ body.bed-erod-on .bed-fixed { display: none; }
   .projname { width: 130px; flex: none; }
   .tb-group.seg { display: none; }                     /* widok wybierają zakładki na dole */
   .btn { padding: 8px 11px; }
-  .editor { display: block; position: relative; flex: 1; min-height: 0; padding-bottom: 58px; }
-  .editor > .panel, .editor > .views { display: none; height: 100%; }
-  body[data-mtab="params"] .editor > .params,
-  body[data-mtab="results"] .editor > .results { display: block; border: 0; padding-bottom: 20px; }
-  .panel.results { overflow-y: auto; }                 /* na telefonie przewija się cały panel, nie sama zakładka */
-  /* parametry na telefonie: kategorie w poziomym pasku u góry */
-  body[data-mtab="params"] .editor > .params { display: grid; grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding-bottom: 0; }
-  .rail { flex-direction: row; padding: 6px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-  .rail-b { flex: 1 0 62px; font-size: 10.5px; padding: 7px 2px 6px; }
-  .rpane { overflow: visible; }
-  .rtab { padding: 11px 8px 10px; }
+  /* telefon: pasek stanu u góry, pod nim jedna z zakładek (Parametry / Rysunek / 3D / Wyniki) */
+  .editor { display: flex; flex-direction: column; position: relative; flex: 1; min-height: 0; padding-bottom: 58px; }
+  .editor > .statusbar { flex: none; }
+  .editor > .views, .editor > .inspector { display: none; flex: 1; min-height: 0; }
+  body[data-mtab="params"] .editor > .inspector,
+  body[data-mtab="results"] .editor > .inspector { display: flex; border-left: 0; box-shadow: none; }
+  .insp-head { display: none; }                        /* przełącza dolny pasek zakładek */
+  .statusbar { gap: 10px; padding: 7px 10px; }
+  .sb-cost .big { font-size: 18px; }
+  .sb-cost .lbl-s, .sb-sub .sub { display: none; }
+  .sb-cost { flex: 1 1 auto; }
+  .sb-checks { margin-left: auto; padding: 6px 10px; gap: 9px; }
+  .statusbar .opt-btn { padding: 7px 9px; }
+  .rail { grid-template-columns: repeat(3, 1fr); padding: 8px 10px; }
+  .rail-b { font-size: 12px; padding: 8px 6px; }
+  .rtab { padding: 8px 4px; }
   .menu { min-width: 0; width: calc(100vw - 16px); }
   /* na wąskim ekranie przyciski paska jako same ikony (nazwa zostaje dla czytników ekranu i w podpowiedzi) */
   .tb-btn { font-size: 0; gap: 0; padding: 9px; }
@@ -425,6 +476,7 @@ body.bed-erod-on .bed-fixed { display: none; }
   .tb-start, .tb-hist { padding-left: 6px; }
   body[data-mtab="draw"] .editor > .views,
   body[data-mtab="3d"] .editor > .views { display: grid; }
+  body:not([data-mtab]) .editor > .views { display: grid; }
   body[data-mtab="draw"] .views { grid-template-rows: 1.2fr 1fr; }
   body[data-mtab="draw"] .bottom { grid-template-columns: 1fr; }
   body[data-mtab] .bottom { grid-template-rows: 1fr; }   /* na telefonie w dolnym rzędzie jest zawsze jedna karta */

@@ -15,16 +15,18 @@ const ok = (name, v, extra = '') => { console.log(`${v ? 'OK  ' : 'FAIL'} ${name
 const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
-// Lewy panel ma kategorie (widać jedną naraz). Zanim test wpisze coś w pole albo sprawdzi, czy jest widoczne,
-// otwieramy kategorię z tym polem — tak jak zrobiłby to użytkownik (window.__qm.showField).
+// Prawy panel pokazuje Parametry (jedna kategoria naraz) albo Wyniki. Zanim test wpisze coś w pole albo sprawdzi,
+// czy jest widoczne, otwieramy miejsce z tym elementem — tak jak zrobiłby to użytkownik (window.__qm.reveal).
 const reveal = async sel => {
   if (typeof sel !== 'string') return;
-  const m = /data-key="([^"]+)"/.exec(sel) || /^(#[\w-]+)/.exec(sel);
-  if (m) await page.evaluate(k => { try { return window.__qm && window.__qm.showField(k); } catch (e) { return false; } }, m[1]).catch(() => {});
+  const m = /data-key="([^"]+)"/.exec(sel);
+  const css = sel.split(' >> ')[0];   // „>> nth=0” to składnia Playwrighta, nie CSS
+  await page.evaluate(k => { try { return window.__qm && window.__qm.reveal(k); } catch (e) { return false; } }, m ? m[1] : css).catch(() => {});
 };
 for (const fn of ['fill', 'selectOption', 'isVisible', 'click', 'press']) {
   const orig = page[fn].bind(page);
-  page[fn] = async (sel, ...rest) => { await reveal(sel); return orig(sel, ...rest); };
+  // isVisible odsłania tylko pola formularza (kategorię parametrów) — inaczej samo sprawdzenie przełączałoby zakładki wyników
+  page[fn] = async (sel, ...rest) => { if (fn !== 'isVisible' || /data-key=/.test(sel)) await reveal(sel); return orig(sel, ...rest); };
 }
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -102,6 +104,11 @@ await page.waitForTimeout(300);
 const lv = await page.$$eval('#checks li', ls => ls.map(l => l.className));
 const rk = { err: 0, warn: 1, ok: 2 };
 ok('kontrole: najpierw błędy, potem ostrzeżenia, na końcu „w porządku”', lv.includes('err') && lv.includes('warn') && lv.every((c, i) => i === 0 || rk[lv[i - 1]] <= rk[c]), lv.join(','));
+// lista kontroli jest w inspektorze „Wyniki”: otwiera ją przycisk z licznikami w pasku stanu
+await page.click('#sbChecks');
+ok('pasek stanu: liczniki kontroli otwierają Wyniki → Kontrole',
+  (await page.getAttribute('.inspector', 'data-mode')) === 'results' && await page.isVisible('#checks') &&
+  Number(await page.textContent('#sbErr')) === lv.filter(c => c === 'err').length);
 await page.check('#onlyIssues');
 const visOk = await page.$$eval('#checks li.ok', ls => ls.filter(l => l.offsetParent !== null).length);
 const visIss = await page.$$eval('#checks li.warn, #checks li.err', ls => ls.filter(l => l.offsetParent !== null).length);
@@ -152,6 +159,7 @@ await page.waitForTimeout(300);
 ok('edytor: typ zespolony -> stal konstrukcyjna w zestawieniu', (await page.textContent('#boq')).includes('Stal konstrukcyjna'));
 
 // nowy układ: zakładki wyników, licznik ostrzeżeń, menu plików, zwijane sekcje
+await page.click('[data-itab="results"]');
 ok('wyniki: na starcie zakładka Kontrole', await page.isVisible('#checks') && !(await page.isVisible('#boq')));
 await page.click('[data-rtab="cost"]');
 ok('wyniki: zakładka Koszt pokazuje zestawienie, koszt zostaje u góry', await page.isVisible('#boq') && await page.isVisible('#costTotal') && !(await page.isVisible('#checks')));
@@ -163,6 +171,8 @@ ok('menu plików: otwiera się pod przyciskiem', await page.isVisible('#btnCsv')
 await page.screenshot({ path: OUT + 'app_menu_pliki.png' });
 await page.keyboard.press('Escape');
 ok('menu plików: Escape zamyka', !(await page.isVisible('#btnCsv')));
+await page.click('[data-itab="params"]');
+ok('inspektor: „Parametry” chowa wyniki, koszt zostaje w pasku stanu', !(await page.isVisible('#boq')) && await page.isVisible('#costTotal') && await page.isVisible('.panel.params'));
 await page.click('.rail-b[data-ptab="przekroj"]');
 ok('panel: kategoria „Przekrój” pokazuje pasy, chowa niweletę', await page.locator('[data-key="lanes"]').isVisible() && !(await page.locator('[data-key="deckLevel"]').isVisible()));
 await page.click('.rail-b[data-ptab="grunt"]');

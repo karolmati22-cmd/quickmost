@@ -375,14 +375,28 @@ document.body.dataset.mtab = 'draw';
 $$('[data-mtab]').forEach(b => b.addEventListener('click', () => {
   document.body.dataset.mtab = b.dataset.mtab;
   $$('[data-mtab]').forEach(x => x.classList.toggle('active', x === b));
+  if (b.dataset.mtab === 'params' || b.dataset.mtab === 'results') showInspector(b.dataset.mtab);   // ten sam prawy panel
   if (b.dataset.mtab === '3d') requestAnimationFrame(() => v3d.resetCamera(model));
 }));
-// Zakładki w panelu wyników (Kontrole / Koszt / Projekt / Statyka); koszt i wskaźniki są zawsze nad nimi
+// Prawy panel („inspektor”): Parametry albo Wyniki. Na telefonie to samo wybierają dolne zakładki.
+const insp = $('.inspector');
+function showInspector(mode) {
+  insp.dataset.mode = mode;
+  $$('[data-itab]').forEach(b => { const on = b.dataset.itab === mode; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+  if (innerWidth <= 820) {
+    const mt = $(`.mtabs [data-mtab="${mode}"]`);
+    if (mt && document.body.dataset.mtab !== mode) mt.click();
+  }
+}
+$$('[data-itab]').forEach(b => b.addEventListener('click', () => showInspector(b.dataset.itab)));
+// Zakładki w wynikach (Kontrole / Koszt / Projekt / Statyka); koszt i wskaźniki są zawsze w pasku nad rysunkiem
 function showResultsTab(name) {
+  showInspector('results');
   $$('[data-rtab]').forEach(b => { const on = b.dataset.rtab === name; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
   $$('[data-rpane]').forEach(p => p.classList.toggle('active', p.dataset.rpane === name));
 }
 $$('[data-rtab]').forEach(b => b.addEventListener('click', () => showResultsTab(b.dataset.rtab)));
+$('#sbChecks').addEventListener('click', () => showResultsTab('checks'));
 
 // Lewy panel: kategorie parametrów (pasek z ikonami). Widać jedną kategorię naraz; wybór zapamiętany w przeglądarce.
 const PTAB = 'qm-ptab';
@@ -409,10 +423,20 @@ function showField(key) {
   const inp = $(`[data-key="${key}"]`) || $(key);
   const pane = inp && inp.closest('[data-ptab-pane]');
   if (!pane) return false;
-  const mt = $('.mtabs [data-mtab="params"]');
-  if (innerWidth <= 820 && mt) mt.click();
+  showInspector('params');
   showParamTab(pane.dataset.ptabPane);
   inp.scrollIntoView({ block: 'center' });
+  return true;
+}
+// pokaż element w prawym panelu: pole parametru albo coś z wyników (np. zakładkę „Koszt”) — dla testów i skrótów
+function reveal(sel) {
+  try { if (showField(sel)) return true; } catch (e) { /* to nie nazwa pola — szukamy dalej jako selektora */ }
+  const el = typeof sel === 'string' && (() => { try { return $(sel); } catch (e) { return null; } })();
+  if (!el) return false;
+  if (el.closest('.panel.results')) showInspector('results');
+  else if (el.closest('.panel.params')) showInspector('params');
+  const pane = el.closest('[data-rpane]');
+  if (pane && !pane.classList.contains('active')) showResultsTab(pane.dataset.rpane);
   return true;
 }
 try { showParamTab(localStorage.getItem(PTAB) || 'ustroj', { remember: false }); } catch (e) { /* */ }
@@ -420,8 +444,7 @@ try { showParamTab(localStorage.getItem(PTAB) || 'ustroj', { remember: false });
 $('#checks').addEventListener('click', e => {
   const li = e.target.closest('li[data-tab]');
   if (!li || e.target.closest('.help, a')) return;
-  const mt = $('.mtabs [data-mtab="params"]');
-  if (innerWidth <= 820 && mt) mt.click();
+  showInspector('params');
   showParamTab(li.dataset.tab);
   const b = $(`.rail-b[data-ptab="${li.dataset.tab}"]`);
   if (b) { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); }
@@ -511,6 +534,11 @@ function renderResults(k, env, live) {
   badge.textContent = nErr + nWarn || '';
   badge.className = 'badge' + (nErr ? ' err' : nWarn ? ' warn' : '');
   badge.title = nErr + nWarn ? `${nErr} błędów, ${nWarn} ostrzeżeń` : '';
+  const ib = $('#inspBadge');   // ten sam licznik na przycisku „Wyniki” w prawym panelu
+  ib.textContent = badge.textContent; ib.className = badge.className; ib.title = badge.title;
+  // liczniki w pasku nad rysunkiem
+  $('#sbErr').textContent = nErr; $('#sbWarn').textContent = nWarn; $('#sbOk').textContent = ch.length - nErr - nWarn;
+  $('#sbChecks').dataset.state = nErr ? 'err' : nWarn ? 'warn' : 'ok';
   // gdy kontrole mają błąd, przycisk optymalizatora proponuje naprawę (szuka układów bez błędów)
   $('#optLbl').textContent = nErr ? 'Znajdź układ bez błędów' : 'Znajdź tańszy układ przęseł';
   $('#btnOpt').classList.toggle('fix', nErr > 0);
@@ -768,4 +796,4 @@ setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
 if (location.hash === '#szablony') openTemplates();
 render();
-window.__qm = { get model() { return model; }, setModel, ortho: orthoState, showField }; // do testów automatycznych
+window.__qm = { get model() { return model; }, setModel, ortho: orthoState, showField, reveal }; // do testów automatycznych
