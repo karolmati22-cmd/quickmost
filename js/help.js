@@ -56,7 +56,7 @@ const TOUR = [
   ['Zacznij od szablonu albo lokalizacji', '„Szablony” wczytują gotowy most. „Lokalizacja” pozwala wskazać miejsce na mapie — teren i działki przyjdą z Geoportalu.'],
   ['Parametry po lewej, wyniki po prawej', 'Z lewej typ mostu, przęsła, szerokości — sekcje zwijasz kliknięciem w nagłówek. Z prawej koszt, a pod nim zakładki: kontrole (zielone/żółte/czerwone, liczba przy nazwie = ostrzeżenia), koszt, wycena projektu i statyka. Znaczek „?” wyjaśnia każde pojęcie.'],
   ['Porównuj warianty', 'Ikona teczki obok nazwy otwiera „Moje projekty”: nowy szablon nie kasuje poprzedniego mostu. „Warianty” zapisuje kilka wersji mostu i pokazuje je w tabeli obok siebie — od razu widać, która jest tańsza i bezpieczniejsza.'],
-  ['Dokumenty, wnioski i sieci', 'Przycisk „Dokumenty” u góry pokazuje, jakie zgody i wnioski są potrzebne dla tej drogi i tego mostu, ile to potrwa i które sieci kolidują z fundamentami. Pisma pobierzesz gotowe do uzupełnienia w Wordzie.'],
+  ['Dokumenty, wnioski i sieci', 'Przycisk „Dokumenty” u góry pokazuje, jakie zgody i wnioski są potrzebne dla tej drogi i tego mostu, ile to potrwa i które sieci kolidują z fundamentami. Pisma pobierzesz gotowe do uzupełnienia w Wordzie. W zakładce „Pliki” wskażesz folder na dysku, a program sprawdzi, które dokumenty już masz.'],
   ['Zapisz i udostępnij', '„Raport PDF” do druku, „Link” z całym projektem w adresie. W menu „Pliki i eksport”: plik projektu, kosztorys CSV do Excela, rysunki DXF do AutoCAD-a i obraz 3D. Ctrl+Z cofa zmianę.'],
 ];
 

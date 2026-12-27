@@ -35,7 +35,7 @@ if (which === 'all' || which === 'docs') {
       q.setModel(m); });
     await p.waitForTimeout(500);
   };
-  const open = (tab, extra) => async p => { await fill(p); await p.evaluate(() => document.querySelector('#btnDocs').click()); await p.click(`[data-dtab="${tab}"]`); if (extra) await extra(p); await p.waitForTimeout(400); };
+  const open = (tab, extra) => async p => { await fill(p); await p.evaluate(() => document.querySelector('#btnDocs').click()); await p.click(`.dc-tabs [data-dtab="${tab}"]`); if (extra) await extra(p); await p.waitForTimeout(400); };
   const det = async p => { await p.click('details[data-id="wodne"] summary'); await p.evaluate(() => document.querySelector('details[data-id="wodne"]').scrollIntoView({ block: 'center' })); };
   await shot('docs_lista', '/app.html', 1440, 900, { act: open('lista') });
   await shot('docs_szczegoly', '/app.html', 1440, 900, { act: open('lista', det) });
@@ -46,6 +46,16 @@ if (which === 'all' || which === 'docs') {
     await p.evaluate(() => { const m = JSON.parse(JSON.stringify(window.__qm.model)); m.docs.status = { mapa: 3 }; window.__qm.setModel(m); }); } await p.waitForTimeout(3500); await p.evaluate(() => document.querySelector('#btnProjects').click()); await p.waitForTimeout(500); };
   await shot('docs_projekty', '/app.html', 1440, 900, { act: many });
   await shot('docs_390_projekty', '/app.html', 390, 844, { mobile: true, act: many });
+  const T = (path, s) => ({ path, s });
+  const demo = [T('Projekt/01 Mapy/Mapa do celów projektowych.dwg', 'AC1032'), T('Projekt/01 Mapy/wypisy z rejestru gruntow.txt', 'wypis'), T('Projekt/02 Geotechnika/opinia geotechniczna.txt', 'a'), T('Projekt/02 Geotechnika/otwory 1-4.xlsx', 'PK'),
+    T('Projekt/03 Srodowisko/KIP.txt', 'kip'), T('Projekt/03 Srodowisko/KIP_v2.txt', 'kip 2'), T('Projekt/03 Srodowisko/Decyzja środowiskowa.txt', 'decyzja'), T('Projekt/04 Woda/Wniosek o pozwolenie wodnoprawne.txt', 'wniosek'), T('Projekt/OPZ.txt', 'opis'), T('Projekt/zdjecia/most_1.jpg', 'zly'), T('Projekt/skan.pdf', ''), T('Projekt/notatki ze spotkania.txt', 'tekst')];
+  const files = async p => { await fill(p); await p.evaluate(() => { const m = JSON.parse(JSON.stringify(window.__qm.model)); m.docs.status = {}; window.__qm.setModel(m); document.querySelector('[data-open-docs="pliki"]').click(); });
+    await p.waitForTimeout(200); await p.evaluate(d => { const dt = new DataTransfer(); d.forEach(x => { const f = new File([x.s], x.path.split('/').pop()); Object.defineProperty(f, 'webkitRelativePath', { value: x.path }); dt.items.add(f); });
+      const i = document.querySelector('#dirIn'), fs = d.map((x, k) => { const f = new File([x.s], x.path.split('/').pop(), { lastModified: 1e12 + k }); Object.defineProperty(f, 'webkitRelativePath', { value: x.path }); return f; });
+      Object.defineProperty(i, 'files', { value: fs, configurable: true }); i.dispatchEvent(new Event('change')); }, demo); await p.waitForTimeout(900); };
+  await shot('docs_pliki_start', '/app.html', 1440, 900, { act: open('pliki') });
+  await shot('docs_pliki', '/app.html', 1440, 900, { act: files });
+  await shot('docs_390_pliki', '/app.html', 390, 844, { mobile: true, act: files });
   await shot('docs_sieci', '/app.html', 1440, 900, { act: open('sieci') });
   await shot('docs_app', '/app.html', 1440, 900, { act: async p => { await fill(p); await p.click('[data-itab="results"]'); await p.click('[data-rtab="fee"]'); await p.waitForTimeout(500); } });
   await shot('docs_app_plan', '/app.html', 1500, 900, { act: async p => { await fill(p); await p.click('[data-draw="plan"]'); await p.waitForTimeout(500); } });

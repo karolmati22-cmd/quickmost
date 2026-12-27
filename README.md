@@ -127,6 +127,11 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
 - **Budowa i kalendarz** (`js/budowa.js`, `js/kalendarz.js`): zakładka „Budowa” w oknie „Dokumenty” liczy czas robót z ilości
   i założonych wydajności (`RATES`, bez źródła, każdą robotę można zmienić), z przerwą zimową 15.12–1.03, i rozkłada koszt netto
   na lata. „Terminy do kalendarza” zapisuje zgody i roboty do pliku .ics z przypomnieniem tydzień wcześniej.
+- **Pliki z dysku** (`js/folder.js` reguły, `js/folderui.js` widok): zakładka „Pliki” w oknie „Dokumenty” przegląda wskazany folder
+  z podfolderami. Dokument rozpoznaje po nazwie, początku treści (PDF, DOCX, TXT, RTF) albo nazwie podfolderu i proponuje etap;
+  sam wniosek to „w toku”, decyzja „gotowe”. Zapis na liście dopiero po kliknięciu. Wykrywa pliki puste, uszkodzone, z hasłem,
+  powtórzone (SHA-256) i starsze wersje. Pliki nie opuszczają komputera, a ich nazwy nie trafiają do projektu ani do linku.
+  Chrome i Edge używają `showDirectoryPicker`, pozostałe przeglądarki pola `webkitdirectory`. Limit: 3000 plików.
 - **Moje projekty** (`js/projekty.js`): każdy most ma własny zapis w przeglądarce (`quickmost.p.<id>`), z wariantami. Szablon,
   plik, link i przetarg zaczynają nowy projekt zamiast nadpisywać otwarty (wyjątek: nietknięty szablon). Kopia wszystkich
   projektów to jeden plik JSON, wczytuje się w menu „Pliki i eksport”.
@@ -357,6 +362,8 @@ rynkowe.** Wskaźniki zbrojenia i przekroje belek też są uproszczone — to na
 bash tests/install.sh      # raz: playwright-core do testu w przeglądarce
 bash tests/run_tests.sh
 bash tests/run_geo.sh --online   # przeliczenia współrzędnych + prawdziwe usługi Geoportalu
+bash tests/run_projekty.sh # „Moje projekty”: przejście ze starej wersji, linki
+bash tests/run_folder.sh   # zakładka „Pliki”: przegląd folderu
 bash tests/run_browser.sh  # wymaga Chromium z Playwright w ~/.cache/ms-playwright (łączy się też z Geoportalem)
 ```
 

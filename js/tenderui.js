@@ -273,7 +273,16 @@ export function setupTender({ getModel, setModel, toast, openSiteAt, openSiteAtP
   });
   $('#tenderRead').addEventListener('click', read);
   $('#tenderApply').addEventListener('click', () => apply());
+  // pliki wskazane gdzie indziej (przegląd folderu): to samo, co wybranie ich w tym oknie
+  function openFiles(list) {
+    const dt = new DataTransfer();
+    list.forEach(f => dt.items.add(f));
+    $('#tenderFiles').files = dt.files; $('#tenderText').value = '';
+    if (!dlg.open) dlg.showModal();
+    read();
+  }
   window.__qm_tender = { read, apply, locate, locateByName, get result() { return res; } };
+  return { openFiles };
 }
 
 // krótkie nazwy zakresu opracowań (do listy w oknie)

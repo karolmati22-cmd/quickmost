@@ -1000,3 +1000,31 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
   .dc-tabs button { flex: 1; padding: 7px 6px; }
   .pj-list { grid-template-columns: 1fr; }
 }
+
+/* ---------- Pliki z dysku (js/folderui.js) ---------- */
+.dir-hint { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+.dir-start { max-width: 60ch; margin: 24px auto; }
+.dir-start h3 { font-size: 18px; color: var(--navy); margin: 0 0 6px; }
+.dir-start p { font-size: 14px; line-height: 1.55; }
+.dir-start .hint { font-size: 12.5px; }
+.dir-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dir-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.dir-sum { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-bottom: 16px; }
+.dir-sum b { display: block; font-size: 22px; line-height: 1.2; color: var(--navy); font-variant-numeric: tabular-nums; }
+.dir-sum span { font-size: 12.5px; color: var(--muted); }
+.dir-sum .warn b { color: #8a5d05; }
+.dir-t { font-size: 13.5px; margin-right: 8px; }
+.dir-files { list-style: none; margin: 3px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; }
+.dir-files li { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
+.dir-files span { overflow-wrap: anywhere; }
+.dir-files small { color: var(--muted); }
+.dir-files small.err { color: var(--err); }
+.dir-files small.warn { color: #8a5d05; }
+.dir-files.wide li { padding: 5px 0; border-bottom: 1px solid #edf0f3; }
+.dir-files select { margin-left: auto; font: inherit; font-size: 12px; max-width: 230px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--muted); }
+.dir-save { margin-top: 12px; }
+.dir-miss li { padding: 7px 0; border-bottom: 1px solid #edf0f3; font-size: 13.5px; }
+.dir-miss span { display: block; font-size: 12.5px; color: var(--muted); }
+.dir-extra { margin-bottom: 14px; }
+.dir-extra summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--navy); }
+@media (max-width: 560px) { .dc-tabs button { font-size: 12.5px; padding: 7px 3px; } .dir-files select { margin-left: 0; max-width: 100%; } }

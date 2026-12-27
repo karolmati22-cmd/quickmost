@@ -850,7 +850,7 @@ function toast(msg, ms = 3200) {
 // Start: lokalizacja (Geoportal), warianty, podpowiedzi
 const site = setupSite({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); }, toast, onApplied: m => v3d.resetCamera(m) });
 // pierwszy odczyt przetargu zaczyna nowy projekt, poprawki w tym samym przetargu zmieniają bieżący
-setupTender({ getModel: () => model, setModel: m => { if (!model.tender) return newProject(m, [], false); prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt, openSiteAtPoint: site.openAtPoint });
+const tender = setupTender({ getModel: () => model, setModel: m => { if (!model.tender) return newProject(m, [], false); prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt, openSiteAtPoint: site.openAtPoint });
 const variants = setupVariants({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, onChange: () => { if (!switching) persist(); } });
 switching = false;
 const projects = PJ.setupProjects({ getId: () => projId, sync: () => persist({ touch: false }), open: openProject, create: m => { fresh = false; newProject(clone(m)); }, toast });
@@ -864,7 +864,8 @@ setupOptimizer({
     return true;
   },
 });
-setupDocs({ getModel: () => model, setModel, toast, safeName });
+setupDocs({ getModel: () => model, setModel, toast, safeName, openTender: tender.openFiles,
+  openProject: f => { const dt = new DataTransfer(); dt.items.add(f); $('#fileIn').files = dt.files; $('#fileIn').dispatchEvent(new Event('change')); } });
 setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
 if (location.hash === '#szablony') openTemplates();

@@ -762,7 +762,7 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
   ok('budowa: dłuższe podpory przesuwają koniec, są wydatki w latach', (await page.textContent('.tl-head b')) !== bb && await page.locator('.yr > div').count() > 0, `${bb} -> ${await page.textContent('.tl-head b')}`);
   const [ic] = await Promise.all([page.waitForEvent('download'), page.click('[data-exp="ics"]')]);
   ok('kalendarz: plik .ics', ic.suggestedFilename() === 'Test_dokumentów_terminy.ics', ic.suggestedFilename());
-  await page.click('[data-dtab="sieci"]');
+  await page.click('.dc-tabs [data-dtab="sieci"]');
   await page.locator('#netForm [name="x"]').fill('38.5');
   await page.locator('#netForm [name="kind"]').selectOption('gaz');
   await page.locator('#netForm button').click();

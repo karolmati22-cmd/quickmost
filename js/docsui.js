@@ -6,6 +6,7 @@ import * as N from './sieci.js';
 import * as P from './pisma.js';
 import { buildPlan, isWinter } from './budowa.js';
 import { calendarIcs } from './kalendarz.js';
+import { setupFolder } from './folderui.js';
 import { UTIL_KINDS } from './otoczenie.js';
 import { renderElevation } from './elevation.js';
 
@@ -34,7 +35,7 @@ export function docsCardHTML(m) {
   </div>`;
 }
 
-export function setupDocs({ getModel, setModel, toast, safeName }) {
+export function setupDocs({ getModel, setModel, toast, safeName, openTender, openProject }) {
   const dlg = document.querySelector('#docsDialog'), $ = s => dlg.querySelector(s);
   const open = new Set();
   let tab = 'lista', netForm = { kind: 'woda', x: '', depth: '', over: false, name: '' };
@@ -72,7 +73,8 @@ export function setupDocs({ getModel, setModel, toast, safeName }) {
 
   function listHTML(m, list) {
     const s = D.docSummary(m, list), scope = (m.tender && m.tender.scope) || [];
-    return `${s.next.length ? `<div class="dc-next"><b>Możesz zacząć od razu</b><div>${s.next.slice(0, 5).map(x => `<button type="button" data-jump="${x.id}">${esc(x.title)}</button>`).join('')}</div></div>` : ''}
+    return `<p class="dir-hint">Masz już część dokumentów na dysku? <button type="button" class="btn small" data-dtab="pliki">Sprawdź folder</button></p>
+      ${s.next.length ? `<div class="dc-next"><b>Możesz zacząć od razu</b><div>${s.next.slice(0, 5).map(x => `<button type="button" data-jump="${x.id}">${esc(x.title)}</button>`).join('')}</div></div>` : ''}
       ${D.STAGES.map(([k, name, desc]) => {
         const xs = list.filter(x => x.stage === k);
         if (!xs.length) return '';
@@ -162,13 +164,16 @@ export function setupDocs({ getModel, setModel, toast, safeName }) {
     const m = getModel(), list = D.docList(m), s = D.docSummary(m, list), main = $('.dc-main'), top = main.scrollTop;
     $('#docsProg').innerHTML = `<b>${s.done}</b> z ${s.n} gotowe${s.wip ? `, ${s.wip} w toku` : ''}`;
     $('#docsBar').style.width = s.pct + '%';
-    dlg.querySelectorAll('[data-dtab]').forEach(b => { const on = b.dataset.dtab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+    dlg.querySelectorAll('.dc-tabs [data-dtab]').forEach(b => { const on = b.dataset.dtab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     dlg.dataset.tab = tab;
     $('.dc-side').innerHTML = sideHTML(m);
-    main.innerHTML = tab === 'lista' ? listHTML(m, list) : tab === 'czas' ? timeHTML(m, list) : tab === 'budowa' ? buildHTML(m) : netsHTML(m);
+    main.innerHTML = tab === 'lista' ? listHTML(m, list) : tab === 'czas' ? timeHTML(m, list) : tab === 'budowa' ? buildHTML(m) : tab === 'pliki' ? folder.html() : netsHTML(m);
     main.scrollTop = top;
     if (tab === 'sieci') renderElevation($('#netsElev'), m, null, { showMoments: false, interactive: false, dig: true });
   }
+
+  const folder = setupFolder({ dlg, toast, safeName, openTender, openProject, getList: () => D.docList(getModel()), getName: () => getModel().name, render: () => { if (tab === 'pliki') render(); },
+    applyStatus: st => change(m => { Object.assign(m.docs.status, st); }) });
 
   dlg.addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details[data-id]'); if (d) d.open ? open.add(d.dataset.id) : open.delete(d.dataset.id); }, true);
   dlg.addEventListener('change', e => {

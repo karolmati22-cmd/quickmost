@@ -765,5 +765,32 @@ for (const t of TEMPLATES) {
   truthy('kalendarz: identyfikatory się nie powtarzają', new Set(uid).size === uid.length, String(uid.length));
 }
 
+// 30) Przegląd folderu z dokumentacją (js/folder.js)
+{
+  const F = await import('../js/folder.js'), D = await import('../js/dokumenty.js');
+  const { normalize, TEMPLATES } = await import('../js/model.js');
+  const want = { 'Mapa_do_celów_projektowych.dwg': 'mapa', 'MDCP Brda.pdf': 'mapa', 'Decyzja środowiskowa 2024.pdf': 'dsu', 'KIP_v2.docx': 'kip', 'Operat wodnoprawny.pdf': 'operat', 'Wniosek o pozwolenie wodnoprawne.pdf': 'wodne',
+    'opinia geotechniczna.pdf': 'geotechnika', 'Dokumentacja geologiczno-inżynierska.pdf': 'geologia', 'wypis_z_rejestru_gruntow.pdf': 'grunty', 'Wypis i wyrys z MPZP.pdf': 'lokalizacja', 'warunki techniczne PSG gazociąg.pdf': 'siec-gaz',
+    'Uzgodnienie Tauron.pdf': 'siec-elektr', 'OPZ.pdf': 'przetarg', 'SWZ_część_1.pdf': 'przetarg', 'Projekt organizacji ruchu.pdf': 'ruch', 'Opinia zarządu powiatu do ZRID.pdf': 'opinie', 'Decyzja ZRID.pdf': 'zgoda',
+    'pozwolenie na użytkowanie.pdf': 'uzytkowanie-obiektu', 'Inwentaryzacja zieleni.xlsx': 'zielen', 'Inwentaryzacja powykonawcza.dwg': 'powykonawcza', 'PZT.dwg': 'pzt', 'Kosztorys inwestorski.xlsx': 'inne:kosztorys', 'IMG_2041.jpg': undefined, 'faktura 12.pdf': undefined };
+  const wrong = Object.entries(want).filter(([n, id]) => ((F.classify('P/' + n) || {}).id) !== id).map(([n, id]) => `${n}: ${(F.classify('P/' + n) || {}).id} zamiast ${id}`);
+  truthy('folder: rozpoznanie po nazwie', !wrong.length, wrong.join(' | '));
+  const c1 = F.classify('P/04 Geotechnika/otwory.xlsx'), c2 = F.classify('P/skan1.pdf', 'Wojewoda\nOPERAT WODNOPRAWNY na budowę mostu. Podstawa: decyzja o środowiskowych uwarunkowaniach');
+  truthy('folder: po podfolderze i po tytule w treści', c1.id === 'geotechnika' && c1.by === 'folder' && c2.id === 'operat' && c2.by === 'treść', JSON.stringify([c1, c2]));
+  truthy('folder: nazwa folderu głównego nie przesądza', F.classify('Operat wodnoprawny/zdjecie.jpg') === null);
+  truthy('etap: wniosek w toku, decyzja gotowa, UPO złożone, szkic w toku', F.guessStatus('wniosek', 'Wniosek o pozwolenie wodnoprawne.pdf') === 1 && F.guessStatus('wniosek', 'Pozwolenie wodnoprawne.pdf') === 3 && F.guessStatus('wniosek', 'wodnoprawne UPO.pdf') === 2 && F.guessStatus('opracowanie', 'KIP szkic.docx') === 1 && F.guessStatus('opracowanie', 'KIP.docx') === 3);
+  const T = (n, s, t = 1e12) => ({ path: 'Most/' + n, file: new File([s], n.split('/').pop(), { lastModified: t }) });
+  const m = normalize({ ...TEMPLATES.find(t => t.id === 'rzeka').model, docs: { road: 'powiatowa' } }), list = D.docList(m);
+  const r = await F.scan([T('operat wodnoprawny.txt', 'abc'), T('kopia/inny.txt', 'abc'), T('mapa do celow projektowych.dwg', 'AC1032xx'), T('plan.dwg', 'zly plik'), T('pusty.pdf', ''), T('zly.pdf', 'html'), T('OPZ.txt', 'Opis przedmiotu zamówienia'),
+    T('przekroj.txt', 'jeden', 1), T('przekroj_v2.txt', 'dwa!', 2), T('moj.quickmost.json', '{}')], list);
+  const by = Object.fromEntries(r.files.map(f => [f.name, f]));
+  truthy('folder: znalezione, przetarg, projekt, braki', r.found.operat && r.found.mapa && r.tender.length === 1 && r.projects.length === 1 && r.missing.some(x => x.id === 'dsu') && !r.missing.some(x => x.id === 'operat'));
+  truthy('folder: pusty, zły PDF i zły DWG to błędy, dobry DWG ma wersję', by['pusty.pdf'].level === 'err' && by['zly.pdf'].level === 'err' && by['plan.dwg'].level === 'err' && by['mapa do celow projektowych.dwg'].info === 'format DWG 2018');
+  truthy('folder: powtórzony plik i starsza wersja', by['inny.txt'].dup === 'Most/operat wodnoprawny.txt' && by['przekroj.txt'].versions === 'przekroj_v2.txt' && !by['przekroj_v2.txt'].versions);
+  truthy('folder: pliki tymczasowe pominięte', !F.wanted('A/~$opis.docx') && !F.wanted('A/.git/config') && !F.wanted('A/rys.bak') && F.wanted('A/b/opis.docx'));
+  r.files[0].path = '=HYPERLINK("x")';
+  truthy('folder: CSV bez formuł z nazw plików', F.filesCsv(r, list).includes(`"'=HYPERLINK(""x"")"`));
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

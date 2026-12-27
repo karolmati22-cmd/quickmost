@@ -53,6 +53,7 @@
   <button class="menu-i" role="menuitem" data-open-projects>Moje projekty</button>
   <button id="btnSave" class="menu-i" role="menuitem">Zapisz plik projektu <small>JSON</small></button>
   <label class="menu-i" role="menuitem">Wczytaj projekt lub kopię <small>JSON</small><input id="fileIn" type="file" accept=".json,application/json" hidden></label>
+  <button class="menu-i" role="menuitem" data-open-docs="pliki" title="Rozpoznaj dokumenty w folderze na dysku i pokaż braki">Sprawdź folder z dokumentacją</button>
   <div class="menu-h">Eksport</div>
   <button id="btnCsv" class="menu-i" role="menuitem">Kosztorys z zestawieniem <small>CSV</small></button>
   <button id="btnProfile" class="menu-i bridge-only" role="menuitem" title="Co 1 m: teren (NMT), niweleta, spód konstrukcji i prześwit — do Excela albo Civil 3D">Profil terenu w osi mostu <small>CSV</small></button>
@@ -319,7 +320,7 @@
   <header class="dc-head">
     <div><h2 id="docsH">Dokumenty i wnioski <span class="help" data-help="docs" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2><p id="docsProg"></p><div class="dc-bar"><i id="docsBar"></i></div></div>
     <div class="dc-tabs" role="tablist" aria-label="Widok dokumentów">
-      <button type="button" role="tab" data-dtab="lista">Lista</button><button type="button" role="tab" data-dtab="czas">Zgody</button><button type="button" role="tab" data-dtab="budowa">Budowa</button><button type="button" role="tab" data-dtab="sieci">Sieci</button>
+      <button type="button" role="tab" data-dtab="lista">Lista</button><button type="button" role="tab" data-dtab="czas">Zgody</button><button type="button" role="tab" data-dtab="budowa">Budowa</button><button type="button" role="tab" data-dtab="sieci">Sieci</button><button type="button" role="tab" data-dtab="pliki">Pliki</button>
     </div>
   </header>
   <div class="dc-body"><aside class="dc-side" aria-label="Dane do listy"></aside><div class="dc-main" tabindex="-1"></div></div>

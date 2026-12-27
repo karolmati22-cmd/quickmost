@@ -17,11 +17,35 @@ export function readTxt(buf) {
 }
 
 let pdfjs = null;
-async function readPdf(file) {
+async function loadPdfjs() {
   if (!pdfjs) {
     pdfjs = await import('../vendor/pdfjs/pdf.min.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
   }
+}
+
+// Szybkie zajrzenie do pliku przy przeglądzie folderu: początek treści, bez rzucania błędów.
+// { text, scan: PDF bez tekstu, error: dlaczego się nie otwiera }
+export async function probeText(file, pages = 2) {
+  const n = file.name.toLowerCase(), out = { text: '', scan: false, error: '' };
+  try {
+    if (n.endsWith('.docx')) out.text = (await readDocx(await file.arrayBuffer())).slice(0, 8000);
+    else if (!n.endsWith('.pdf')) out.text = readTxt(await file.slice(0, 200000).arrayBuffer());
+    else {
+      await loadPdfjs();
+      const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+      try {
+        const doc = await task.promise;
+        for (let i = 1; i <= Math.min(doc.numPages, pages); i++) out.text += (await (await doc.getPage(i)).getTextContent()).items.map(it => it.str + (it.hasEOL ? '\n' : '')).join('') + '\n';
+        out.scan = out.text.replace(/\s/g, '').length < 40;
+      } finally { task.destroy(); }
+    }
+  } catch (e) { out.error = e && e.name === 'PasswordException' ? 'PDF jest zabezpieczony hasłem' : 'nie udało się otworzyć, plik może być uszkodzony'; }
+  return out;
+}
+
+async function readPdf(file) {
+  await loadPdfjs();
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const pages = [];
   for (let i = 1; i <= Math.min(doc.numPages, 300); i++) {
