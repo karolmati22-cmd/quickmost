@@ -6,7 +6,8 @@ import { buildSheet } from './sheet.js';
 import { kreatorScript, lspText } from './cadexport.js';
 import { opisRtf } from './opis.js';
 import { setupSite } from './site.js';
-import { setupVariants } from './variants.js';
+import { setupVariants, loadVariants } from './variants.js';
+import * as PJ from './projekty.js';
 import { setupOptimizer } from './optimize.js';
 import { setupHelp, q as helpQ } from './help.js';
 import { costChartHTML } from './chart.js';
@@ -33,16 +34,47 @@ const fmt = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
 
 // ---------- Stan ----------
 const fromLink = fromHash(location.hash);
+// „Moje projekty” (js/projekty.js): każdy most ma własny zapis. Projekt sprzed tej funkcji trafia do listy, zanim cokolwiek go nadpisze.
+let projId = PJ.currentId(), fresh = false, switching = true;
+if (!projId || !PJ.readProject(projId)) {
+  const old = loadLocal();
+  projId = PJ.newId(); fresh = !old;
+  if (old) PJ.writeProject({ id: projId, updated: Date.now(), fresh: false, model: old, variants: loadVariants() });
+} else fresh = PJ.readProject(projId).fresh;
 const savedHist = fromLink ? null : loadHistory();
 let model = fromLink || (savedHist && clone(savedHist.hist[savedHist.idx])) || loadLocal() || clone(C.defaultModel());
 const hist = savedHist ? savedHist.hist : [clone(model)];
 let hIdx = savedHist ? savedHist.idx : 0;
-if (fromLink) { saveLocal(model); saveHistory(hist, hIdx); }
 let prevTotal = null;
 
 // Pole w modelu po ścieżce "obstacle.center"
 const getPath = (o, p) => p.split('.').reduce((a, k) => a[k], o);
 const setPath = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
+
+// Zapis bieżącego stanu: ostatni projekt (start strony), historia „cofnij” i rekord na liście projektów
+let fullWarned = false;
+function persist({ touch = true } = {}) {
+  if (touch) fresh = false;
+  saveLocal(model); saveHistory(hist, hIdx); PJ.setCurrentId(projId);
+  const old = touch ? null : PJ.readProject(projId);
+  const ok = PJ.writeProject({ id: projId, updated: old ? old.updated : Date.now(), fresh, model, variants: variants.list });
+  if (!ok && !fullWarned) { fullWarned = true; toast('Pamięć przeglądarki jest pełna i zmiany się nie zapisują. Otwórz „Moje projekty”, zapisz kopię i usuń stare.', 9000); }
+  // w adresie był link do innej wersji: po zmianie odświeżenie strony ma wczytać bieżący projekt, nie stary link
+  if (touch && location.hash.startsWith('#p=')) window.history.replaceState(null, '', location.pathname);
+}
+function openProject(r) {
+  switching = true;
+  projId = r.id; fresh = r.fresh; model = normalize(r.model);
+  hist.splice(0, hist.length, clone(model)); hIdx = 0; prevTotal = null;
+  variants.list = r.variants;
+  switching = false;
+  persist({ touch: false });
+  render(); v3d.resetCamera(model);
+}
+// Nowy most: nietknięty szablon zastępujemy, a zaczęty projekt zostaje na liście
+function newProject(m, vars = [], isFresh = true) {
+  openProject({ id: fresh ? projId : PJ.newId(), fresh: isFresh, model: m, variants: vars });
+}
 
 function setModel(m, { commit = true, live = false } = {}) {
   model = normalize(m);
@@ -51,8 +83,7 @@ function setModel(m, { commit = true, live = false } = {}) {
     hist.push(clone(model));
     if (hist.length > 100) hist.shift();
     hIdx = hist.length - 1;
-    saveLocal(model);
-    saveHistory(hist, hIdx);
+    persist();
   }
   render(live);
 }
@@ -646,8 +677,8 @@ $('#useMyPrices').addEventListener('click', () => {
 $('#resetPrices').addEventListener('click', () => { const m = clone(model); m.prices = {}; setModel(m); toast('Przywrócono ceny domyślne.'); });
 
 // ---------- Historia ----------
-function undo() { if (hIdx > 0) { hIdx--; model = clone(hist[hIdx]); saveLocal(model); saveHistory(hist, hIdx); render(); } }
-function redo() { if (hIdx < hist.length - 1) { hIdx++; model = clone(hist[hIdx]); saveLocal(model); saveHistory(hist, hIdx); render(); } }
+function undo() { if (hIdx > 0) { hIdx--; model = clone(hist[hIdx]); persist(); render(); } }
+function redo() { if (hIdx < hist.length - 1) { hIdx++; model = clone(hist[hIdx]); persist(); render(); } }
 $('#btnUndo').addEventListener('click', undo);
 $('#btnRedo').addEventListener('click', redo);
 document.addEventListener('keydown', e => {
@@ -661,11 +692,10 @@ const dlg = $('#tplDialog');
 $('#tplList').innerHTML = TEMPLATES.map(t => `<button class="tpl" data-tpl="${t.id}"><svg class="tpl-thumb" data-thumb="${t.id}" aria-hidden="true"></svg><b>${t.title}</b><span>${t.desc}</span><em>${C.fmtPLN(C.costs(normalize(t.model)).total)}</em></button>`).join('');
 $$('[data-tpl]').forEach(b => b.addEventListener('click', () => {
   const t = TEMPLATES.find(x => x.id === b.dataset.tpl);
-  prevTotal = null; // nowy projekt — nie pokazuj "różnicy" względem poprzedniego
-  setModel(clone(t.model));
-  v3d.resetCamera(model);
+  const kept = !fresh && model.name;
+  newProject(clone(t.model));
   dlg.close();
-  toast(`Wczytano szablon: ${t.title}`);
+  toast(kept ? `Nowy projekt: ${t.title}. Poprzedni („${kept}”) czeka w „Moje projekty”.` : `Wczytano szablon: ${t.title}`, kept ? 4500 : 3200);
 }));
 // miniatury elewacji rysujemy dopiero po otwarciu okna (zamknięte okno nie ma wymiarów, a rysunek skaluje się do nich)
 let thumbsDone = false;
@@ -687,9 +717,15 @@ $('#fileIn').addEventListener('change', async e => {
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
+    if (data && data.quickmostBackup) {
+      const r = PJ.restoreBackup(data);
+      projects.show();
+      toast(`Z kopii dodano: ${r.added}, już były: ${r.skipped}${r.failed ? `, nie udało się: ${r.failed}` : ''}.`, 5000);
+      e.target.value = '';
+      return;
+    }
     const loaded = normalize(data && data.quickmost ? data.model : data);
-    if (data && Array.isArray(data.variants)) variants.list = data.variants;
-    prevTotal = null; setModel(loaded); v3d.resetCamera(model);
+    newProject(loaded, data && Array.isArray(data.variants) ? data.variants : [], false);
     toast(`Wczytano projekt${data && data.variants && data.variants.length ? ` i ${data.variants.length} wariant(y)` : ''}.`);
   } catch (err) { toast('To nie jest plik projektu QuickMost.'); }
   e.target.value = '';
@@ -813,8 +849,11 @@ function toast(msg, ms = 3200) {
 
 // Start: lokalizacja (Geoportal), warianty, podpowiedzi
 const site = setupSite({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); }, toast, onApplied: m => v3d.resetCamera(m) });
-setupTender({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt, openSiteAtPoint: site.openAtPoint });
-const variants = setupVariants({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast });
+// pierwszy odczyt przetargu zaczyna nowy projekt, poprawki w tym samym przetargu zmieniają bieżący
+setupTender({ getModel: () => model, setModel: m => { if (!model.tender) return newProject(m, [], false); prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, openSiteAt: site.openAt, openSiteAtPoint: site.openAtPoint });
+const variants = setupVariants({ getModel: () => model, setModel: m => { prevTotal = null; setModel(m); v3d.resetCamera(model); }, toast, onChange: () => { if (!switching) persist(); } });
+switching = false;
+const projects = PJ.setupProjects({ getId: () => projId, sync: () => persist({ touch: false }), open: openProject, create: m => { fresh = false; newProject(clone(m)); }, toast });
 setupOptimizer({
   getModel: () => model, toast,
   setModel: m => { setModel(m); v3d.resetCamera(model); },   // bez zerowania prevTotal: karta kosztu pokaże oszczędność
@@ -829,5 +868,9 @@ setupDocs({ getModel: () => model, setModel, toast, safeName });
 setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
 if (location.hash === '#szablony') openTemplates();
-render();
+if (fromLink) {
+  // ten sam projekt otwarty drugi raz z linku nie robi kopii na liście
+  const same = PJ.listProjects().find(r => PJ.sameModel(r.model, model));
+  if (same) openProject(same); else newProject(model);
+} else { persist({ touch: false }); render(); }
 window.__qm = { get model() { return model; }, setModel, ortho: orthoState, showField, reveal }; // do testów automatycznych

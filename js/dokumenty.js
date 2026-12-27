@@ -55,7 +55,7 @@ export const STAGES = [
 ];
 export const STATUS = ['do zrobienia', 'w toku', 'złożone', 'gotowe'];
 
-export const defaultDocs = () => ({ road: 'gminna', work: 'nowy', proc: 'auto', ctx: {}, status: {}, weeks: {}, start: '', maybe: false });
+export const defaultDocs = () => ({ road: 'gminna', work: 'nowy', proc: 'auto', ctx: {}, status: {}, weeks: {}, start: '', maybe: false, winter: true });
 export function cleanDocs(d) {
   d = d && typeof d === 'object' ? d : {};
   const out = defaultDocs();
@@ -64,6 +64,7 @@ export function cleanDocs(d) {
   if (Object.hasOwn(PROCS, d.proc) && d.proc !== 'brak') out.proc = d.proc;
   Object.keys(CTX).forEach(k => { if (d.ctx && d.ctx[k] === true) out.ctx[k] = true; });
   out.maybe = d.maybe === true;              // harmonogram: licz też pozycje „sprawdź, czy potrzebne”
+  out.winter = d.winter !== false;           // budowa: przerwa zimowa w robotach mokrych (js/budowa.js)
   const id = k => /^[a-z0-9-]{2,24}$/.test(k);
   Object.entries(d.status || {}).slice(0, 80).forEach(([k, v]) => { if (id(k) && [1, 2, 3].includes(v)) out.status[k] = v; });
   Object.entries(d.weeks || {}).slice(0, 80).forEach(([k, v]) => { const n = Number(v); if (id(k) && Number.isFinite(n)) out.weeks[k] = Math.min(104, Math.max(0, n)); });

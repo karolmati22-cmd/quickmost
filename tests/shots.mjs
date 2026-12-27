@@ -40,6 +40,12 @@ if (which === 'all' || which === 'docs') {
   await shot('docs_lista', '/app.html', 1440, 900, { act: open('lista') });
   await shot('docs_szczegoly', '/app.html', 1440, 900, { act: open('lista', det) });
   await shot('docs_czas', '/app.html', 1440, 900, { act: open('czas') });
+  await shot('docs_budowa', '/app.html', 1440, 900, { act: open('budowa') });
+  await shot('docs_390_budowa', '/app.html', 390, 844, { mobile: true, act: open('budowa', async p => { await p.evaluate(() => { document.querySelector('.dc-main').scrollIntoView(); }); }) });
+  const many = async p => { await fill(p); for (const id of ['kladka', 'przepust', 'wiadukt', 'estakada']) { await p.evaluate(i => document.querySelector(`[data-tpl="${i}"]`).click(), id); await p.waitForTimeout(150);
+    await p.evaluate(() => { const m = JSON.parse(JSON.stringify(window.__qm.model)); m.docs.status = { mapa: 3 }; window.__qm.setModel(m); }); } await p.waitForTimeout(3500); await p.evaluate(() => document.querySelector('#btnProjects').click()); await p.waitForTimeout(500); };
+  await shot('docs_projekty', '/app.html', 1440, 900, { act: many });
+  await shot('docs_390_projekty', '/app.html', 390, 844, { mobile: true, act: many });
   await shot('docs_sieci', '/app.html', 1440, 900, { act: open('sieci') });
   await shot('docs_app', '/app.html', 1440, 900, { act: async p => { await fill(p); await p.click('[data-itab="results"]'); await p.click('[data-rtab="fee"]'); await p.waitForTimeout(500); } });
   await shot('docs_app_plan', '/app.html', 1500, 900, { act: async p => { await fill(p); await p.click('[data-draw="plan"]'); await p.waitForTimeout(500); } });

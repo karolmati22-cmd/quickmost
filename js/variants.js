@@ -52,7 +52,7 @@ const ROWS = [
   ['Kontrole: błędy / uwagi', m => `<span class="${m.errs ? 'bad' : 'good'}">${m.errs}</span> / ${m.warns}`, 'errs', 'min'],
 ];
 
-export function setupVariants({ getModel, setModel, toast }) {
+export function setupVariants({ getModel, setModel, toast, onChange = () => {} }) {
   const dlg = $('#varDialog');
   let list = loadVariants();
 
@@ -74,19 +74,19 @@ export function setupVariants({ getModel, setModel, toast }) {
       setModel(clone(v.model)); dlg.close(); toast(`Wczytano wariant: ${v.name}`);
     }));
     dlg.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
-      list = list.filter(x => x.id !== b.dataset.del); saveVariants(list); render();
+      list = list.filter(x => x.id !== b.dataset.del); saveVariants(list); onChange(); render();
     }));
   }
 
-  $('#btnVariants').addEventListener('click', () => { list = loadVariants(); render(); dlg.showModal(); });
+  $('#btnVariants').addEventListener('click', () => { render(); dlg.showModal(); });
   $('#varSave').addEventListener('click', () => {
     const m = getModel();
     const name = ($('#varName').value || '').trim() || (m.type === 'przepust' ? `Wariant ${list.length + 1} (przepust ${C.costs(m).culvert.it.label})`
       : `Wariant ${list.length + 1} (${m.spans.length} przęsła, ${C.TYPES[m.type].label.split(' ')[0]})`);
     if (list.length >= 8) return toast('Maksymalnie 8 wariantów — usuń któryś.');
     list.push({ id: 'v' + Date.now().toString(36), name: name.slice(0, 60), model: clone(m), saved: new Date().toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) });
-    saveVariants(list); $('#varName').value = ''; render();
+    saveVariants(list); onChange(); $('#varName').value = ''; render();
     toast(`Zapisano wariant: ${name}`);
   });
-  return { get list() { return list; }, set list(v) { list = v.map(x => ({ ...x, model: normalize(x.model) })); saveVariants(list); } };
+  return { get list() { return list; }, set list(v) { list = v.map(x => ({ ...x, model: normalize(x.model) })); saveVariants(list); onChange(); } };
 }

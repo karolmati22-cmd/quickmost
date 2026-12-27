@@ -7,6 +7,7 @@ import { renderSection } from './section.js';
 import { costChartHTML } from './chart.js';
 import { siteMapUrls } from './site.js';
 import * as OT from './otoczenie.js';
+import { buildPlan } from './budowa.js';
 import { renderPlan } from './plan.js';
 import { culvertStatics } from './culvert.js';
 import { designFee, FEE_ACT, LEVELS } from './fee.js';
@@ -48,6 +49,7 @@ function docsSection(m) {
   <table class="r-tab r-docs" id="rDocs"><thead><tr><th>Dokument</th><th>Gdzie</th><th>Podstawa</th><th>Status</th></tr></thead><tbody>
     ${STAGES.map(([k, name]) => { const xs = list.filter(x => x.stage === k); return xs.length ? `<tr class="sumrow"><td colspan="4">${name}</td></tr>${xs.map(x => `<tr><td>${esc(x.title)}${x.need === 'tak' ? '' : ' (sprawdź)'}</td><td>${esc(x.where)}</td><td>${esc(x.basis)}</td><td>${STATUS[x.status]}</td></tr>`).join('')}` : ''; }).join('')}
   </tbody></table>
+  <p class="r-small" id="rBuild">${(W => `Budowa z wyborem wykonawcy: ok. ${fmt(W.total / 30.4, 0)} mies. Wydatki netto: ${W.years.map(y => `${y.year}: ${fmt(y.value, 0)} zł`).join(', ')} (szacunek z założonych wydajności).`)(buildPlan(m))}</p>
   <p class="r-small">Przepisy sprawdzone ${LAW_DATE}. „Sprawdź” — zależy od urzędu lub danych, których program nie zna. Zakres dla konkretnej sprawy potwierdza urząd.</p>`;
 }
 

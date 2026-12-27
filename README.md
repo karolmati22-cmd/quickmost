@@ -124,6 +124,12 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   ręcznie (z głębokością) porównywane z fundamentami i wykopem. Wykop: 1,0 m zapasu na pracę i skarpa 1:1 — założenie.
   Wynik na elewacji, rzucie, w DXF (warstwa QM_SIECI), w kontrolach i raporcie; „Przesuń podporę poza sieci”
   szuka najbliższego wolnego miejsca. Wymaganych odległości od sieci program nie podaje — określa je właściciel sieci.
+- **Budowa i kalendarz** (`js/budowa.js`, `js/kalendarz.js`): zakładka „Budowa” w oknie „Dokumenty” liczy czas robót z ilości
+  i założonych wydajności (`RATES`, bez źródła, każdą robotę można zmienić), z przerwą zimową 15.12–1.03, i rozkłada koszt netto
+  na lata. „Terminy do kalendarza” zapisuje zgody i roboty do pliku .ics z przypomnieniem tydzień wcześniej.
+- **Moje projekty** (`js/projekty.js`): każdy most ma własny zapis w przeglądarce (`quickmost.p.<id>`), z wariantami. Szablon,
+  plik, link i przetarg zaczynają nowy projekt zamiast nadpisywać otwarty (wyjątek: nietknięty szablon). Kopia wszystkich
+  projektów to jeden plik JSON, wczytuje się w menu „Pliki i eksport”.
 - **Profil terenu w osi mostu** (menu „Pliki i eksport” → CSV): co 1 m teren, niweleta, spód konstrukcji i prześwit,
   w m n.p.m. gdy teren jest z NMT (inaczej względnie) — do Excela albo Civil 3D.
 - **Rzut z góry** (`js/plan.js`): przełącznik „Elewacja / Rzut z góry” nad rysunkiem. Pomost z jezdnią, chodnikami

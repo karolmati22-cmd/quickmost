@@ -85,8 +85,8 @@ const t1 = await page.textContent('#dTotal');
 ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
 ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
 ok('landing: 8 kart szablonów (z przepustem, ramą i skrzynką)', (await page.locator('.tpl-card').count()) === 8);
-ok('landing: sekcja „Dla kogo” (8 kart) i przycisk „Zgłoś uwagę” do GitHub Issues',
-  (await page.locator('#dla-kogo .feat').count()) === 8 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
+ok('landing: sekcja „Dla kogo” (9 kart) i przycisk „Zgłoś uwagę” do GitHub Issues',
+  (await page.locator('#dla-kogo .feat').count()) === 9 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
 await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
 
 // ---------- Edytor ----------
@@ -426,8 +426,8 @@ await page.click('#btnVariants');
 await page.fill('#varName', 'Płytowy 10 m');
 await page.click('#varSave');
 await page.click('#varDialog form button');
-await page.click('#btnTemplates');
-await page.click('[data-tpl="gminny"]');
+// warianty należą do projektu, więc zmieniamy bieżący most, a nie wczytujemy szablonu
+await page.evaluate(async () => { const { TEMPLATES } = await import('./js/model.js'); window.__qm.setModel(JSON.parse(JSON.stringify(TEMPLATES.find(t => t.id === 'gminny').model))); });
 await page.waitForTimeout(500);
 await page.click('#btnVariants');
 await page.fill('#varName', 'Belkowy 12 m');
@@ -756,6 +756,12 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
   const tb = await page.textContent('.tl-head b');
   await page.locator('[data-weeks="pzt"]').fill('60'); await page.locator('[data-weeks="pzt"]').press('Tab');
   ok('harmonogram: dłuższy projekt przesuwa termin', (await page.textContent('.tl-head b')) !== tb, `${tb} -> ${await page.textContent('.tl-head b')}`);
+  await page.click('[data-dtab="budowa"]');
+  const bb = await page.textContent('.tl-head b');
+  await page.locator('[data-weeks="b-podpory"]').fill('80'); await page.locator('[data-weeks="b-podpory"]').press('Tab');
+  ok('budowa: dłuższe podpory przesuwają koniec, są wydatki w latach', (await page.textContent('.tl-head b')) !== bb && await page.locator('.yr > div').count() > 0, `${bb} -> ${await page.textContent('.tl-head b')}`);
+  const [ic] = await Promise.all([page.waitForEvent('download'), page.click('[data-exp="ics"]')]);
+  ok('kalendarz: plik .ics', ic.suggestedFilename() === 'Test_dokumentów_terminy.ics', ic.suggestedFilename());
   await page.click('[data-dtab="sieci"]');
   await page.locator('#netForm [name="x"]').fill('38.5');
   await page.locator('#netForm [name="kind"]').selectOption('gaz');
@@ -768,7 +774,33 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
   await page.evaluate(() => window.__qm_report());
   const rep = await page.textContent('#report');
   ok('raport: sekcje „Dokumenty i wnioski” i „Sieci”', rep.includes('Dokumenty i wnioski') && rep.includes('Sieci uzbrojenia terenu') && rep.includes('Pozwolenie konserwatora'));
-  for (const w of [1280, 1366, 1440, 1500, 1600, 1920]) {
+  // „Moje projekty”: szablon nie nadpisuje zaczętego mostu
+  {
+    const names = () => page.$$eval('#projList .pj b', bs => bs.map(b => b.textContent));
+    const cur = () => page.evaluate(() => window.__qm.model.name);
+    await page.click('#btnTemplates'); await page.click('[data-tpl="kladka"]'); await page.waitForTimeout(300);
+    const tplName = await cur();
+    await page.click('#btnProjects');
+    const n1 = await names();
+    ok('projekty: po wczytaniu szablonu stary most jest na liście', n1.includes('Test dokumentów') && n1.includes(tplName), JSON.stringify(n1));
+    await page.locator('#projList .pj', { hasText: 'Test dokumentów' }).first().locator('.pj-open').click(); await page.waitForTimeout(300);
+    ok('projekty: otwarcie przywraca most z sieciami i statusami', await cur() === 'Test dokumentów' && await page.evaluate(() => window.__qm.model.nets.length === 1 && window.__qm.model.docs.status.mapa === 3));
+    await page.reload(); await page.waitForTimeout(800);
+    ok('projekty: po odświeżeniu otwarty ten sam', await cur() === 'Test dokumentów');
+    await page.click('#btnProjects');
+    const [bk] = await Promise.all([page.waitForEvent('download'), page.click('[data-pj="backup"]')]), bkPath = await bk.path();
+    const n2 = (await names()).length, card = page.locator('#projList .pj.cur');
+    await card.locator('[data-pj="del"]').click();
+    ok('projekty: usunięcie otwartego otwiera inny', (await names()).length === n2 - 1 && await cur() !== 'Test dokumentów');
+    await page.click('[data-pj="undo"]');
+    ok('projekty: „Przywróć” cofa usunięcie', (await names()).length === n2);
+    await page.locator('#projList .pj', { hasText: 'Test dokumentów' }).first().locator('[data-pj="del"]').click();
+    await page.locator('#projDialog .pj-foot form button').click();
+    await page.setInputFiles('#fileIn', { name: 'kopia.json', mimeType: 'application/json', buffer: (await import('fs')).readFileSync(bkPath) }); await page.waitForTimeout(500);
+    ok('projekty: kopia zapasowa przywraca brakujący i nie dubluje reszty', (await names()).length === n2 && (await names()).includes('Test dokumentów'), JSON.stringify(await names()));
+    await page.locator('#projDialog .pj-foot form button').click();
+  }
+  for (const w of [1280, 1345, 1366, 1401, 1440, 1500, 1585, 1600, 1705, 1920]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.waitForTimeout(120);
     const r = await page.evaluate(() => { const b = document.querySelector('#btnReport').getBoundingClientRect(); return { right: b.right, h: document.querySelector('.topbar').offsetHeight, sw: document.documentElement.scrollWidth }; });

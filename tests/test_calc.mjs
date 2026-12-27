@@ -746,5 +746,24 @@ for (const t of TEMPLATES) {
   truthy('kontrole pokazują kolizję sieci; bez sieci nie ma wpisu', C.checks(m).some(c => c.level === 'warn' && /^Sieci w kolizji/.test(c.text)) && !C.checks(w([])).some(c => /^Sieci/.test(c.text)));
 }
 
+// 29) Harmonogram budowy, wydatki w latach i kalendarz (js/budowa.js, js/kalendarz.js)
+{
+  const B = await import('../js/budowa.js'), K = await import('../js/kalendarz.js');
+  const { normalize, TEMPLATES } = await import('../js/model.js');
+  const mk = (id, docs = {}) => normalize({ ...TEMPLATES.find(t => t.id === id).model, docs: { start: '2027-01-04', ...docs } });
+  TEMPLATES.forEach(t => { const m = mk(t.id), p = B.buildPlan(m); near(`budowa ${t.id}: suma lat = koszt netto`, p.years.reduce((a, y) => a + y.value, 0), C.costs(m).total, 1); });
+  const m = mk('estakada'), p = B.buildPlan(m), by = Object.fromEntries(p.rows.map(r => [r.id, r]));
+  truthy('budowa: robota nie zaczyna się przed końcem poprzednich', p.rows.every(r => r.after.every(a => !by[a] || r.s >= by[a].e)));
+  truthy('budowa: zimą nie ma robót mokrych', p.rows.filter(r => r.wet).every(r => r.active.every(x => !B.isWinter(new Date(p.start.getTime() + x * 864e5)))));
+  truthy('budowa: bez przerwy zimowej jest krócej', B.buildPlan(mk('estakada', { winter: false })).total < p.total);
+  const own = B.buildPlan(mk('estakada', { weeks: { 'b-plac': 12 } }));
+  truthy('budowa: własne tygodnie działają', own.rows.find(r => r.id === 'b-plac').weeks === 12 && own.total > p.total);
+  truthy('budowa: kolizja sieci dodaje przełożenie', B.buildPlan(normalize({ ...m, nets: [{ kind: 'gaz', x: m.spans[0] }] })).rows.some(r => r.id === 'b-sieci'));
+  const ics = K.calendarIcs(m), ln = ics.split('\r\n');
+  truthy('kalendarz: bloki zamknięte, wiersze do 75 bajtów, daty', (ics.match(/BEGIN:VEVENT/g) || []).length === (ics.match(/END:VEVENT/g) || []).length && ln.every(l => new TextEncoder().encode(l).length <= 75) && /DTSTART;VALUE=DATE:2027\d{4}/.test(ics) && !/undefined|NaN/.test(ics));
+  const uid = ln.filter(l => l.startsWith('UID:'));
+  truthy('kalendarz: identyfikatory się nie powtarzają', new Set(uid).size === uid.length, String(uid.length));
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

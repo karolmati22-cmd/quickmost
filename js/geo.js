@@ -55,7 +55,7 @@ async function getText(url) {
 }
 
 // Profil terenu wzdłuż mostu: [{s, h}] — h w m n.p.m. (NMT, siatka 1 m z lotniczego skanowania laserowego)
-export async function fetchProfile(a, b, { step = 1, ext = 15 } = {}) {
+export async function fetchProfile(a, b, { step = 1, ext = 15, retry = 2 } = {}) {
   const { L, pts } = sampleLine(a, b, step, ext);
   const out = [];
   for (let i = 0; i < pts.length; i += 250) {                 // usługa przyjmuje listę punktów — po 250
@@ -66,6 +66,8 @@ export async function fetchProfile(a, b, { step = 1, ext = 15 } = {}) {
     if (hs.length !== chunk.length || hs.some(h => !Number.isFinite(h))) throw new Error('NMT zwrócił niepełne dane — spróbuj ponownie.');
     chunk.forEach((p, k) => out.push({ s: p.s, h: hs[k] }));
   }
+  // usługa czasem oddaje chwilowo same zera także w Polsce — próbujemy jeszcze dwa razy
+  if (out.every(p => p.h === 0) && retry > 0) { await new Promise(r => setTimeout(r, 2500)); return fetchProfile(a, b, { step, ext, retry: retry - 1 }); }
   if (out.every(p => p.h === 0)) throw new Error('Brak danych wysokościowych — czy punkty leżą w Polsce?');
   return { L, profile: out };
 }

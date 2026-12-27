@@ -4,6 +4,7 @@ import * as C from './calc.js';
 import { culvertShape } from './culvert.js';
 import { blocksToRtf } from './opis.js';
 import { docList, docFacts, procedure, schedule, addDays, ACTS, LAW_DATE, PROCS, ROADS, WORKS, STAGES, STATUS } from './dokumenty.js';
+import { buildPlan } from './budowa.js';
 import { netKinds, NET_LEVELS, NET_OWNER, foundations } from './sieci.js';
 
 const f = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
@@ -125,6 +126,10 @@ export function checklistRtf(m) {
       B.push({ t: 'list', items: [x.why, `Gdzie: ${x.where}`, x.term && `Termin i ważność: ${x.term}`, x.attach.length && `Załączniki: ${x.attach.join('; ')}`, x.note, `Podstawa: ${x.basis}`].filter(Boolean) });
     });
   });
+  const W = buildPlan(m), dd = n => plDate(addDays(W.start, n));
+  B.push({ t: 'h', text: 'Harmonogram robót (szacunek)' }, { t: 'p', text: `Roboty z wyborem wykonawcy: ok. ${f(W.total / 30.4, 0)} mies., koniec ok. ${plDate(W.end)}${W.winter ? ', z przerwą zimową' : ''}. Czasy to założenia liczone z ilości robót.` },
+    { t: 'table', rows: [['Roboty', 'Tygodnie', 'Początek', 'Koniec'], ...W.rows.filter(r => r.e > r.s).map(r => [r.title, String(r.weeks), dd(r.s), dd(r.e)])] },
+    { t: 'h', text: 'Wydatki na roboty w latach (netto)' }, { t: 'table', rows: [['Rok', 'Kwota'], ...W.years.map(y => [String(y.year), `${f(y.value, 0)} zł`])] });
   B.push({ t: 'h', text: `Akty prawne (sprawdzone ${LAW_DATE})` }, { t: 'list', items: ACTS.map(([, n, p]) => `${n} — ${p}`) },
     { t: 'p', text: 'Lista pomocnicza do koncepcji. Zakres dla konkretnej sprawy potwierdza urząd.' });
   return blocksToRtf(B);

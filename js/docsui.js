@@ -4,6 +4,8 @@ import { round } from './calc.js';
 import * as D from './dokumenty.js';
 import * as N from './sieci.js';
 import * as P from './pisma.js';
+import { buildPlan, isWinter } from './budowa.js';
+import { calendarIcs } from './kalendarz.js';
 import { UTIL_KINDS } from './otoczenie.js';
 import { renderElevation } from './elevation.js';
 
@@ -80,14 +82,40 @@ export function setupDocs({ getModel, setModel, toast, safeName }) {
       <p class="hint">Lista pomaga zaplanować koncepcję. Zakres dla konkretnej sprawy potwierdza urząd.</p>`;
   }
 
+  // podziałka: co miesiąc, a przy długim harmonogramie co 2–3 miesiące
+  function monthTicks(start, T) {
+    const every = T > 900 ? 3 : T > 450 ? 2 : 1, ticks = [], t = new Date(start);
+    t.setDate(1); t.setMonth(t.getMonth() + 1);
+    for (; (t - start) / 864e5 < T; t.setMonth(t.getMonth() + every)) ticks.push([(t - start) / 864e5, t.toLocaleDateString('pl-PL', { month: 'short' }).replace('.', ''), t.getMonth() < every ? t.getFullYear() : '']);
+    return ticks;
+  }
+  const monthYear = d => d.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+
+  function buildHTML(m) {
+    const B = buildPlan(m), T = B.total;
+    if (!T) return '<p class="dc-empty">Wszystkie roboty mają wpisane 0 tygodni.</p>';
+    const pc = v => (v / T * 100).toFixed(2) + '%', ticks = monthTicks(B.start, T), all = Math.round((B.end - B.begin) / 864e5), cold = [];
+    if (B.winter) for (let i = 0, s = -1; i <= T; i++) { const w = i < T && isWinter(D.addDays(B.start, i)); if (w && s < 0) s = i; if (!w && s >= 0) { cold.push([s, i]); s = -1; } }
+    const top = Math.max(...B.years.map(y => y.value));
+    return `<div class="tl-head"><div><span>Razem do końca robót</span><b>ok. ${months(all)}</b><small>zgody ${B.permits ? months(B.permits) : 'gotowe'}, wykonawca i roboty ${months(T)}, koniec około ${monthYear(B.end)}</small></div></div>
+      <label class="chk tl-maybe"><input type="checkbox" data-winter${B.winter ? ' checked' : ''}> przerwa zimowa: bez betonu, izolacji i asfaltu od 15 grudnia do 1 marca</label>
+      <p class="tl-key"><span><i class="k-prep"></i>roboty</span><span><i class="k-crit"></i>opóźnia całość</span>${cold.length ? '<span><i class="k-cold"></i>zima</span>' : ''}</p>
+      <div class="tl build"><div class="tl-row tl-axis"><span></span><span></span><div class="tl-track">${ticks.map(([x, l, y]) => `<em style="left:${pc(x)}">${l}${y ? `<b>${y}</b>` : ''}</em>`).join('')}</div></div>
+        ${B.rows.map(r => `<div class="tl-row${r.crit ? ' crit' : ''}">
+          <span class="tl-n" title="${esc(r.title + (r.how ? ': ' + r.how : ''))}">${esc(r.title)}</span>
+          <label class="tl-w" title="${esc(r.how || 'Założenie')}"><input type="number" min="0" max="104" step="1" value="${r.weeks}" data-weeks="${r.id}" aria-label="Tygodnie: ${esc(r.title)}"${r.user ? ' class="custom"' : ''}> tyg.</label>
+          <div class="tl-track">${cold.map(([a, b]) => `<s style="left:${pc(a)};width:${pc(b - a)}"></s>`).join('')}${ticks.map(([x]) => `<u style="left:${pc(x)}"></u>`).join('')}
+            ${r.e > r.s ? `<i class="b-prep" style="left:${pc(r.s)};width:${pc(r.e - r.s)}" title="${D.addDays(B.start, r.s).toLocaleDateString('pl-PL')} – ${D.addDays(B.start, r.e).toLocaleDateString('pl-PL')}${r.paused ? `, w tym ${r.paused} dni przerwy zimowej` : ''}"></i>` : ''}</div></div>`).join('')}</div>
+      <h3>Ile pieniędzy w którym roku</h3>
+      <div class="yr">${B.years.map(y => `<div><b>${y.year}</b><span><i style="width:${(y.value / top * 100).toFixed(1)}%"></i></span><em>${Math.round(y.value).toLocaleString('pl-PL')} zł</em></div>`).join('')}</div>
+      <p class="hint">Koszt robót netto z rezerwą, rozłożony na dni trwania robót. Tygodnie liczą się z ilości betonu, stali i powierzchni przy założonych wydajnościach (dwie brygady przy podporach). Wpisz własne, jeśli znasz lepsze; puste pole przywraca wyliczone. Czekania na pozwolenie na użytkowanie tu nie ma.</p>`;
+  }
+
   function timeHTML(m, list) {
     const S = D.schedule(m, list), T = S.max;
     if (!T) return '<p class="dc-empty">Dla tego obiektu nie ma już na co czekać.</p>';
     const pc = v => (v / T * 100).toFixed(2) + '%';
-    // podziałka: co miesiąc, a przy długim harmonogramie co 2–3 miesiące
-    const every = T > 900 ? 3 : T > 450 ? 2 : 1, ticks = [];
-    const t = new Date(S.start); t.setDate(1); t.setMonth(t.getMonth() + 1);
-    for (; (t - S.start) / 864e5 < T; t.setMonth(t.getMonth() + every)) ticks.push([(t - S.start) / 864e5, t.toLocaleDateString('pl-PL', { month: 'short' }).replace('.', ''), t.getMonth() < every ? t.getFullYear() : '']);
+    const ticks = monthTicks(S.start, T);
     const end = D.addDays(S.start, S.total), rows = [...S.rows].sort((a, b) => a.s - b.s || a.e - b.e);
     return `<div class="tl-head"><div><span>Do zgody na budowę</span><b>${S.total ? `ok. ${months(S.total)}` : 'gotowe'}</b><small>koniec około ${end.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })}</small></div>
         <label class="f">Start prac<input type="date" data-start value="${esc((m.docs && m.docs.start) || '')}"></label></div>
@@ -137,7 +165,7 @@ export function setupDocs({ getModel, setModel, toast, safeName }) {
     dlg.querySelectorAll('[data-dtab]').forEach(b => { const on = b.dataset.dtab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
     dlg.dataset.tab = tab;
     $('.dc-side').innerHTML = sideHTML(m);
-    main.innerHTML = tab === 'lista' ? listHTML(m, list) : tab === 'czas' ? timeHTML(m, list) : netsHTML(m);
+    main.innerHTML = tab === 'lista' ? listHTML(m, list) : tab === 'czas' ? timeHTML(m, list) : tab === 'budowa' ? buildHTML(m) : netsHTML(m);
     main.scrollTop = top;
     if (tab === 'sieci') renderElevation($('#netsElev'), m, null, { showMoments: false, interactive: false, dig: true });
   }
@@ -150,6 +178,7 @@ export function setupDocs({ getModel, setModel, toast, safeName }) {
     else if (v.st) change(m => { m.docs.status[v.st] = Number(t.value); });
     else if (v.weeks) change(m => { if (t.value === '') delete m.docs.weeks[v.weeks]; else m.docs.weeks[v.weeks] = Number(t.value); });
     else if ('maybe' in v) change(m => { m.docs.maybe = t.checked; });
+    else if ('winter' in v) change(m => { m.docs.winter = t.checked; });
     else if ('start' in v) change(m => { m.docs.start = t.value; });
     else if (t.form && t.form.id === 'netForm') netForm[t.name] = t.type === 'checkbox' ? t.checked : t.value;
   });
@@ -179,6 +208,7 @@ export function setupDocs({ getModel, setModel, toast, safeName }) {
       toast(`Podpora P${Number(v.shift) + 1} przesunięta o ${fmt(Math.abs(r.dx))} m w ${r.dx > 0 ? 'prawo' : 'lewo'}. Cofniesz to przyciskiem „Cofnij”.`, 5000);
     } else if (v.exp === 'word') { download(`${safeName()}_dokumenty.rtf`, P.checklistRtf(m), 'application/rtf'); toast('Zapisano listę dokumentów (Word).'); }
     else if (v.exp === 'csv') { download(`${safeName()}_dokumenty.csv`, P.checklistCsv(m), 'text/csv'); toast('Zapisano listę dokumentów (Excel).'); }
+    else if (v.exp === 'ics') { download(`${safeName()}_terminy.ics`, calendarIcs(m), 'text/calendar'); toast('Zapisano terminy zgód i robót. Otwórz plik, a kalendarz doda je z przypomnieniem tydzień wcześniej.', 5000); }
     else if (v.exp === 'pakiet') { download(`${safeName()}_pakiet_pism.rtf`, P.packageRtf(m), 'application/rtf'); toast('Zapisano wszystkie projekty pism w jednym pliku.', 4500); }
   });
 

@@ -22,6 +22,7 @@
 <body class="app">
 <header class="topbar">
   <a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="26" height="26"> QuickMost</a>
+  <button id="btnProjects" class="tb-btn icon" data-open-projects title="Moje projekty" aria-label="Moje projekty"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 4.25a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/></svg></button>
   <input id="projName" class="projname" aria-label="Nazwa projektu">
   <nav class="tb-group tb-start" aria-label="Początek projektu">
     <button id="btnTemplates" class="tb-btn" title="Gotowe mosty do wczytania"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Szablony</button>
@@ -49,8 +50,9 @@
 
 <div id="fileMenu" class="menu" popover role="menu" aria-label="Pliki i eksport">
   <div class="menu-h">Projekt</div>
+  <button class="menu-i" role="menuitem" data-open-projects>Moje projekty</button>
   <button id="btnSave" class="menu-i" role="menuitem">Zapisz plik projektu <small>JSON</small></button>
-  <label class="menu-i" role="menuitem">Wczytaj plik projektu <small>JSON</small><input id="fileIn" type="file" accept=".json,application/json" hidden></label>
+  <label class="menu-i" role="menuitem">Wczytaj projekt lub kopię <small>JSON</small><input id="fileIn" type="file" accept=".json,application/json" hidden></label>
   <div class="menu-h">Eksport</div>
   <button id="btnCsv" class="menu-i" role="menuitem">Kosztorys z zestawieniem <small>CSV</small></button>
   <button id="btnProfile" class="menu-i bridge-only" role="menuitem" title="Co 1 m: teren (NMT), niweleta, spód konstrukcji i prześwit — do Excela albo Civil 3D">Profil terenu w osi mostu <small>CSV</small></button>
@@ -297,6 +299,15 @@
   <form method="dialog"><button class="btn">Zamknij</button></form>
 </dialog>
 
+<dialog id="projDialog" class="dialog wide" aria-labelledby="projH">
+  <div class="pj-head"><div><h2 id="projH">Moje projekty</h2><p id="projCount"></p></div>
+    <button type="button" class="btn primary" data-pj="new">Nowy projekt</button></div>
+  <p id="projUndo" class="pj-undo" role="status"></p>
+  <div id="projList" class="pj-list"></div>
+  <p class="hint">Projekty są tylko w tej przeglądarce. Wyczyszczenie danych przeglądarki je usunie, więc co jakiś czas zapisz kopię.</p>
+  <div class="pj-foot"><button type="button" class="btn" data-pj="backup">Zapisz kopię wszystkich</button><form method="dialog"><button class="btn">Zamknij</button></form></div>
+</dialog>
+
 <dialog id="tourDialog" class="dialog">
   <h2>Jak zacząć z QuickMost</h2>
   <ol class="tour-steps"></ol>
@@ -308,7 +319,7 @@
   <header class="dc-head">
     <div><h2 id="docsH">Dokumenty i wnioski <span class="help" data-help="docs" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2><p id="docsProg"></p><div class="dc-bar"><i id="docsBar"></i></div></div>
     <div class="dc-tabs" role="tablist" aria-label="Widok dokumentów">
-      <button type="button" role="tab" data-dtab="lista">Lista</button><button type="button" role="tab" data-dtab="czas">Harmonogram</button><button type="button" role="tab" data-dtab="sieci">Sieci</button>
+      <button type="button" role="tab" data-dtab="lista">Lista</button><button type="button" role="tab" data-dtab="czas">Zgody</button><button type="button" role="tab" data-dtab="budowa">Budowa</button><button type="button" role="tab" data-dtab="sieci">Sieci</button>
     </div>
   </header>
   <div class="dc-body"><aside class="dc-side" aria-label="Dane do listy"></aside><div class="dc-main" tabindex="-1"></div></div>
@@ -316,6 +327,7 @@
     <button type="button" class="btn" data-exp="pakiet">Wszystkie pisma (Word)</button>
     <button type="button" class="btn" data-exp="word">Lista (Word)</button>
     <button type="button" class="btn" data-exp="csv">Lista (Excel)</button>
+    <button type="button" class="btn" data-exp="ics" title="Plik .ics: Google Calendar, Outlook, telefon">Terminy do kalendarza</button>
     <form method="dialog"><button class="btn primary">Zamknij</button></form>
   </footer>
 </dialog>
@@ -326,7 +338,7 @@
     <input id="varName" placeholder="Nazwa wariantu, np. „3 przęsła, belki strunobetonowe”" maxlength="60" aria-label="Nazwa wariantu">
     <button id="varSave" class="btn primary">Zapisz bieżący jako wariant</button>
   </div>
-  <p id="varEmpty" class="hint">Nie masz jeszcze zapisanych wariantów. Zapisz bieżący most, zmień go (np. typ albo liczbę przęseł) i zapisz znowu — tabela pokaże je obok siebie. Zielone pole = najlepsza wartość w wierszu.
+  <p id="varEmpty" class="hint">Nie masz jeszcze zapisanych wariantów. Zapisz bieżący most, zmień go (np. typ albo liczbę przęseł) i zapisz znowu — tabela pokaże je obok siebie. Zielone pole = najlepsza wartość w wierszu. Warianty należą do otwartego projektu.
     <span class="bridge-only">Nie wiesz, od czego zacząć? <button type="button" class="btn small" id="varToOpt">Znajdź tańszy układ przęseł</button> — propozycje dodasz tu jednym kliknięciem.</span></p>
   <div class="var-wrap"><table id="varTable" class="var-table"></table></div>
   <div class="site-actions end"><form method="dialog"><button class="btn">Zamknij</button></form></div>

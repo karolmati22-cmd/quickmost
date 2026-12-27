@@ -416,16 +416,17 @@ body.bed-erod-on .bed-fixed { display: none; }
 @media (max-width: 1700px) {
   .topbar { flex-wrap: nowrap; }
   .seg-b, .btn.primary { white-space: nowrap; }
-  .projname { width: 150px; }
+  .projname { width: 120px; }
 }
 @media (max-width: 1580px) {
   .brand { font-size: 0; gap: 0; }
   #btnShare { font-size: 0; gap: 0; padding: 6px 7px; }
+  .projname { width: 150px; }
   .seg-b { padding: 5px 8px; }
   .tb-btn { padding: 6px 7px; }
 }
-@media (max-width: 1400px) { .topbar { gap: 7px; } .projname { width: 112px; } }
-@media (max-width: 1340px) {
+@media (max-width: 1425px) { .topbar { gap: 7px; } .projname { width: 112px; } }
+@media (max-width: 1365px) {
   .tb-btn:not(#btnFile) { font-size: 0; gap: 0; padding: 6px 7px; }
   .projname { width: 130px; }
 }
@@ -967,4 +968,35 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
   .nets-tab thead { display: none; }
   .nets-tab tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .nets-tab td { display: block; border: 0; padding: 2px 0; }
+}
+
+/* ---------- Budowa (zakładka) i „Moje projekty” ---------- */
+.tl.build .crit .b-prep { background: var(--accent); }
+.k-cold { background: #dcebf7; }
+.tl-track s { position: absolute; top: 0; bottom: 0; background: #e6f0f8; }
+.yr { display: grid; gap: 6px; max-width: 620px; margin-bottom: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.yr > div { display: grid; grid-template-columns: 44px minmax(0, 1fr) 118px; align-items: center; gap: 10px; }
+.yr b { color: var(--navy); }
+.yr span { height: 12px; border-radius: 3px; background: #edf0f3; overflow: hidden; }
+.yr i { display: block; height: 100%; background: var(--navy); }
+.yr em { font-style: normal; font-weight: 600; text-align: right; }
+.pj-head, .pj-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pj-head h2 { margin: 0; }
+.pj-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.pj-foot form { margin: 0; }
+.pj-undo { margin: 10px 0 0; font-size: 13px; }
+.pj-undo:empty { display: none; }
+.pj-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 14px 0; }
+.pj { border: 1px solid var(--line); border-radius: 12px; background: #fff; display: flex; flex-direction: column; overflow: hidden; }
+.pj:hover { border-color: var(--accent); }
+.pj.cur { border-color: var(--accent); background: #fffaf5; }
+.pj-open { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 12px 12px 8px; cursor: pointer; display: grid; gap: 3px; flex: 1; align-content: start; }
+.pj-open b { color: var(--navy); overflow-wrap: anywhere; }
+.pj-open span, .pj-open small, .pj footer small { font-size: 12.5px; color: var(--muted); }
+.pj-open em { font-style: normal; font-weight: 600; font-size: 14px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.pj footer { display: flex; align-items: center; gap: 2px; padding: 4px 6px 6px 12px; border-top: 1px solid #edf0f3; }
+.pj footer small { margin-right: auto; }
+@media (max-width: 560px) {
+  .dc-tabs button { flex: 1; padding: 7px 6px; }
+  .pj-list { grid-template-columns: 1fr; }
 }
