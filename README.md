@@ -111,6 +111,19 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   z przeznaczeniem innym niż komunikacyjne), wiersze w raporcie PDF (z warstwą sieci na mapie) i akapity w opisie technicznym.
   Na mapie lokalizacji w rogu: warstwy „Uzbrojenie terenu (sieci)” i „Plany miejscowe (MPZP)”. Nie wszystkie powiaty
   udostępniają GESUT (np. tucholski — wtedy komunikat „brak danych”); dane orientacyjne, rozstrzyga mapa do celów projektowych.
+- **Dokumenty i wnioski** (`js/dokumenty.js`, `js/docsui.js`, `js/pisma.js`, grudzień 2026): przycisk „Dokumenty” u góry.
+  Z rodzaju drogi, rodzaju robót i okoliczności (rzeka, zabytek, drzewa, kolej…) powstaje lista zgód, wniosków
+  i opracowań: gdzie, z czym, termin, podstawa prawna, status. Tryb (ZRID / pozwolenie na budowę / zgłoszenie)
+  program proponuje sam, można go zmienić. Zakładka „Harmonogram” liczy czas do zgody na budowę; terminy ustawowe są
+  z przepisów, czasy przygotowania to założenia do edycji. Pisma i szkic karty informacyjnej (KIP) pobierają się
+  jako RTF do Worda, lista jako RTF albo CSV. Czego program nie wie, zostaje w nawiasie „do uzupełnienia”.
+  Stan prawny sprawdzony 27.12.2026 w tekstach z api.sejm.gov.pl — wykaz aktów: `ACTS` w `js/dokumenty.js`.
+  Nie otwierano: Prawa geologicznego i górniczego, ustawy o transporcie kolejowym, Prawa energetycznego, KPA i opłat.
+  Czy przebudowa mostu wymaga pozwolenia i czy potrzebna jest decyzja środowiskowa, rozstrzyga urząd.
+- **Sieci i kolizje** (`js/sieci.js`, `js/netdraw.js`): sieci z GESUT (położenie przybliżone, bez głębokości) i wpisane
+  ręcznie (z głębokością) porównywane z fundamentami i wykopem. Wykop: 1,0 m zapasu na pracę i skarpa 1:1 — założenie.
+  Wynik na elewacji, rzucie, w DXF (warstwa QM_SIECI), w kontrolach i raporcie; „Przesuń podporę poza sieci”
+  szuka najbliższego wolnego miejsca. Wymaganych odległości od sieci program nie podaje — określa je właściciel sieci.
 - **Profil terenu w osi mostu** (menu „Pliki i eksport” → CSV): co 1 m teren, niweleta, spód konstrukcji i prześwit,
   w m n.p.m. gdy teren jest z NMT (inaczej względnie) — do Excela albo Civil 3D.
 - **Rzut z góry** (`js/plan.js`): przełącznik „Elewacja / Rzut z góry” nad rysunkiem. Pomost z jezdnią, chodnikami
@@ -323,6 +336,8 @@ rynkowe.** Wskaźniki zbrojenia i przekroje belek też są uproszczone — to na
 - `js/elevation.js`, `js/section.js`, `js/view3d.js` — rysunki i 3D.
 - `js/culvert.js` (katalog przepustów Z1, dobór, ilości, kontrole), `js/culvertdraw.js` (rysunki i DXF przepustu),
 - `js/hydro.js` (hydraulika przepustu), `js/bridgehydro.js` (hydraulika mostu) — obie wg WR-M-12.
+- `js/dokumenty.js` (reguły: jakie dokumenty, terminy, podstawy), `js/docsui.js` (okno „Dokumenty”), `js/pisma.js` (pisma i listy),
+- `js/sieci.js` (kolizje sieci z fundamentami), `js/netdraw.js` (sieci na rysunkach).
 - `js/optimize.js` — „Znajdź tańszy układ przęseł” (przegląd typów i podziałów przęseł).
 - `js/model.js` — szablony, zapis, link.
 - `vendor/three/` — lokalna kopia Three.js r170 (licencja MIT).

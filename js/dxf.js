@@ -4,9 +4,10 @@
 import { geometry, round, CAP_W, SURFACING, steelDims, boxDims, abutmentShape, pierShape, joints } from './calc.js';
 import { bands } from './section.js';
 import { culvertDXF } from './culvertdraw.js';
+import { netList } from './sieci.js';
 
 // warstwy: nazwa -> kolor AutoCAD (ACI)
-const LAYERS = { QM_KONSTR: 7, QM_TEREN: 34, QM_PRZESZKODA: 5, QM_WYMIARY: 1, QM_OPIS: 3 };
+const LAYERS = { QM_KONSTR: 7, QM_TEREN: 34, QM_PRZESZKODA: 5, QM_WYMIARY: 1, QM_OPIS: 3, QM_SIECI: 6 };
 
 // Polskie litery w tekście DXF zapisujemy jako \U+XXXX (AutoCAD to rozumie niezależnie od strony kodowej)
 const enc = s => String(s).replace(/[^\x20-\x7e]/g, c => '\\U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'));
@@ -44,6 +45,12 @@ export function bridgeDXF(m) {
     head.push('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
     return [...head, ...out, '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n';
   };
+  // sieci uzbrojenia: krzyżyk w miejscu przewodu (głębokość nieznana -> 1,2 m) i opis
+  netList(m).forEach(e => {
+    const y = g.groundAt(e.x) + (e.over ? 6 : -(e.depth == null ? 1.2 : e.depth)), r = 0.2;
+    line('QM_SIECI', e.x - r, y - r, e.x + r, y + r); line('QM_SIECI', e.x - r, y + r, e.x + r, y - r);
+    text('QM_SIECI', e.x + 0.4, y, 0.3, `${e.label}${e.src === 'gesut' ? ' (GESUT, ok.)' : ''}${e.name ? ` ${e.name}` : ''}${!e.over && e.depth == null ? ', gl. nieznana' : ''}`);
+  });
   // przepust: własny rysunek (widok na wlot + przekrój podłużny)
   if (m.type === 'przepust') { culvertDXF({ line, poly, rect, text, dimH }, m); return finish(); }
 

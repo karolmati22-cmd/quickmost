@@ -6,6 +6,7 @@ import { metresPerPx } from './elevation.js';
 import { to3857 } from './site.js';
 import { ROAD_W } from './osm.js';
 import { renderCulvertPlan } from './culvertdraw.js';
+import { drawNetsPlan } from './netdraw.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -125,6 +126,7 @@ export function renderPlan(svg, m) {
   });
   // oś mostu
   line(pt(-margin * 0.6, 0), pt(g.L + margin * 0.6, 0), 'plan-axis');
+  drawNetsPlan(svg, m, { pt, u, half: B2 + Math.max(4, margin * 0.3), xMin: -margin, xMax: g.L + margin });
   // wymiary przęseł wzdłuż lewej krawędzi
   g.spans.forEach((s, i) => {
     const a = g.supports[i], b = g.supports[i + 1];

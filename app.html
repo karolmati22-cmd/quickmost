@@ -27,6 +27,7 @@
     <button id="btnTemplates" class="tb-btn" title="Gotowe mosty do wczytania"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Szablony</button>
     <button id="btnTender" class="tb-btn" title="Utwórz most z dokumentów przetargu (OPZ, SWZ, PFU)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.75h5.5L12.5 4.75v9.5h-8.5z"/><path d="M9.25 1.75v3.25h3.25M6.5 8.5h4M6.5 11h4"/></svg>Przetarg</button>
     <button id="btnSite" class="tb-btn" title="Teren i działki z Geoportalu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.75-4.4 4.75-8a4.75 4.75 0 0 0-9.5 0c0 3.6 4.75 8 4.75 8z"/><circle cx="8" cy="6.5" r="1.75"/></svg>Lokalizacja</button>
+    <button id="btnDocs" class="tb-btn" data-open-docs="lista" title="Jakie dokumenty i wnioski są potrzebne, gdzie je złożyć i ile to trwa"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.25h10v11.5H3z"/><path d="m5.25 6 1 1 1.75-2M5.25 10.25l1 1L8 9.25M9.75 6.25h1.5M9.75 10.5h1.5"/></svg>Dokumenty</button>
     <button id="btnVariants" class="tb-btn" title="Zapisz i porównaj warianty"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h4.5v9h-4.5zM9 3.5h4.5v9H9z"/></svg>Warianty</button>
   </nav>
   <div class="tb-group tb-hist">
@@ -56,6 +57,7 @@
   <button id="btnDxf" class="menu-i" role="menuitem" title="Elewacja i przekrój do AutoCAD-a (metry, 1:1)">Rysunki do AutoCAD-a <small>DXF</small></button>
   <button id="btnKreator" class="menu-i" role="menuitem" title="Skrypt dla nakładki Kreator Mostów: przekrój, podłużny, filar, przepust z kart WR-M-21-1">Skrypt do nakładki Kreator Mostów <small>LSP</small></button>
   <button id="btnOpis" class="menu-i" role="menuitem" title="Opis techniczny koncepcji z modelu — otwórz w Wordzie i edytuj">Opis techniczny <small>Word (RTF)</small></button>
+  <button id="btnDocsWord" class="menu-i" role="menuitem" title="Lista dokumentów, wniosków i terminów dla tego obiektu">Lista dokumentów i wniosków <small>Word (RTF)</small></button>
   <button id="btnPng" class="menu-i" role="menuitem">Obraz modelu 3D <small>PNG</small></button>
   <button id="btnSheet" class="menu-i" role="menuitem" title="Jedna strona A3 poziomo: rysunki w skali, 3D, dane, koszt, uwagi i tabliczka">Arkusz koncepcji <small>PDF A3</small></button>
 </div>
@@ -196,6 +198,11 @@
             <label class="f water-manual">Rzędna wody<span class="inp" data-u="m n.p.m."><input type="number" step="0.01" data-key="water.manual"></span></label>
           </div>
         </div>
+        <div class="nets-box">
+          <h3>Sieci uzbrojenia terenu <span class="help" data-help="nets" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
+          <p id="netsInfo" class="hint"></p>
+          <button type="button" class="btn small" data-open-docs="sieci">Sieci i kolizje</button>
+        </div>
       </section>
 
       <section class="ptab river-only" data-ptab-pane="woda" role="tabpanel">
@@ -257,6 +264,7 @@
       </section>
 
       <section class="rpane" data-rpane="fee" role="tabpanel">
+      <div id="docsCard"></div>
       <h3>Wycena projektu (dokumentacji) <span class="help" data-help="fee" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h3>
       <div id="fee" class="fee"></div>
       </section>
@@ -294,6 +302,22 @@
   <ol class="tour-steps"></ol>
   <p class="hint">Ten opis otworzysz ponownie przyciskiem „?” u góry. Przy każdym pojęciu jest też mały znaczek „?” z wyjaśnieniem.</p>
   <form method="dialog" class="site-actions end"><button class="btn primary">Zaczynam</button></form>
+</dialog>
+
+<dialog id="docsDialog" class="dialog docs" aria-labelledby="docsH">
+  <header class="dc-head">
+    <div><h2 id="docsH">Dokumenty i wnioski <span class="help" data-help="docs" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span></h2><p id="docsProg"></p><div class="dc-bar"><i id="docsBar"></i></div></div>
+    <div class="dc-tabs" role="tablist" aria-label="Widok dokumentów">
+      <button type="button" role="tab" data-dtab="lista">Lista</button><button type="button" role="tab" data-dtab="czas">Harmonogram</button><button type="button" role="tab" data-dtab="sieci">Sieci</button>
+    </div>
+  </header>
+  <div class="dc-body"><aside class="dc-side" aria-label="Dane do listy"></aside><div class="dc-main" tabindex="-1"></div></div>
+  <footer class="dc-foot">
+    <button type="button" class="btn" data-exp="pakiet">Wszystkie pisma (Word)</button>
+    <button type="button" class="btn" data-exp="word">Lista (Word)</button>
+    <button type="button" class="btn" data-exp="csv">Lista (Excel)</button>
+    <form method="dialog"><button class="btn primary">Zamknij</button></form>
+  </footer>
 </dialog>
 
 <dialog id="varDialog" class="dialog wide">

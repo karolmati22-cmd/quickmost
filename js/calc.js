@@ -9,6 +9,7 @@ import { bearingSchedule, bearingChecks } from './bearings.js';
 import { barrierChecks } from './barriers.js';
 import { accessChecks } from './access.js';
 import { siteChecks } from './otoczenie.js';
+import { netChecks } from './sieci.js';
 
 // Hydraulika mostu wg WR-M-12 (null, gdy nie rzeka albo brak Q0,5%)
 export function bridgeHydro(m, g = geometry(m)) {
@@ -993,7 +994,7 @@ export function envelope(m) {
 // level: 'ok' | 'warn' | 'err'. To są REGUŁY KCIUKA do wczesnej koncepcji, nie sprawdzenie normowe.
 export function checks(m) {
   const g = geometry(m);
-  if (m.type === 'przepust') return [...culvertChecks(m, g), ...siteChecks(m)];
+  if (m.type === 'przepust') return [...culvertChecks(m, g), ...siteChecks(m), ...netChecks(m, g)];
   const out = [];
   const add = (level, text) => out.push({ level, text });
   const fmt = v => round(v, 2).toString().replace('.', ',');
@@ -1131,6 +1132,7 @@ export function checks(m) {
   bearingChecks(m, g, bearings(m, g)).forEach(c => out.push(c));   // łożyska wg WR-M-71 rozdz. 4 (js/bearings.js)
   barrierChecks(m, g, g.L + 2 * abutmentShape(g, 1).deckEnd).forEach(c => out.push(c));   // bariery wg WR-M-71 12.2 (js/barriers.js)
   accessChecks(m, g).forEach(c => out.push(c));   // schody i chodnik dla obsługi (js/access.js)
+  netChecks(m, g).forEach(c => out.push(c));      // kolizje sieci z fundamentami i wykopami (js/sieci.js)
   siteChecks(m).forEach(c => out.push(c));        // uzbrojenie terenu i plan miejscowy z Geoportalu (js/otoczenie.js)
   if (!g.isFoot) {
     const d = deckDrainage(g);

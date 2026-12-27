@@ -4,6 +4,7 @@
 import { geometry, round } from './calc.js';
 import { culvertShape, culvertSection, CULVERT_ASSUMED as A } from './culvert.js';
 import { metresPerPx } from './elevation.js';
+import { drawNetsElevation, drawNetsPlan } from './netdraw.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -64,7 +65,7 @@ export function culvertLong(m) {
 }
 
 // ---------- SVG: widok na wlot ----------
-export function renderCulvertElevation(svg, m, { interactive = true } = {}) {
+export function renderCulvertElevation(svg, m, { interactive = true, dig = false } = {}) {
   const F = culvertFront(m), { g, s, it, xc } = F;
   svg.innerHTML = '';
   const half = Math.max(9, F.hwW / 2 + 6);
@@ -102,6 +103,7 @@ export function renderCulvertElevation(svg, m, { interactive = true } = {}) {
   F.foots.forEach(f => path(f, 'hidden-line'));
   if (F.bed) path(F.bed, 'hidden-line');
   path(F.head, 'hidden-line');
+  drawNetsElevation(world, m, { Y, u, groundAt: g.groundAt, xMin: x0, xMax: x0 + w, yTop: Y(yTop), dig });
   // jezdnia na nasypie
   path([[x0, s.deck], [x0 + w, s.deck], [x0 + w, s.deck - 0.1], [x0, s.deck - 0.1]].map(([x, y]) => [x, y - s.deck + g.levelAt(x)]), 'asphalt');
 
@@ -200,6 +202,7 @@ export function renderCulvertPlan(svg, m) {
   R(xc - s.Bz / 2, -P.L2, xc + s.Bz / 2, P.L2, 'plan-pier');             // przepust pod nasypem (przerywany)
   [-1, 1].forEach(k => R(xc - F.hwW / 2, k * P.L2, xc + F.hwW / 2, k * (P.L2 + P.t), 'plan-abut'));   // głowice
   el('line', { x1: xc - halfX, y1: 0, x2: xc + halfX, y2: 0, class: 'plan-axis' }, svg);
+  drawNetsPlan(svg, m, { pt: (x, z) => [x, z], u, half: Math.min(halfZ - 1, P.L2 + 3), xMin: xc - halfX, xMax: xc + halfX });
   txt(xc + F.hwW / 2 + 1, -P.L2 - 0.6, `przepust ${it.label}, L = ${fmt(s.Lp)} m`, 'lbl small plan-t');
   txt(xc - halfX + u * 10, halfZ - u * 10, m.site ? 'rzut schematyczny (bez mapy) — przepust w osi cieku' : 'rzut schematyczny', 'lbl small plan-t');
 }

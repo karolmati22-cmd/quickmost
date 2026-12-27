@@ -85,8 +85,8 @@ const t1 = await page.textContent('#dTotal');
 ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
 ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
 ok('landing: 8 kart szablonów (z przepustem, ramą i skrzynką)', (await page.locator('.tpl-card').count()) === 8);
-ok('landing: sekcja „Dla kogo” (6 kart) i przycisk „Zgłoś uwagę” do GitHub Issues',
-  (await page.locator('#dla-kogo .feat').count()) === 6 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
+ok('landing: sekcja „Dla kogo” (8 kart) i przycisk „Zgłoś uwagę” do GitHub Issues',
+  (await page.locator('#dla-kogo .feat').count()) === 8 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
 await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
 
 // ---------- Edytor ----------
@@ -274,7 +274,7 @@ await page.emulateMedia({ media: 'screen' });
 const pdfBytes = (await import('fs')).readFileSync(OUT + 'raport.pdf');
 const pages = (pdfBytes.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
 ok('raport PDF: powstał', pdfBytes.length > 20000, `${Math.round(pdfBytes.length / 1024)} kB, ${pages} str.`);
-ok('raport PDF: 2–4 strony', pages >= 2 && pages <= 4);
+ok('raport PDF: 2–5 stron (z listą dokumentów)', pages >= 2 && pages <= 5);
 
 // spadek podłużny: pole formularza i uchwyt lewego końca niwelety
 await page.fill('[data-key="grade"]', '3');
@@ -494,7 +494,11 @@ if (geoOk) {
     ch: [...document.querySelectorAll('#checks li')].map(l => l.textContent).filter(t => /^Uzbrojenie terenu|^MPZP/.test(t)) }));
   ok('geoportal: uzbrojenie terenu sprawdzone w osi (KIUT) i plan miejscowy (KIMPZP)', env.u && env.u.points > 20 && env.u.failed < env.u.points / 2 && env.p && 'found' in env.p,
     JSON.stringify({ kinds: env.u && Object.keys(env.u.kinds), pts: env.u && env.u.points, failed: env.u && env.u.failed, empty: env.u && env.u.empty, plan: env.p }));
-  ok('kontrole: wpis o uzbrojeniu i o planie miejscowym', env.ch.length === 2, JSON.stringify(env.ch));
+  // sieci z prawdziwego GESUT trafiają do tabeli kolizji (dokumenty → sieci)
+  const live = await page.evaluate(async () => { const S = await import('./js/sieci.js'), u = window.__qm.model.site.utilities;
+    return { kinds: u ? Object.keys(u.kinds) : [], nets: S.netCollisions(window.__qm.model).filter(n => n.src === 'gesut').map(n => [n.label, Math.round(n.x0), Math.round(n.x1), n.level]) }; });
+  ok('geoportal: sieci z GESUT ocenione względem fundamentów', live.kinds.length === 0 || (live.nets.length > 0 && live.nets.every(n => Number.isFinite(n[1]) && n[2] >= n[1] && n[3])), JSON.stringify(live));
+  ok('kontrole: wpis o uzbrojeniu i o planie miejscowym',env.ch.length === 2, JSON.stringify(env.ch));
   await page.click('#btnFile');
   const [dlp] = await Promise.all([page.waitForEvent('download'), page.click('#btnProfile')]);
   const prof = (await import('fs')).readFileSync(await dlp.path(), 'utf8').split('\r\n');
@@ -725,6 +729,51 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
   ok('telefon: zakładka Wyniki + koszt na przycisku', await mp.isVisible('#costTotal') && /zł/.test(await mp.textContent('#mtCost')));
   await mp.screenshot({ path: OUT + 'tel_wyniki.png' });
   await mctx.close();
+}
+
+// ---------- Dokumenty i wnioski, sieci ----------
+{
+  await page.keyboard.press('Escape');
+  await page.goto('about:blank');
+  await page.goto(BASE + '/app.html');
+  await page.waitForTimeout(800);
+  await page.evaluate(() => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); });
+  await page.evaluate(() => { const q = window.__qm, m = JSON.parse(JSON.stringify(q.model));
+    Object.assign(m, { name: 'Test dokumentów', type: 'zespolony', spans: [40, 55, 40], deckLevel: 9, terrain: null, site: null, nets: [], docs: null, obstacle: { type: 'rzeka', center: 67.5, width: 45, clearance: 1.5 } }); q.setModel(m); });
+  await page.click('#btnDocs');
+  ok('dokumenty: okno z trybem ZRID i listą', await page.locator('#docsDialog .doc').count() > 15 && /ZRID/.test(await page.textContent('.dc-proc')));
+  await page.locator('[data-doc="road"]').selectOption('wewnetrzna');
+  ok('dokumenty: droga wewnętrzna -> pozwolenie na budowę', /^pozwolenie na budowę/.test((await page.textContent('.dc-proc')).trim()));
+  await page.locator('[data-ctx="zabytek"]').check();
+  ok('dokumenty: zabytek dodaje konserwatora', await page.locator('details[data-id="konserwator"]').count() === 1);
+  await page.locator('[data-st="mapa"]').selectOption('3');
+  ok('dokumenty: status zapisany w projekcie i w postępie', await page.evaluate(() => window.__qm.model.docs.status.mapa === 3) && /^1 z/.test(await page.textContent('#docsProg')));
+  await page.locator('details[data-id="wodne"] summary').click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-letter="wodne"]').click()]);
+  ok('dokumenty: projekt pisma pobiera się jako RTF', dl.suggestedFilename() === 'Test_dokumentów_wodne.rtf', dl.suggestedFilename());
+  ok('dokumenty: rozwinięta pozycja zostaje otwarta po zmianie', await page.locator('[data-st="wodne"]').selectOption('1').then(() => page.evaluate(() => document.querySelector('details[data-id="wodne"]').open)));
+  await page.click('[data-dtab="czas"]');
+  const tb = await page.textContent('.tl-head b');
+  await page.locator('[data-weeks="pzt"]').fill('60'); await page.locator('[data-weeks="pzt"]').press('Tab');
+  ok('harmonogram: dłuższy projekt przesuwa termin', (await page.textContent('.tl-head b')) !== tb, `${tb} -> ${await page.textContent('.tl-head b')}`);
+  await page.click('[data-dtab="sieci"]');
+  await page.locator('#netForm [name="x"]').fill('38.5');
+  await page.locator('#netForm [name="kind"]').selectOption('gaz');
+  await page.locator('#netForm button').click();
+  ok('sieci: dodana sieć gazowa koliduje z podporą P1', /kolizja z fundamentem/.test(await page.textContent('.nets-tab')) && await page.locator('#netsElev .net').count() === 1);
+  await page.locator('[data-shift="0"]').click();
+  ok('sieci: „Przesuń podporę” usuwa kolizję', /bez kolizji/.test(await page.textContent('.nets-tab')) && await page.evaluate(() => window.__qm.model.spans[0] !== 40));
+  await page.locator('#docsDialog .dc-foot form button').click();
+  ok('sieci: widoczne na elewacji edytora', await page.locator('#elev .net').count() === 1);
+  await page.evaluate(() => window.__qm_report());
+  const rep = await page.textContent('#report');
+  ok('raport: sekcje „Dokumenty i wnioski” i „Sieci”', rep.includes('Dokumenty i wnioski') && rep.includes('Sieci uzbrojenia terenu') && rep.includes('Pozwolenie konserwatora'));
+  for (const w of [1280, 1366, 1440, 1500, 1600, 1920]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await page.waitForTimeout(120);
+    const r = await page.evaluate(() => { const b = document.querySelector('#btnReport').getBoundingClientRect(); return { right: b.right, h: document.querySelector('.topbar').offsetHeight, sw: document.documentElement.scrollWidth }; });
+    ok(`pasek górny mieści się przy ${w} px`, r.right <= w && r.h < 60 && r.sw <= w, JSON.stringify(r));
+  }
 }
 
 ok('brak błędów JS w konsoli', errors.length === 0, errors.join(' | '));

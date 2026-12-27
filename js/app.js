@@ -15,6 +15,9 @@ import { renderPlan } from './plan.js';
 import { feeHTML, wireFee, wrbOf } from './feeui.js';
 import * as FE from './fee.js';
 import { setupTender } from './tenderui.js';
+import { setupDocs, docsCardHTML } from './docsui.js';
+import { checklistRtf } from './pisma.js';
+import { netCollisions } from './sieci.js';
 import { setupElevation, renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 import { createView3D, orthoState, getTerrainStyle } from './view3d.js';
@@ -281,7 +284,7 @@ function syncForm() {
 
 // Do której kategorii lewego panelu należy komunikat kontroli (po słowach kluczowych) — kropka na pasku i skok po kliknięciu
 const CHECK_TABS = [
-  ['przeszkoda', /^Uzbrojenie terenu|^MPZP/],
+  ['przeszkoda', /^Uzbrojenie terenu|^MPZP|^Sieci/],
   ['woda', /WR-M-12|hydraul|Q0,5|Q1%|rozmyci|spiętrz|prędkość wody|światło mostu/i],
   ['grunt', /posadowien|pal[eia]? |pali |osiadan|grunt/i],
   ['przeszkoda', /prześwit|skrajni|przeszkod|na drodze pod|w nurcie|korycie/i],
@@ -538,6 +541,8 @@ function renderResults(k, env, live) {
   const ib = $('#inspBadge');   // ten sam licznik na przycisku „Wyniki” w prawym panelu
   ib.textContent = badge.textContent; ib.className = badge.className; ib.title = badge.title;
   // liczniki w pasku nad rysunkiem
+  const pl = (n, a, b, c) => ` ${n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
+  $('#sbErr').nextElementSibling.textContent = pl(nErr, 'błąd', 'błędy', 'błędów'); $('#sbWarn').nextElementSibling.textContent = pl(nWarn, 'uwaga', 'uwagi', 'uwag');
   $('#sbErr').textContent = nErr; $('#sbWarn').textContent = nWarn; $('#sbOk').textContent = ch.length - nErr - nWarn;
   $('#sbChecks').dataset.state = nErr ? 'err' : nWarn ? 'warn' : 'ok';
   // gdy kontrole mają błąd, przycisk optymalizatora proponuje naprawę (szuka układów bez błędów)
@@ -546,6 +551,9 @@ function renderResults(k, env, live) {
 
   if (cv) renderCulvertStatics(); else renderBridgeStatics(env, g);
   $('#costChart').innerHTML = costChartHTML(C.costBreakdown(model));
+  $('#docsCard').innerHTML = docsCardHTML(model);
+  const nc = netCollisions(model, g), nBad = nc.filter(n => n.level === 'fund' || n.level === 'wykop').length;
+  $('#netsInfo').textContent = nc.length ? `Znane sieci: ${nc.length}, w kolizji z fundamentem lub wykopem: ${nBad}.` : 'Brak danych o sieciach. Pobierz je w oknie „Lokalizacja” albo wpisz z mapy.';
   $('#fee').innerHTML = feeHTML(model, k, g);
   wireFee($('#fee'), () => model, m => setModel(m));
 
@@ -711,6 +719,10 @@ $('#btnOpis').addEventListener('click', () => {
   download(`${safeName()}_opis_techniczny.rtf`, opisRtf(model), 'application/rtf');
   toast('Zapisano opis techniczny — otwórz w Wordzie, uzupełnij i zapisz jako .docx.', 5000);
 });
+$('#btnDocsWord').addEventListener('click', () => {
+  download(`${safeName()}_dokumenty.rtf`, checklistRtf(model), 'application/rtf');
+  toast('Zapisano listę dokumentów i wniosków (Word).');
+});
 $('#btnPng').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = v3d.toPNG(); a.download = `${safeName()}_3d.png`; a.click();
@@ -813,6 +825,7 @@ setupOptimizer({
     return true;
   },
 });
+setupDocs({ getModel: () => model, setModel, toast, safeName });
 setupHelp();
 if (location.hash.startsWith('#p=')) toast('Otworzono projekt z linku.');
 if (location.hash === '#szablony') openTemplates();

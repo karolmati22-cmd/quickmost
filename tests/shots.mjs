@@ -25,6 +25,29 @@ async function shot(name, url, vw, vh, { full = false, mobile = false, act = nul
   await ctx.close();
 }
 
+// Okno „Dokumenty”: most przez rzekę z trzema sieciami i kilkoma statusami
+if (which === 'all' || which === 'docs') {
+  const fill = async p => {
+    await p.evaluate(() => { const q = window.__qm, m = JSON.parse(JSON.stringify(q.model));
+      Object.assign(m, { name: 'Most przez rzekę', type: 'zespolony', spans: [40, 55, 40], deckLevel: 9, obstacle: { type: 'rzeka', center: 67.5, width: 45, clearance: 1.5 } });
+      m.nets = [{ id: 'r1', kind: 'gaz', x: 38.5, depth: 1.4, name: 'DN160 PE' }, { id: 'r2', kind: 'woda', x: 22, depth: 1.8 }, { id: 'r3', kind: 'tele', x: 100, depth: 0.8 }, { id: 'r4', kind: 'elektr', x: 118, over: true }];
+      m.docs = { road: 'powiatowa', ctx: { drzewa: true }, status: { mapa: 3, grunty: 3, geotechnika: 1, kip: 2 } };
+      q.setModel(m); });
+    await p.waitForTimeout(500);
+  };
+  const open = (tab, extra) => async p => { await fill(p); await p.evaluate(() => document.querySelector('#btnDocs').click()); await p.click(`[data-dtab="${tab}"]`); if (extra) await extra(p); await p.waitForTimeout(400); };
+  const det = async p => { await p.click('details[data-id="wodne"] summary'); await p.evaluate(() => document.querySelector('details[data-id="wodne"]').scrollIntoView({ block: 'center' })); };
+  await shot('docs_lista', '/app.html', 1440, 900, { act: open('lista') });
+  await shot('docs_szczegoly', '/app.html', 1440, 900, { act: open('lista', det) });
+  await shot('docs_czas', '/app.html', 1440, 900, { act: open('czas') });
+  await shot('docs_sieci', '/app.html', 1440, 900, { act: open('sieci') });
+  await shot('docs_app', '/app.html', 1440, 900, { act: async p => { await fill(p); await p.click('[data-itab="results"]'); await p.click('[data-rtab="fee"]'); await p.waitForTimeout(500); } });
+  await shot('docs_app_plan', '/app.html', 1500, 900, { act: async p => { await fill(p); await p.click('[data-draw="plan"]'); await p.waitForTimeout(500); } });
+  await shot('docs_390', '/app.html', 390, 844, { mobile: true, act: open('lista') });
+  await shot('docs_390_czas', '/app.html', 390, 844, { mobile: true, act: open('czas', async p => { await p.evaluate(() => { document.querySelector('.dc-main').scrollIntoView(); }); }) });
+  await shot('docs_390_sieci', '/app.html', 390, 844, { mobile: true, act: open('sieci', async p => { await p.evaluate(() => { document.querySelector('.dc-main').scrollIntoView(); }); }) });
+}
+
 if (which === 'all' || which === 'landing') {
   await shot('landing_1440', '/index.html', 1440, 900, { full: true });
   await shot('landing_390', '/index.html', 390, 844, { full: true, mobile: true });

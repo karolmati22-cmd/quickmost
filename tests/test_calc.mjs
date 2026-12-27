@@ -681,5 +681,70 @@ for (const t of TEMPLATES) {
     && C.checks(saved).filter(c => /^Uzbrojenie terenu|^MPZP/.test(c.text)).length === 2);
 }
 
+// 27) Dokumenty i wnioski: tryb, lista, kolejność, harmonogram (js/dokumenty.js) oraz pisma (js/pisma.js)
+{
+  const D = await import('../js/dokumenty.js');
+  const P = await import('../js/pisma.js');
+  const { normalize, TEMPLATES, toHash, fromHash } = await import('../js/model.js');
+  const tpl = (id, extra = {}) => normalize({ ...TEMPLATES.find(t => t.id === id).model, ...extra });
+  const ids = m => D.docList(m).map(x => x.id);
+  const small = (size, spanB) => tpl('przepust', { culvert: { kind: 'okragly', size }, lanes: 1, deckLevel: 2.2, ...spanB });
+  truthy('tryb: nowy most na drodze gminnej -> ZRID, na wewnętrznej -> pozwolenie', D.procedure(tpl('gminny')).key === 'zrid' && D.procedure(tpl('gminny', { docs: { road: 'wewnetrzna' } })).key === 'pnb');
+  truthy('tryb: ZRID wybrany dla drogi wewnętrznej jest odrzucany', D.procedure(tpl('gminny', { docs: { road: 'wewnetrzna', proc: 'zrid' } })).key === 'pnb');
+  truthy('tryb: przepust Ø1,0 (0,785 m²) -> bez formalności, Ø1,2 (1,13 m²) i L ≤ 20 m -> zgłoszenie', D.procedure(small('okragly-1x1')).key === 'brak' && D.procedure(small('okragly-1.2x1.2')).key === 'zgl');
+  const long = tpl('przepust', { culvert: { kind: 'okragly', size: 'okragly-1.2x1.2' }, deckLevel: 8 });
+  truthy('tryb: przepust dłuższy niż 20 m -> pozwolenie', D.docFacts(long).Lp > 20 && D.procedure(long).key === 'pnb', D.docFacts(long).Lp);
+  truthy('tryb: mały most ramowy (karta Z1-5) to obiekt mostowy, nie przepust', D.docFacts(tpl('przepust', { culvert: { kind: 'ramowy', size: 'auto' } })).isCulvert === false);
+  truthy('tryb: remont -> zgłoszenie', D.procedure(tpl('rzeka', { docs: { work: 'remont' } })).key === 'zgl');
+  const river = ids(tpl('rzeka')), road = ids(tpl('wiadukt'));
+  truthy('rzeka: operat, wodnoprawne, RDOŚ, hydrologia; nad drogą ich nie ma', ['operat', 'wodne', 'rdos', 'hydrologia'].every(k => river.includes(k) && !road.includes(k)));
+  truthy('drzewa: przy ZRID bez zezwolenia, przy pozwoleniu na budowę z zezwoleniem', !ids(tpl('rzeka', { docs: { ctx: { drzewa: true } } })).includes('drzewa') && ids(tpl('rzeka', { docs: { proc: 'pnb', ctx: { drzewa: true } } })).includes('drzewa'));
+  const ditch = small('okragly-1.2x1.2', { deckLevel: 2.0, lanes: 1, laneWidth: 2.5, shoulder: 0, docs: { ctx: { row: true } } });
+  truthy('rów i przepust do 10 m -> zgłoszenie wodnoprawne zamiast pozwolenia', D.docFacts(ditch).Lp <= 10 && D.docList(ditch).find(x => x.id === 'wodne').type === 'zgłoszenie' && !ids(ditch).includes('operat'));
+  const who = r => D.docList(tpl('rzeka', { docs: { road: r } })).find(x => x.id === 'zgoda').where;
+  truthy('organ: gminna -> starosta, wojewódzka -> wojewoda', /^starosta/.test(who('gminna')) && /^wojewoda/.test(who('wojewodzka')));
+  // wszystkie kombinacje: bez pustych pól, bez powtórzeń, bez pętli w kolejności
+  let bad = 0, n = 0;
+  for (const t of TEMPLATES) for (const r of Object.keys(D.ROADS)) for (const w of Object.keys(D.WORKS)) for (const p of ['auto', 'zrid', 'pnb', 'zgl']) for (const all of [false, true]) {
+    const m = normalize({ ...t.model, docs: { road: r, work: w, proc: p, maybe: true, ctx: all ? Object.fromEntries(Object.keys(D.CTX).map(k => [k, true])) : {} }, nets: all ? [{ kind: 'gaz', x: 0 }, { kind: 'tele', x: 9, over: true }] : [] });
+    const l = D.docList(m), S = D.schedule(m, l); n++;
+    if (new Set(l.map(x => x.id)).size !== l.length || l.some(x => !x.where || !x.basis || !x.why) || /undefined|NaN/.test(JSON.stringify([l, S]))) bad++;
+    // nic nie zaczyna się przed końcem tego, od czego zależy
+    const e = Object.fromEntries(S.rows.map(x => [x.id, x]));
+    if (S.rows.some(x => x.after.some(a => e[a] && e[a].e > x.s))) bad++;
+  }
+  truthy(`lista i harmonogram: ${n} kombinacji bez błędów`, bad === 0, bad);
+  const m0 = tpl('rzeka'), S0 = D.schedule(m0);
+  const m1 = tpl('rzeka', { docs: { status: { dsu: 3, kip: 3 } } });
+  truthy('harmonogram: gotowa decyzja środowiskowa skraca czas, ZRID = 90 dni ustawowo', D.schedule(m1).total < S0.total && (z => z.e - z.p === 90)(S0.rows.find(x => x.id === 'zgoda')));
+  truthy('harmonogram: ścieżka krytyczna kończy się zgodą i zaczyna w dniu 0', S0.rows.filter(x => x.crit).some(x => x.s === 0) && S0.rows.find(x => x.id === 'zgoda').crit);
+  const link = fromHash(toHash(tpl('rzeka', { docs: { road: 'powiatowa', status: { mapa: 3 }, weeks: { mapa: 4 }, start: '2027-01-04' }, nets: [{ kind: 'gaz', x: 12, depth: 1.5 }] })));
+  truthy('link i plik zachowują dokumenty i sieci', link.docs.road === 'powiatowa' && link.docs.status.mapa === 3 && link.docs.weeks.mapa === 4 && link.docs.start === '2027-01-04' && link.nets[0].kind === 'gaz' && link.nets[0].depth === 1.5);
+  const junk = normalize({ docs: { road: '__proto__', work: 5, status: { '<img>': 3, mapa: 9 }, weeks: { mapa: 'x' }, start: 'dziś' }, nets: [null, { kind: '<b>', x: 'a', id: '"><img>' }] });
+  truthy('zepsuty plik: dokumenty i sieci wracają do bezpiecznych wartości', junk.docs.road === 'gminna' && Object.keys(junk.docs.status).length === 0 && junk.docs.start === '' && junk.nets.length === 1 && junk.nets[0].kind === 'inna' && junk.nets[0].id === 'r1'
+    && normalize({ nets: [{ id: 'r1', x: 1 }, { id: 'r1', x: 2 }] }).nets.map(e => e.id).join() === 'r1,r2');
+  const pk = P.packageRtf(tpl('rzeka', { nets: [{ kind: 'gaz', x: 39 }] }));
+  truthy('pakiet pism: RTF zamknięty, kilka stron, bez „undefined”', pk.startsWith('{\\rtf1') && pk.trim().endsWith('}') && pk.split('\\page').length > 8 && !/undefined|NaN/.test(pk));
+  truthy('KIP: 14 rozdziałów z art. 62a', P.kipBlocks(m0).filter(b => b.t === 'h').length === 14);
+}
+// 28) Sieci: kolizje z fundamentami i wykopami, przesunięcie podpory (js/sieci.js)
+{
+  const N = await import('../js/sieci.js');
+  const { normalize, TEMPLATES } = await import('../js/model.js');
+  const w = nets => normalize({ ...TEMPLATES.find(t => t.id === 'wiadukt').model, nets });
+  const m = w([{ kind: 'gaz', x: 24.5, depth: 1.2 }, { kind: 'woda', x: 39 }, { kind: 'kan', x: 28 }, { kind: 'tele', x: -9 }, { kind: 'elektr', x: 24, over: true }]);
+  const lv = Object.fromEntries(N.netCollisions(m).map(n => [n.kind, n.level]));
+  truthy('kolizje: fundament / wykop / wolna / nasyp / napowietrzna', lv.gaz === 'fund' && lv.kan === 'wykop' && lv.woda === 'wolna' && lv.tele === 'nasyp' && lv.elektr === 'napow', JSON.stringify(lv));
+  const z = N.foundations(m).find(f => f.idx === 0);
+  near('wykop: 1 m + głębokość × 1 od ławy', z.a - z.da, 1 + z.depth);
+  const s = N.shiftPier(w([{ kind: 'gaz', x: 24.5 }]), 0);
+  truthy('przesunięcie podpory usuwa kolizję i nie zmienia długości mostu', s && N.netCollisions(s.m)[0].level === 'wolna' && Math.abs(s.m.spans.reduce((a, b) => a + b) - 78) < 1e-9, JSON.stringify(s && s.dx));
+  // GESUT: sąsiednie trafienia łączą się w jedną sieć z pasem ± pół kroku
+  const g = normalize({ ...w([]), terrain: [[-10, 0], [90, 0]], site: { a: { lat: 50, lon: 20 }, b: { lat: 50.0007, lon: 20 }, h0: 0, length: 78, utilities: { step: 5, points: 20, kinds: { woda: { n: 3, at: [20, 25, 60], names: [] } } } } });
+  const l = N.netList(g);
+  truthy('GESUT: [20, 25, 60] co 5 m -> dwie sieci: 17,5–27,5 i 57,5–62,5', l.length === 2 && l[0].x0 === 17.5 && l[0].x1 === 27.5 && l[1].x0 === 57.5 && l[1].x1 === 62.5, JSON.stringify(l.map(x => [x.x0, x.x1])));
+  truthy('kontrole pokazują kolizję sieci; bez sieci nie ma wpisu', C.checks(m).some(c => c.level === 'warn' && /^Sieci w kolizji/.test(c.text)) && !C.checks(w([])).some(c => /^Sieci/.test(c.text)));
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

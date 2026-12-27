@@ -3,6 +3,8 @@ import { defaultModel } from './calc.js';
 import { CULVERTS, CULVERT_KINDS, hydroSettings } from './culvert.js';
 import { bridgeHydroSettings } from './bridgehydro.js';
 import { jointsSettings } from './joints.js';
+import { cleanNets } from './sieci.js';
+import { cleanDocs } from './dokumenty.js';
 
 export const TEMPLATES = [
   {
@@ -117,6 +119,8 @@ export function normalize(m) {
     manual: Number.isFinite(Number(w.manual)) ? Number(w.manual) : 0 };
   out.fee = cleanFee(m.fee);
   out.tender = cleanTender(m.tender);
+  out.nets = cleanNets(m.nets);           // sieci wpisane ręcznie (js/sieci.js)
+  out.docs = cleanDocs(m.docs);           // dokumenty: odpowiedzi, statusy, harmonogram (js/dokumenty.js)
   return out;
 }
 

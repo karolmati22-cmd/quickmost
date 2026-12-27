@@ -189,9 +189,12 @@ export function blocksToRtf(blocks) {
   const out = ['{\\rtf1\\ansi\\ansicpg1250\\deff0\\uc1{\\fonttbl{\\f0\\fswiss Calibri;}}',
     '{\\colortbl;\\red16\\green40\\blue70;\\red110\\green120\\blue130;}', '\\paperw11906\\paperh16838\\margl1418\\margr1134\\margt1134\\margb1134\\f0\\fs22'];
   for (const b of blocks) {
+    if (b.t === 'page') out.push('\\page');
+    if (b.t === 'right') out.push(`{\\pard\\qr\\sa60 ${rtfText(b.text)}\\par}`);
     if (b.t === 'title') out.push(`{\\pard\\qc\\sb120\\sa240\\b\\fs32\\cf1 ${rtfText(b.text)}\\par}`);
     if (b.t === 'h') out.push(`{\\pard\\keepn\\sb240\\sa100\\b\\fs24\\cf1 ${rtfText(b.text)}\\par}`);
     if (b.t === 'p') out.push(`{\\pard\\qj\\sa120\\sl276\\slmult1 ${rtfText(b.text)}\\par}`);
+    if (b.t === 'b') out.push(`{\\pard\\keepn\\sb120\\sa60\\b ${rtfText(b.text)}\\par}`);
     if (b.t === 'list') b.items.forEach(it => out.push(`{\\pard\\fi-284\\li568\\sa60 \\bullet\\tab ${rtfText(it)}\\par}`));
     if (b.t === 'table') {
       // granice komórek w twipach (1/1440 cala), szerokość tekstu A4 = 9354; 2 kolumny: opis szeroki + wartość,
@@ -206,7 +209,7 @@ export function blocksToRtf(blocks) {
         out.push(`\\trowd\\trgaph100\\trleft0${i === 0 ? '\\trhdr' : ''}${edges.map(x => `\\clbrdrb\\brdrs\\brdrw10\\cellx${x}`).join('')}`
           + r.map((txt, c) => `\\pard\\intbl${right[c] ? '\\qr' : ''}${bold} ${rtfText(txt)}\\cell`).join('') + '\\b0\\row');
       });
-      out.push('\\pard\\sa120\\par');
+      out.push('{\\pard\\sa0\\fs8\\par}');
     }
   }
   out.push('}');

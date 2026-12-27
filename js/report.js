@@ -12,6 +12,8 @@ import { culvertStatics } from './culvert.js';
 import { designFee, FEE_ACT, LEVELS } from './fee.js';
 import { wrbOf } from './feeui.js';
 import { equipment } from './equipment.js';
+import { docList, procedure, schedule, PROCS, STAGES, STATUS, LAW_DATE } from './dokumenty.js';
+import { netCollisions, NET_LEVELS } from './sieci.js';
 
 const fmt = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -31,6 +33,22 @@ function feeSection(m, k, g) {
     <tr class="sumrow total"><td>Razem netto (VAT 23%: ${C.fmtPLN(r.vat)}, brutto ${C.fmtPLN(r.gross)})</td><td class="num">${C.fmtPLN(r.net)}</td></tr>
   </table>
   <p class="r-small">Szacunek wg ${FEE_ACT}: koszt prac projektowych = W% × planowany koszt robót, podział na fazy wg § 10 ust. 6. Rozporządzenie służy zamawiającemu do oszacowania wartości zamówienia — oferty bywają niższe lub wyższe. Mapy, geologia, operaty i inwentaryzacje nie wchodzą w tę kwotę (§ 10 ust. 5)${r.extrasSum > 0 ? ' — wpisane osobno powyżej' : ''}.</p>`;
+}
+
+// Dokumenty i wnioski (js/dokumenty.js) oraz sieci (js/sieci.js) — te same dane co w oknie „Dokumenty”
+function docsSection(m) {
+  const list = docList(m), P = procedure(m), S = schedule(m, list), nets = netCollisions(m);
+  return `${nets.length ? `
+  <h2>Sieci uzbrojenia terenu</h2>
+  <table class="r-tab" id="rNets"><thead><tr><th>Sieć</th><th>Położenie</th><th>Ocena</th><th>Co zrobić</th></tr></thead><tbody>
+    ${nets.map(n => `<tr><td>${esc(n.label)}${n.name ? ` (${esc(n.name)})` : ''}</td><td>${n.src === 'gesut' ? `${fmt(n.x0, 0)}–${fmt(n.x1, 0)} m (GESUT)` : `${fmt(n.x, 1)} m`}</td><td>${NET_LEVELS[n.level].label}, ${esc(n.where)}</td><td>${esc(n.todo)}</td></tr>`).join('')}
+  </tbody></table>` : ''}
+  <h2>Dokumenty i wnioski</h2>
+  <p class="r-small">Tryb: ${esc(PROCS[P.key])}. ${esc(P.why)}${S.total ? ` Szacowany czas do zgody na budowę: ok. ${fmt(S.total / 30.4, 0)} mies. (terminy ustawowe i założenia).` : ''}</p>
+  <table class="r-tab r-docs" id="rDocs"><thead><tr><th>Dokument</th><th>Gdzie</th><th>Podstawa</th><th>Status</th></tr></thead><tbody>
+    ${STAGES.map(([k, name]) => { const xs = list.filter(x => x.stage === k); return xs.length ? `<tr class="sumrow"><td colspan="4">${name}</td></tr>${xs.map(x => `<tr><td>${esc(x.title)}${x.need === 'tak' ? '' : ' (sprawdź)'}</td><td>${esc(x.where)}</td><td>${esc(x.basis)}</td><td>${STATUS[x.status]}</td></tr>`).join('')}` : ''; }).join('')}
+  </tbody></table>
+  <p class="r-small">Przepisy sprawdzone ${LAW_DATE}. „Sprawdź” — zależy od urzędu lub danych, których program nie zna. Zakres dla konkretnej sprawy potwierdza urząd.</p>`;
 }
 
 // Uzbrojenie terenu i plan miejscowy (js/otoczenie.js) — tabelka w sekcji „Lokalizacja”
@@ -162,6 +180,7 @@ export function buildReport(container, m, png3d) {
   <h2>Z czego składa się koszt</h2>
   <div class="cost-chart r-chart">${costChartHTML(C.costBreakdown(m))}</div>
   ${feeSection(m, k, g)}
+  ${docsSection(m)}
   `;
   renderElevation(container.querySelector('.r-elev'), m, env, { showMoments: true, interactive: false });
   renderSection(container.querySelector('.r-sect'), m);
@@ -238,6 +257,7 @@ function buildCulvertReport(container, m, png3d, g, k, ch) {
   <h2>Z czego składa się koszt</h2>
   <div class="cost-chart r-chart">${costChartHTML(C.costBreakdown(m))}</div>
   ${feeSection(m, k, g)}
+  ${docsSection(m)}
   `;
   renderElevation(container.querySelector('.r-elev'), m, null, { interactive: false });
   renderSection(container.querySelector('.r-sect'), m);

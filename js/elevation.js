@@ -3,6 +3,7 @@
 import { geometry, round, abutmentShape, pierShape, bridgeHydro, joints } from './calc.js';
 import { culvertShape } from './culvert.js';
 import { renderCulvertElevation } from './culvertdraw.js';
+import { drawNetsElevation } from './netdraw.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -88,8 +89,8 @@ export function verticalExaggeration(w, hModel) {
   return r > 10 ? Math.min(6, Math.round(r / 10 * 2) / 2) : 1;
 }
 
-export function renderElevation(svg, m, env, { showMoments = true, interactive = true } = {}) {
-  if (m.type === 'przepust') return renderCulvertElevation(svg, m, { interactive });
+export function renderElevation(svg, m, env, { showMoments = true, interactive = true, dig = false } = {}) {
+  if (m.type === 'przepust') return renderCulvertElevation(svg, m, { interactive, dig });
   const g = geometry(m);
   svg.innerHTML = '';
   const pad = 8;
@@ -228,6 +229,9 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     const bw = g.isFrame ? Math.max(p.t, 0.7) : 0.7;   // rama: ściana/oczep wchodzi w płytę na całej grubości
     el('rect', { x: x - bw / 2, y: Y(g.bottomAt(x)), width: bw, height: H(g.bottomAt(x) - p.top), class: g.isFrame ? 'concrete' : 'concrete bearing' }, world);
   });
+
+  // Sieci uzbrojenia terenu (GESUT i wpisane ręcznie)
+  drawNetsElevation(world, m, { Y, u, groundAt: gr, xMin: x0, xMax: x0 + w, yTop, dig });
 
   // Ustrój nośny: nawierzchnia + płyta, pod nią dźwigar — do końca płyty za osią łożysk (karty Z8)
   const de = abutmentShape(g, 1).deckEnd;
