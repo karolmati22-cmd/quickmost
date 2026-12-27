@@ -68,6 +68,19 @@ ok('pliki: otwarcie projektu z folderu', await page.evaluate(() => window.__qm.m
 await page.click('#btnDocs'); await page.click('.dc-tabs [data-dtab="pliki"]');
 await page.click('[data-dir="tender"]'); await page.waitForTimeout(1500);
 ok('pliki: most z dokumentów przetargu w folderze', await page.evaluate(() => window.__qm.model.spans.join()) === '12.5,17,12.5', await page.evaluate(() => window.__qm.model.spans.join()));
+// archiwum ZIP: opłaty na liście i okno „Przetarg”
+await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close()));
+await page.click('#btnDocs'); await page.click('.dc-tabs [data-dtab="lista"]');
+ok('opłaty: suma i kwoty na liście', /\d zł/.test(await page.textContent('.dc-fees b')) && await page.locator('.doc-fee').count() > 3, await page.textContent('.dc-fees'));
+await page.click('.dc-tabs [data-dtab="pliki"]');
+const ZIP = new URL('./fixtures/przetarg.zip', import.meta.url).pathname;
+await page.setInputFiles('#dirFiles', ZIP);
+await page.waitForFunction(() => /^3 pliki/.test((document.querySelector('.dir-sum b') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+ok('ZIP: pliki ze środka w przeglądzie', /1 archiwum ZIP/.test(await page.textContent('.dir-sum')) && (await page.$$eval('.dir-t', b => b.map(x => x.textContent))).some(t => /geotech/i.test(t)), await page.textContent('.dir-sum'));
+await page.screenshot({ path: OUT + 'app_zip.png' });
+await page.evaluate(() => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); const q = window.__qm, m = JSON.parse(JSON.stringify(q.model)); m.spans = [30]; q.setModel(m); });
+await page.click('#btnTender'); await page.setInputFiles('#tenderFiles', ZIP); await page.waitForTimeout(3000);
+ok('ZIP: okno „Przetarg” czyta OPZ z archiwum', /OPZ/.test(await page.textContent('#tenderFileList')) && await page.evaluate(() => window.__qm.model.spans.join()) !== '30', await page.textContent('#tenderFileList') + ' ' + await page.evaluate(() => window.__qm.model.spans.join()));
 await browser.close();
 console.log(fails ? `${fails} BŁĘDÓW` : 'TESTY FOLDERU OK');
 process.exit(fails ? 1 : 0);

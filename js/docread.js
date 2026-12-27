@@ -1,6 +1,8 @@
 // docread.js — wyciąganie tekstu z plików w przeglądarce (nic nie jest wysyłane do internetu):
 // PDF (pdf.js, Mozilla), DOCX (to archiwum ZIP z plikiem word/document.xml), TXT.
 
+import { zipList, zipRead } from './zip.js';
+
 export async function readFileText(file) {
   const name = file.name.toLowerCase();
   if (name.endsWith('.pdf')) return readPdf(file);
@@ -59,41 +61,16 @@ async function readPdf(file) {
   return text;
 }
 
-// DOCX = ZIP. Czytamy spis plików na końcu archiwum, znajdujemy word/document.xml i rozpakowujemy (deflate).
+// DOCX = ZIP z plikiem word/document.xml (czytanie archiwów: zip.js)
 export async function readDocx(buf) {
-  const xml = await unzipEntry(buf, 'word/document.xml');
-  if (!xml) throw new Error('To nie wygląda na plik DOCX (brak word/document.xml)');
+  const zip = new Blob([buf]), doc = (await zipList(zip)).find(e => e.name === 'word/document.xml');
+  if (!doc) throw new Error('To nie wygląda na plik DOCX (brak word/document.xml)');
+  if (doc.size > 60e6) throw new Error('Plik DOCX jest za duży');
+  const xml = await (await zipRead(zip, doc)).text();
   return xml
     .replace(/<w:tab\/>/g, '\t')
     .replace(/<w:br[^>]*\/>/g, '\n')
     .replace(/<\/w:p>/g, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-}
-
-async function unzipEntry(buf, wanted) {
-  const dv = new DataView(buf), u8 = new Uint8Array(buf);
-  // koniec katalogu centralnego (sygnatura 0x06054b50) — szukamy od końca pliku
-  let eocd = -1;
-  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) return null;
-  const count = dv.getUint16(eocd + 10, true);
-  let p = dv.getUint32(eocd + 16, true);
-  const dec = new TextDecoder();
-  for (let n = 0; n < count && p + 46 <= buf.byteLength; n++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) return null;
-    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
-    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
-    const local = dv.getUint32(p + 42, true);
-    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
-    p += 46 + nlen + xlen + clen;
-    if (name !== wanted) continue;
-    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
-    const data = u8.subarray(start, start + csize);
-    if (method === 0) return dec.decode(data);
-    if (method !== 8) throw new Error('Nieznana kompresja w pliku DOCX');
-    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return await new Response(stream).text();
-  }
-  return null;
 }

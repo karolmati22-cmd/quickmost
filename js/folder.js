@@ -1,6 +1,7 @@
 // folder.js — przegląd folderu z dokumentacją: co to za plik, czy da się otworzyć, który dokument z listy już jest.
 // Wszystko dzieje się w przeglądarce: pliki nie są nigdzie wysyłane ani zmieniane.
 import { probeText } from './docread.js';
+import { zipList, zipRead } from './zip.js';
 
 // „Decyzja_środowiskowa-2024.pdf” -> „decyzja srodowiskowa 2024 pdf”
 export const plain = s => String(s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -99,8 +100,7 @@ export async function checkFile(file) {
   } else if (['docx', 'xlsx', 'pptx', 'zip'].includes(e)) {
     if (head.startsWith('\xd0\xcf\x11\xe0')) return { ...out, level: 'warn', msg: 'plik ma hasło albo stary format Office' };
     if (!head.startsWith('PK')) return bad(`to nie jest prawidłowy plik ${e.toUpperCase()}`);
-    if (e === 'zip') return { ...out, level: 'warn', msg: 'archiwum: rozpakuj, żeby program zajrzał do środka' };
-  } else if (['rar', '7z'].includes(e)) return { ...out, level: 'warn', msg: 'archiwum: rozpakuj, żeby program zajrzał do środka' };
+  } else if (['rar', '7z'].includes(e)) return { ...out, level: 'warn', msg: `archiwum ${e.toUpperCase()}: rozpakuj je, program otwiera tylko ZIP` };
   else if (e === 'dwg') {
     if (!/^AC\d{4}/.test(head)) return bad('to nie jest prawidłowy rysunek DWG');
     out.info = DWG[head.slice(0, 6)] ? `format DWG ${DWG[head.slice(0, 6)]}` : 'starszy lub nieznany format DWG';
@@ -128,18 +128,61 @@ export async function walk(dir, { onCount = () => {} } = {}) {
   return out;
 }
 
+// Archiwa ZIP: pliki ze środka dopisujemy zaraz za archiwum, ze ścieżką „przetarg.zip/OPZ.pdf”. Rozpakowują się tylko do pamięci.
+// Zwraca { entries: [{ path, file, inZip, why, zip }], cut }. zip = { n, err } przy archiwum; why = dlaczego nie ma treści.
+const MAX_UNZIP = 400e6;
+export async function expand(entries, { onName = () => {}, stopped = () => false } = {}) {
+  const out = [];
+  let left = MAX_UNZIP, cut = false;
+  const add = async (x, depth) => {
+    if (stopped()) return;
+    if (out.length >= MAX_FILES) { cut = true; return; }
+    out.push(x);
+    if (!x.file || !x.file.size || ext(x.path) !== 'zip') return;
+    onName(x.path.split('/').pop());
+    x.zip = { n: 0, err: '' };
+    if (depth > 2) { x.zip.err = 'archiwum w archiwum w archiwum: rozpakuj je ręcznie'; return; }
+    let list;
+    try { list = (await zipList(x.file)).filter(e => e.name && wanted(`${x.path}/${e.name}`)); } catch (e) { x.zip.err = e.message; return; }
+    x.zip.n = list.length;
+    if (list.some(e => e.locked)) x.zip.err = 'archiwum ma hasło, pliki rozpoznane tylko po nazwach';
+    for (const e of list) {
+      const y = { path: `${x.path}/${e.name}`, file: null, size: e.size, inZip: x.path };
+      if (e.locked) y.why = 'w archiwum z hasłem';
+      else if (e.size > MAX_READ || e.size > left) y.why = 'duży plik w archiwum, rozpoznany tylko po nazwie';
+      else try { const b = await zipRead(x.file, e); left -= e.size; y.file = new File([b], e.name.split('/').pop(), { lastModified: e.time }); } catch (err) { y.bad = err.message; }
+      await add(y, depth + 1);
+      if (cut || stopped()) return;
+    }
+  };
+  for (const x of entries) { await add({ ...x }, 0); if (cut) break; }
+  return { entries: out, cut };
+}
+
 const READ = new Set(['pdf', 'docx', 'txt', 'rtf']), MAX_READ = 60e6;
 // Przegląd plików. list = docList(m). Zwraca { files, found: {id: [pliki]}, tender, projects, problems }
-export async function scan(entries, list, { onProgress = () => {}, stopped = () => false } = {}) {
+export async function scan(all, list, { onProgress = () => {}, stopped = () => false } = {}) {
+  const { entries, cut } = await expand(all, { stopped, onName: n => onProgress(0, all.length, `otwieram ${n}`) });
   const byId = Object.fromEntries(list.map(x => [x.id, x])), files = [];
   for (let i = 0; i < entries.length; i++) {
     if (stopped()) return null;
-    const { path, file } = entries[i], name = path.split('/').pop(), e = ext(name);
+    const { path, file, zip, why, bad, inZip } = entries[i], name = path.split('/').pop(), e = ext(name);
     onProgress(i, entries.length, name);
-    const r = { path, name, file, ext: e, size: file ? file.size : 0, id: null, by: '', status: 0, level: 'ok', msg: '', info: '' };
+    const r = { path, name, file, ext: e, size: file ? file.size : entries[i].size || 0, inZip, id: null, by: '', status: 0, level: 'ok', msg: '', info: '' };
     files.push(r);
+    if (bad) { r.level = 'err'; r.msg = bad; continue; }
+    if (why) {
+      const c = classify(path);
+      r.info = why;
+      if (c) { r.id = c.id; r.by = c.by; if (byId[c.id]) r.status = c.by === 'folder' ? 1 : guessStatus(byId[c.id].type, name); }
+      continue;
+    }
     if (!file) { r.level = 'err'; r.msg = 'nie udało się otworzyć (brak dostępu)'; continue; }
     try { Object.assign(r, await checkFile(file)); } catch (err) { r.level = 'err'; r.msg = 'nie udało się odczytać pliku'; continue; }
+    if (zip) {
+      if (r.level === 'ok') { r.id = 'archiwum'; r.info = `w środku: ${zip.n}`; if (zip.err) { r.level = 'warn'; r.msg = zip.err; } }
+      continue;
+    }
     if (/\.quickmost\.json$/i.test(name) || /^QuickMost_kopia_.*\.json$/i.test(name)) { r.id = 'projekt'; continue; }
     let c = classify(path), text = '', own = false;
     const item = c && byId[c.id];
@@ -156,15 +199,20 @@ export async function scan(entries, list, { onProgress = () => {}, stopped = () 
     if (i % 20 === 0) await new Promise(q => setTimeout(q));       // oddaj czas na rysowanie postępu
   }
   await findDuplicates(files, stopped);
+  // archiwum, którego cała zawartość leży już obok rozpakowana: jedna uwaga przy archiwum zamiast uwagi przy każdym pliku
+  files.filter(f => f.id === 'archiwum' && !f.dup).forEach(z => {
+    const inside = files.filter(f => f.inZip === z.path);
+    if (inside.length && inside.every(f => f.dup)) { z.copy = true; inside.forEach(f => { f.dup = ''; f.copied = true; }); }
+  });
   findVersions(files);
-  return { files, ...summary(files, list) };
+  return { files, cut, ...summary(files, list) };
 }
 
 export function summary(files, list) {
   const ids = new Set(list.map(x => x.id)), found = {};
   files.filter(f => ids.has(f.id) && f.level !== 'err').forEach(f => { (found[f.id] = found[f.id] || []).push(f); });
-  return { found, tender: files.filter(f => f.id === 'przetarg' && ['pdf', 'docx', 'txt'].includes(f.ext) && f.level !== 'err'), projects: files.filter(f => f.id === 'projekt'),
-    problems: files.filter(f => f.level !== 'ok' || f.dup || f.versions),
+  return { found, tender: files.filter(f => f.id === 'przetarg' && f.file && !f.copied && ['pdf', 'docx', 'txt'].includes(f.ext) && f.level !== 'err'), projects: files.filter(f => f.id === 'projekt'),
+    problems: files.filter(f => f.level !== 'ok' || f.dup || f.copy || f.versions),
     missing: list.filter(x => x.stage !== 'bud' && !x.late && x.need === 'tak' && x.status < 3 && !found[x.id]) };
 }
 
@@ -173,6 +221,7 @@ async function findDuplicates(files, stopped) {
   const groups = {};
   files.filter(f => f.file && f.size > 0 && f.size <= 1e8).forEach(f => { (groups[f.size] = groups[f.size] || []).push(f); });
   for (const g of Object.values(groups).filter(x => x.length > 1)) {
+    g.sort((a, b) => (a.inZip ? 1 : 0) - (b.inZip ? 1 : 0));        // oryginałem jest plik rozpakowany, kopią ten w archiwum
     const seen = {};
     for (const f of g) {
       if (stopped()) return;
@@ -186,7 +235,7 @@ async function findDuplicates(files, stopped) {
 // „projekt.pdf”, „projekt_v2.pdf”, „projekt (1).pdf”, „projekt_final.pdf” w jednym folderze -> kilka wersji
 function findVersions(files) {
   const g = {};
-  files.filter(f => !f.dup).forEach(f => {
+  files.filter(f => !f.dup && !f.copied).forEach(f => {
     const dir = f.path.slice(0, f.path.lastIndexOf('/')), stem = plain(f.name.replace(/\.[^.]+$/, '')).replace(/ (v|ver|wersja|rew|rev|r)? ?\d{1,2}$| (final|ostateczn\w*|popraw\w*|kopia|copy|nowy|nowe|nowa)( \d{1,2})?$/g, '');
     const marked = stem !== plain(f.name.replace(/\.[^.]+$/, ''));
     (g[`${dir}|${stem}|${f.ext}`] = g[`${dir}|${stem}|${f.ext}`] || []).push([f, marked]);
@@ -203,8 +252,8 @@ export function filesCsv(res, list) {
   // komórka zaczynająca się od = + - @ byłaby w Excelu formułą, a nazwy plików są obce
   const cell = v => { const s = String(v ?? ''); return `"${(/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
   const rows = [['Plik', 'Rozmiar [kB]', 'Zmieniony', 'Rozpoznany jako', 'Na podstawie', 'Etap sprawy', 'Uwagi'],
-    ...res.files.map(f => [f.path, Math.ceil(f.size / 1024), f.file ? new Date(f.file.lastModified).toLocaleDateString('pl-PL') : '', T[f.id] || LABEL[f.id] || (f.id === 'projekt' ? 'projekt QuickMost' : ''), f.by, S[f.status] || '', note(f)])];
+    ...res.files.map(f => [f.path, Math.ceil(f.size / 1024), f.file ? new Date(f.file.lastModified).toLocaleDateString('pl-PL') : '', T[f.id] || LABEL[f.id] || ({ projekt: 'projekt QuickMost', archiwum: 'archiwum ZIP' }[f.id] || ''), f.by, S[f.status] || '', note(f)])];
   if (res.missing.length) rows.push([], ['Brakuje w folderze'], ...res.missing.map(x => [x.title, '', '', '', '', '', x.where]));
   return '\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n');
 }
-export const note = f => [f.msg, f.dup && `taka sama zawartość jak ${f.dup.split('/').slice(1).join('/') || f.dup}`, f.versions && `starsza wersja, najnowsza to ${f.versions}`, f.info].filter(Boolean).join('; ');
+export const note = f => [f.msg, f.dup && `taka sama zawartość jak ${f.dup.split('/').slice(1).join('/') || f.dup}`, f.copy && 'zawartość jest już rozpakowana w folderze', f.versions && `starsza wersja, najnowsza to ${f.versions}`, f.info].filter(Boolean).join('; ');

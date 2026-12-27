@@ -5,6 +5,7 @@ import { culvertShape } from './culvert.js';
 import { blocksToRtf } from './opis.js';
 import { docList, docFacts, procedure, schedule, addDays, ACTS, LAW_DATE, PROCS, ROADS, WORKS, STAGES, STATUS } from './dokumenty.js';
 import { buildPlan } from './budowa.js';
+import { docFees, feeTotal, range } from './oplaty.js';
 import { netKinds, NET_LEVELS, NET_OWNER, foundations } from './sieci.js';
 
 const f = (v, d = 2) => C.round(v, d).toLocaleString('pl-PL');
@@ -98,10 +99,11 @@ export function letterBlocks(m, item) {
   if (!item.letter) return null;
   const what = { wniosek: 'Wniosek', zgłoszenie: 'Zgłoszenie', umowa: 'Wniosek o uzgodnienie', opinia: 'Wniosek o opinię', dokument: 'Wniosek', opracowanie: 'Wniosek' }[item.type];
   const title = /^(wniosek|zgłoszenie|zawiadomienie)/i.test(item.title) ? item.title : `${what}: ${item.title}`;
+  const fee = docFees(m)[item.id], paid = fee && fee.hi > 0 && `dowód wpłaty: ${range(fee.lo, fee.hi)}`;
   return [...head(item.where), { t: 'title', text: title },
     { t: 'p', text: objectText(m) }, { t: 'p', text: placeText(m) }, { t: 'p', text: `Rodzaj robót: ${WORKS[docFacts(m).d.work]}. Planowany termin robót: ${TODO('od – do')}.` },
     { t: 'h', text: 'Uzasadnienie' }, { t: 'p', text: item.why }, { t: 'p', text: TODO('dodatkowe wyjaśnienia') },
-    ...foot([...item.attach, 'pełnomocnictwo i dowód wniesienia opłat, jeśli są wymagane'], item.basis)];
+    ...foot([...item.attach, ...(paid ? [paid, 'pełnomocnictwo, jeśli działa pełnomocnik'] : fee && fee.hi === 0 ? ['pełnomocnictwo, jeśli działa pełnomocnik'] : ['pełnomocnictwo i dowód wniesienia opłat, jeśli są wymagane'])], item.basis)];
 }
 
 // Wszystkie pisma w jednym pliku, każde od nowej strony
@@ -113,17 +115,18 @@ export function packageRtf(m) {
 
 // Lista dokumentów (Word)
 export function checklistRtf(m) {
-  const list = docList(m), P = procedure(m), S = schedule(m, list), B = [];
+  const list = docList(m), P = procedure(m), S = schedule(m, list), fees = docFees(m, list), sum = feeTotal(m, list, fees), B = [];
   B.push({ t: 'title', text: `Dokumenty i wnioski: ${m.name}` }, { t: 'p', text: objectText(m) }, { t: 'p', text: placeText(m) },
     { t: 'p', text: `Tryb: ${PROCS[P.key]}. ${P.why}${P.basis ? ` (${P.basis})` : ''}` });
   if (S.total > 0) B.push({ t: 'p', text: `Szacowany czas do zgody na budowę: ok. ${f(S.total / 30.4, 0)} mies. (start ${plDate(S.start)}, koniec ok. ${plDate(addDays(S.start, S.total))}). Terminy ustawowe według przepisów, pozostałe czasy to założenia.` });
+  B.push({ t: 'p', text: `Opłaty urzędowe do zapłacenia: ${range(sum.lo, sum.hi)} (pozycje potrzebne na pewno).${sum.open.length ? ` Bez kwoty: ${sum.open.join(', ').toLowerCase()}.` : ''} ${sum.proxy}`.trim() });
   STAGES.forEach(([key, name]) => {
     const xs = list.filter(x => x.stage === key);
     if (!xs.length) return;
     B.push({ t: 'h', text: name });
     xs.forEach(x => {
       B.push({ t: 'b', text: `${x.status === 3 ? '[X]' : '[  ]'} ${x.title}${x.need === 'tak' ? '' : ' (sprawdź, czy potrzebne)'} — ${STATUS[x.status]}` });
-      B.push({ t: 'list', items: [x.why, `Gdzie: ${x.where}`, x.term && `Termin i ważność: ${x.term}`, x.attach.length && `Załączniki: ${x.attach.join('; ')}`, x.note, `Podstawa: ${x.basis}`].filter(Boolean) });
+      B.push({ t: 'list', items: [x.why, `Gdzie: ${x.where}`, x.term && `Termin i ważność: ${x.term}`, x.attach.length && `Załączniki: ${x.attach.join('; ')}`, x.note, fees[x.id] && `Opłata: ${fees[x.id].text} (${fees[x.id].basis})`, `Podstawa: ${x.basis}`].filter(Boolean) });
     });
   });
   const W = buildPlan(m), dd = n => plDate(addDays(W.start, n));
@@ -136,10 +139,11 @@ export function checklistRtf(m) {
 }
 
 export function checklistCsv(m) {
-  const S = schedule(m), t = Object.fromEntries(S.rows.map(r => [r.id, r]));
-  const rows = [['Etap', 'Dokument', 'Rodzaj', 'Potrzebne', 'Status', 'Gdzie', 'Termin', 'Początek (szac.)', 'Koniec (szac.)', 'Załączniki', 'Podstawa']];
-  docList(m).forEach(x => rows.push([STAGES.find(([k]) => k === x.stage)[1], x.title, x.type, x.need === 'tak' ? 'tak' : 'sprawdź', STATUS[x.status], x.where, x.term || '',
-    t[x.id] ? plDate(addDays(S.start, t[x.id].s)) : '', t[x.id] ? plDate(addDays(S.start, t[x.id].e)) : '', x.attach.join('; '), x.basis]));
+  const list = docList(m), S = schedule(m, list), fees = docFees(m, list), t = Object.fromEntries(S.rows.map(r => [r.id, r]));
+  const rows = [['Etap', 'Dokument', 'Rodzaj', 'Potrzebne', 'Status', 'Gdzie', 'Termin', 'Początek (szac.)', 'Koniec (szac.)', 'Załączniki', 'Podstawa', 'Opłata od [zł]', 'Opłata do [zł]', 'Opłata: wyjaśnienie']];
+  const kw = v => (v == null ? '' : String(v).replace('.', ','));
+  list.forEach(x => rows.push([STAGES.find(([k]) => k === x.stage)[1], x.title, x.type, x.need === 'tak' ? 'tak' : 'sprawdź', STATUS[x.status], x.where, x.term || '',
+    t[x.id] ? plDate(addDays(S.start, t[x.id].s)) : '', t[x.id] ? plDate(addDays(S.start, t[x.id].e)) : '', x.attach.join('; '), x.basis, ...(f => (f ? [kw(f.lo), kw(f.hi), f.text] : ['', '', '']))(fees[x.id])]));
   return '\ufeff' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 }
 export const letterRtf = (m, item) => { const b = letterBlocks(m, item); return b ? blocksToRtf(b) : null; };

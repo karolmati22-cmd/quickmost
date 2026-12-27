@@ -4,6 +4,7 @@ import { round } from './calc.js';
 import * as D from './dokumenty.js';
 import * as N from './sieci.js';
 import * as P from './pisma.js';
+import { docFees, feeTotal, range } from './oplaty.js';
 import { buildPlan, isWinter } from './budowa.js';
 import { calendarIcs } from './kalendarz.js';
 import { setupFolder } from './folderui.js';
@@ -56,15 +57,17 @@ export function setupDocs({ getModel, setModel, toast, safeName, openTender, ope
       <p class="hint">${auto.length ? `Z projektu program wie już: ${esc(auto.join(', '))}.` : 'Teren pobrany w oknie „Lokalizacja” uzupełni listę o sieci, powódź i plan miejscowy.'}</p>`;
   }
 
-  function itemHTML(x, scope) {
+  const PAID = ['wniosek', 'zgłoszenie', 'umowa'];         // przy tych pozycjach pytanie o opłatę ma sens
+  function itemHTML(x, scope, fee) {
     const isIn = [...scope].some(k => TENDER[k] === x.id);
     return `<li class="doc st${x.status}${x.main ? ' main' : ''}">
       <select class="doc-st" data-st="${x.id}" aria-label="Status: ${esc(x.title)}">${D.STATUS.map((t, i) => `<option value="${i}"${i === x.status ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <details data-id="${x.id}"${open.has(x.id) ? ' open' : ''}>
-        <summary><span class="doc-t">${esc(x.title)}</span>${x.need === 'tak' ? '' : '<span class="tag maybe">sprawdź, czy potrzebne</span>'}${isIn ? '<span class="tag req">w przetargu</span>' : ''}<span class="doc-w">${esc(x.where)}${x.term ? ` · ${esc(x.term)}` : ''}</span></summary>
+        <summary><span class="doc-t">${esc(x.title)}</span>${x.need === 'tak' ? '' : '<span class="tag maybe">sprawdź, czy potrzebne</span>'}${isIn ? '<span class="tag req">w przetargu</span>' : ''}${fee && fee.tag ? `<span class="doc-fee${fee.hi === 0 ? ' free' : ''}">${esc(fee.tag)}</span>` : ''}<span class="doc-w">${esc(x.where)}${x.term ? ` · ${esc(x.term)}` : ''}</span></summary>
         <div class="doc-b"><p>${esc(x.why)}</p>
           ${x.attach.length ? `<p class="doc-l">Załączniki</p><ul>${x.attach.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
           ${x.note ? `<p>${esc(x.note)}</p>` : ''}
+          ${fee ? `<p><b>Opłata:</b> ${esc(fee.text)} <span class="doc-law">(${esc(fee.basis)})</span></p>` : PAID.includes(x.type) ? '<p><b>Opłata:</b> program jej nie zna, zapytaj adresata.</p>' : ''}
           <p class="doc-law">Podstawa: ${esc(x.basis)}</p>
           ${x.letter ? `<button type="button" class="btn small" data-letter="${x.id}">${ICON.word} ${x.letter === 'kip' ? 'Szkic karty (Word)' : 'Projekt pisma (Word)'}</button>` : ''}
         </div>
@@ -72,13 +75,14 @@ export function setupDocs({ getModel, setModel, toast, safeName, openTender, ope
   }
 
   function listHTML(m, list) {
-    const s = D.docSummary(m, list), scope = (m.tender && m.tender.scope) || [];
+    const s = D.docSummary(m, list), scope = (m.tender && m.tender.scope) || [], fees = docFees(m, list), sum = feeTotal(m, list, fees);
     return `<p class="dir-hint">Masz już część dokumentów na dysku? <button type="button" class="btn small" data-dtab="pliki">Sprawdź folder</button></p>
       ${s.next.length ? `<div class="dc-next"><b>Możesz zacząć od razu</b><div>${s.next.slice(0, 5).map(x => `<button type="button" data-jump="${x.id}">${esc(x.title)}</button>`).join('')}</div></div>` : ''}
+      <div class="dc-fees"><b>Opłaty urzędowe: ${range(sum.lo, sum.hi)}</b><p>Tyle zostało do zapłacenia za pozycje potrzebne na pewno, bez cen projektanta i geodety.${sum.open.length ? ` Bez kwoty: ${esc(sum.open.join(', ').toLowerCase())}.` : ''}${sum.proxy ? ` ${esc(sum.proxy)}` : ''}</p></div>
       ${D.STAGES.map(([k, name, desc]) => {
         const xs = list.filter(x => x.stage === k);
         if (!xs.length) return '';
-        return `<section class="dc-stage"><h3>${name} <small>${desc}</small><span>${xs.filter(x => x.status === 3).length}/${xs.length}</span></h3><ul>${xs.map(x => itemHTML(x, scope)).join('')}</ul></section>`;
+        return `<section class="dc-stage"><h3>${name} <small>${desc}</small><span>${xs.filter(x => x.status === 3).length}/${xs.length}</span></h3><ul>${xs.map(x => itemHTML(x, scope, fees[x.id])).join('')}</ul></section>`;
       }).join('')}
       <details class="dc-acts"><summary>Akty prawne, z których korzysta lista (sprawdzone ${D.LAW_DATE})</summary><ul>${D.ACTS.map(([, n, p]) => `<li>${esc(n)} — ${esc(p)}</li>`).join('')}</ul></details>
       <p class="hint">Lista pomaga zaplanować koncepcję. Zakres dla konkretnej sprawy potwierdza urząd.</p>`;

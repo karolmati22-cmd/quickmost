@@ -118,8 +118,12 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   z przepisów, czasy przygotowania to założenia do edycji. Pisma i szkic karty informacyjnej (KIP) pobierają się
   jako RTF do Worda, lista jako RTF albo CSV. Czego program nie wie, zostaje w nawiasie „do uzupełnienia”.
   Stan prawny sprawdzony 27.12.2026 w tekstach z api.sejm.gov.pl — wykaz aktów: `ACTS` w `js/dokumenty.js`.
-  Nie otwierano: Prawa geologicznego i górniczego, ustawy o transporcie kolejowym, Prawa energetycznego, KPA i opłat.
+  Nie otwierano: Prawa geologicznego i górniczego, ustawy o transporcie kolejowym, Prawa energetycznego i KPA.
   Czy przebudowa mostu wymaga pozwolenia i czy potrzebna jest decyzja środowiskowa, rozstrzyga urząd.
+- **Opłaty urzędowe** (`js/oplaty.js`): kwota przy każdym wniosku i suma na liście, w Wordzie, Excelu i raporcie. Źródła: wykaz do ustawy
+  o opłacie skarbowej, Prawo wodne art. 398 ze stawkami z Monitora Polskiego, Prawo geodezyjne tabele 11 i 16, ustawa o ochronie przyrody.
+  Przy drodze publicznej program zakłada, że wnioskuje jej zarządca (zwolniony z opłaty skarbowej). **Raz w roku** dopisz nową stawkę
+  wodnoprawną do `WATER`: obwieszczenie na kolejny rok wychodzi w Monitorze Polskim do 31 października. Most liczony jest jako „inna budowla” (155 zł).
 - **Sieci i kolizje** (`js/sieci.js`, `js/netdraw.js`): sieci z GESUT (położenie przybliżone, bez głębokości) i wpisane
   ręcznie (z głębokością) porównywane z fundamentami i wykopem. Wykop: 1,0 m zapasu na pracę i skarpa 1:1 — założenie.
   Wynik na elewacji, rzucie, w DXF (warstwa QM_SIECI), w kontrolach i raporcie; „Przesuń podporę poza sieci”
@@ -132,6 +136,8 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   sam wniosek to „w toku”, decyzja „gotowe”. Zapis na liście dopiero po kliknięciu. Wykrywa pliki puste, uszkodzone, z hasłem,
   powtórzone (SHA-256) i starsze wersje. Pliki nie opuszczają komputera, a ich nazwy nie trafiają do projektu ani do linku.
   Chrome i Edge używają `showDirectoryPicker`, pozostałe przeglądarki pola `webkitdirectory`. Limit: 3000 plików.
+  Archiwa ZIP (`js/zip.js`) otwiera w pamięci, także zagnieżdżone (do 3 poziomów); limity: 60 MB na plik, 400 MB na przegląd.
+  RAR, 7z i ZIP64 trzeba rozpakować ręcznie. ZIP przyjmuje też okno „Przetarg” (bierze z niego OPZ, SWZ, PFU i ogłoszenie).
 - **Moje projekty** (`js/projekty.js`): każdy most ma własny zapis w przeglądarce (`quickmost.p.<id>`), z wariantami. Szablon,
   plik, link i przetarg zaczynają nowy projekt zamiast nadpisywać otwarty (wyjątek: nietknięty szablon). Kopia wszystkich
   projektów to jeden plik JSON, wczytuje się w menu „Pliki i eksport”.

@@ -792,5 +792,59 @@ for (const t of TEMPLATES) {
   truthy('folder: CSV bez formuł z nazw plików', F.filesCsv(r, list).includes(`"'=HYPERLINK(""x"")"`));
 }
 
+// 31) Archiwa ZIP (js/zip.js, expand w js/folder.js)
+{
+  const Z = await import('../js/zip.js'), F = await import('../js/folder.js'), D = await import('../js/dokumenty.js'), fs = await import('fs'), { deflateRawSync } = await import('zlib');
+  const { normalize, TEMPLATES } = await import('../js/model.js');
+  // mały ZIP w pamięci: [{ n: nazwa (tekst lub bajty), s: treść, locked, lie: fałszywy rozmiar }]
+  const zip = files => {
+    const parts = [], dir = []; let at = 0;
+    for (const f of files) {
+      const n = Buffer.from(f.n), raw = Buffer.from(f.s), d = f.store ? raw : deflateRawSync(raw), h = Buffer.alloc(30), c = Buffer.alloc(46), size = f.lie ?? raw.length;
+      h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(f.store ? 0 : 8, 8); h.writeUInt32LE(d.length, 18); h.writeUInt32LE(size, 22); h.writeUInt16LE(n.length, 26);
+      c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(f.locked ? 1 : 0, 8); c.writeUInt16LE(f.store ? 0 : 8, 10); c.writeUInt16LE(((2026 - 1980) << 9) | (5 << 5) | 7, 14); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(size, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
+      parts.push(h, n, d); dir.push(c, n); at += 30 + n.length + d.length;
+    }
+    const cd = Buffer.concat(dir), e = Buffer.alloc(22);
+    e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(at, 16);
+    return Buffer.concat([...parts, cd, e]);
+  };
+  const E = (path, b, t = 1e12) => ({ path, file: new File([b], path.split('/').pop(), { lastModified: t }) });
+  const m = normalize({ ...TEMPLATES.find(t => t.id === 'rzeka').model, docs: { road: 'powiatowa' } }), list = D.docList(m);
+  const l = await Z.zipList(new Blob([zip([{ n: Buffer.from([0x6d, 0x61, 0x70, 0x61, 0x20, 0x98, 0x88, 0xa5]), s: 'x' }, { n: '../../zly\\plik.txt', s: 'abc', store: true }])]));
+  truthy('ZIP: polskie litery z Windows (CP852), ścieżka bez „..”, data', l[0].name === 'mapa śłą' && l[1].name === 'zly/plik.txt' && new Date(l[0].time).getFullYear() === 2026, JSON.stringify(l.map(x => x.name)));
+  const inner = zip([{ n: 'Operat wodnoprawny.txt', s: 'operat' }]);
+  const r = await F.scan([E('Most/przetarg.zip', zip([{ n: 'SWZ/OPZ.txt', s: 'Opis przedmiotu zamówienia' }, { n: 'mapa do celow projektowych.dwg', s: 'AC1032xx' }, { n: 'woda.zip', s: inner }, { n: '__MACOSX/x', s: '1' }])),
+    E('Most/tajne.zip', zip([{ n: 'Decyzja środowiskowa.pdf', s: 'x', locked: true }])), E('Most/zepsuty.zip', Buffer.from('PK nie archiwum')), E('Most/bomba.zip', zip([{ n: 'a.txt', s: 'a'.repeat(100000), lie: 10 }])),
+    E('Most/kopia.zip', zip([{ n: 'KIP.txt', s: 'karta przedsiewziecia' }])), E('Most/KIP.txt', 'karta przedsiewziecia'), E('Most/stare.rar', 'Rar!')], list);
+  const by = Object.fromEntries(r.files.map(f => [f.path, f]));
+  truthy('ZIP: dokumenty ze środka rozpoznane, też z archiwum w archiwum', r.found.mapa && r.found.operat[0].path === 'Most/przetarg.zip/woda.zip/Operat wodnoprawny.txt' && r.tender.length === 1 && r.tender[0].file.name === 'OPZ.txt' && !by['Most/przetarg.zip/__MACOSX/x']);
+  truthy('ZIP: archiwum z hasłem rozpoznane po nazwach', by['Most/tajne.zip'].level === 'warn' && /hasło/.test(by['Most/tajne.zip'].msg) && !!r.found.dsu);
+  truthy('ZIP: uszkodzone archiwum i „bomba” zgłoszone', by['Most/zepsuty.zip'].level === 'warn' && by['Most/bomba.zip/a.txt'].level === 'err' && /ZIP/.test(by['Most/stare.rar'].msg), JSON.stringify([by['Most/zepsuty.zip'].msg, by['Most/bomba.zip/a.txt'].msg]));
+  truthy('ZIP: rozpakowana kopia to jedna uwaga, nie kilka', by['Most/kopia.zip'].copy && !by['Most/kopia.zip/KIP.txt'].dup && !by['Most/KIP.txt'].dup && r.problems.filter(f => /kopia|KIP/.test(f.path)).length === 1);
+  const real = await F.expand([{ path: 'P/przetarg.zip', file: new File([fs.readFileSync(new URL('./fixtures/przetarg.zip', import.meta.url))], 'przetarg.zip') }]);
+  truthy('ZIP: archiwum zapisane przez Windows', real.entries.length === 3 && real.entries.some(e => e.path === 'P/przetarg.zip/Załączniki/Opinia geotechniczna – wiadukt.txt' && e.file.size > 10), JSON.stringify(real.entries.map(e => [e.path, e.file && e.file.size, e.bad])));
+}
+
+// 32) Opłaty urzędowe (js/oplaty.js)
+{
+  const O = await import('../js/oplaty.js'), D = await import('../js/dokumenty.js'), P = await import('../js/pisma.js');
+  const { normalize, TEMPLATES } = await import('../js/model.js');
+  const mk = (id, docs = {}, x = {}) => normalize({ ...TEMPLATES.find(t => t.id === id).model, docs: { start: '2026-01-05', ...docs }, ...x });
+  const priv = O.docFees(mk('rzeka', { road: 'wewnetrzna', ctx: { rozbiorka: true, zabytek: true } })), pub = O.docFees(mk('rzeka', { road: 'powiatowa' }));
+  truthy('opłaty: droga wewnętrzna płaci skarbową', priv.zgoda.lo === 202 && priv.dsu.lo === 205 && priv.rozbiorka.lo === 36 && priv.konserwator.lo === 82 && priv['uzytkowanie-obiektu'].lo === 38.75, JSON.stringify(Object.fromEntries(Object.entries(priv).map(([k, f]) => [k, f.lo]))));
+  truthy('opłaty: zarządca drogi zwolniony ze skarbowej, ale nie z wodnoprawnej', pub.zgoda.hi === 0 && pub.dsu.hi === 0 && pub.wodne.lo > 300);
+  const w = y => O.docFees(mk('rzeka', { road: 'powiatowa', start: `${y}-01-05`, weeks: { mapa: 0, grunty: 0, hydrologia: 0, operat: 0, kip: 0, dsu: 0, rdos: 0, wodne: 0 } })).wodne;
+  truthy('opłaty: stawka wodnoprawna z roku złożenia wniosku', w(2026).lo === 330.07 && w(2027).lo === 341.95 && w(2029).lo === 341.95 && /nie ogłoszono/.test(w(2029).text), JSON.stringify([w(2026).lo, w(2027).lo, w(2029).text]));
+  TEMPLATES.forEach(t => Object.keys(D.ROADS).forEach(road => Object.keys(D.WORKS).forEach(work => {
+    const m = mk(t.id, { road, work, ctx: Object.fromEntries(Object.keys(D.CTX).map(k => [k, true])) }), l = D.docList(m), f = O.docFees(m, l), s = O.feeTotal(m, l, f);
+    const bad = Object.values(f).some(x => /undefined|NaN/.test(x.text + x.basis + x.tag) || (x.lo != null && !(x.lo <= x.hi))) || !(s.lo <= s.hi);
+    if (bad) truthy(`opłaty ${t.id}/${road}/${work}`, false, JSON.stringify(f));
+  })));
+  const m = mk('rzeka', { road: 'wewnetrzna' }), all = O.feeTotal(m), done = O.feeTotal(normalize({ ...m, docs: { ...m.docs, status: { dsu: 2 } } }));
+  near('opłaty: złożony wniosek znika z sumy', all.lo - done.lo, 205);
+  truthy('opłaty: w Excelu i piśmie', /"330,07"|"341,95"/.test(P.checklistCsv(m)) && P.letterBlocks(m, D.docList(m).find(x => x.id === 'dsu')).some(b => (b.items || []).includes('dowód wpłaty: 205 zł')));
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

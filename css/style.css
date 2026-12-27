@@ -856,6 +856,11 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
 .doc summary:hover .doc-t { color: var(--accent-d); }
 .doc-t { font-weight: 600; color: var(--ink); margin-right: 8px; }
 .doc.main .doc-t { font-size: 15px; color: var(--navy); }
+.doc-fee { font-size: 12.5px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.doc-fee.free { font-weight: 400; color: var(--muted); }
+.dc-fees { margin-bottom: 18px; font-size: 13px; }
+.dc-fees b { font-size: 15px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.dc-fees p { margin: 2px 0 0; color: var(--muted); max-width: 72ch; }
 .doc-w { display: block; font-size: 12.5px; color: var(--muted); }
 .dialog.docs .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-right: 5px; white-space: nowrap; }
 .tag.maybe { background: #e8ecf1; color: #4c5766; }

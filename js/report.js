@@ -1,6 +1,7 @@
 // report.js — raport do druku / zapisu jako PDF (przeglądarka: Drukuj -> Zapisz jako PDF).
 // Raport budujemy w ukrytym bloku #report; przy drukowaniu CSS pokazuje tylko jego.
 import * as C from './calc.js';
+import { feeTotal, range } from './oplaty.js';
 import { renderElevation } from './elevation.js';
 import { renderSection } from './section.js';
 
@@ -45,7 +46,7 @@ function docsSection(m) {
     ${nets.map(n => `<tr><td>${esc(n.label)}${n.name ? ` (${esc(n.name)})` : ''}</td><td>${n.src === 'gesut' ? `${fmt(n.x0, 0)}–${fmt(n.x1, 0)} m (GESUT)` : `${fmt(n.x, 1)} m`}</td><td>${NET_LEVELS[n.level].label}, ${esc(n.where)}</td><td>${esc(n.todo)}</td></tr>`).join('')}
   </tbody></table>` : ''}
   <h2>Dokumenty i wnioski</h2>
-  <p class="r-small">Tryb: ${esc(PROCS[P.key])}. ${esc(P.why)}${S.total ? ` Szacowany czas do zgody na budowę: ok. ${fmt(S.total / 30.4, 0)} mies. (terminy ustawowe i założenia).` : ''}</p>
+  <p class="r-small">Tryb: ${esc(PROCS[P.key])}. ${esc(P.why)}${S.total ? ` Szacowany czas do zgody na budowę: ok. ${fmt(S.total / 30.4, 0)} mies. (terminy ustawowe i założenia).` : ''} Opłaty urzędowe do zapłacenia: ${(f => range(f.lo, f.hi))(feeTotal(m, list))}.</p>
   <table class="r-tab r-docs" id="rDocs"><thead><tr><th>Dokument</th><th>Gdzie</th><th>Podstawa</th><th>Status</th></tr></thead><tbody>
     ${STAGES.map(([k, name]) => { const xs = list.filter(x => x.stage === k); return xs.length ? `<tr class="sumrow"><td colspan="4">${name}</td></tr>${xs.map(x => `<tr><td>${esc(x.title)}${x.need === 'tak' ? '' : ' (sprawdź)'}</td><td>${esc(x.where)}</td><td>${esc(x.basis)}</td><td>${STATUS[x.status]}</td></tr>`).join('')}` : ''; }).join('')}
   </tbody></table>

@@ -21,6 +21,8 @@ export const ACTS = [
   ['upzp', 'Ustawa o planowaniu i zagospodarowaniu przestrzennym', 'Dz.U. 2026 poz. 538, zm. 781, 864, 912'],
   ['uop', 'Ustawa o ochronie przyrody', 'Dz.U. 2026 poz. 1315'],
   ['zab', 'Ustawa o ochronie zabytków', 'Dz.U. 2024 poz. 1292, zm. 2024/1907, 2025/537, 2025/1168, 2025/1673, 2026/483, 2026/875'],
+  ['skarb', 'Ustawa o opłacie skarbowej', 'Dz.U. 2026 poz. 1395, zm. 1556'],
+  ['stawki', 'Stawki opłat za zgody wodnoprawne na 2026 i 2027 rok', 'M.P. 2025 poz. 717, M.P. 2026 poz. 430'],
   ['geo', 'Rozporządzenie o geotechnicznych warunkach posadawiania', 'Dz.U. 2012 poz. 463'],
   ['ruch', 'Rozporządzenie o zarządzaniu ruchem na drogach', 'Dz.U. 2017 poz. 784'],
 ];

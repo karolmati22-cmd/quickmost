@@ -1,5 +1,6 @@
 // tenderui.js — okno „Przetarg”: wczytanie dokumentów z ogłoszenia, przegląd i poprawki znalezisk, zastosowanie do projektu.
 import { readFileText } from './docread.js';
+import { expand, classify } from './folder.js';
 import { parseTender, applyTender, parcelQueries } from './tender.js';
 import { fitSpans } from './site.js';
 import { parcelByName, geocodePlace } from './geo.js';
@@ -37,6 +38,19 @@ const EDIT = {
 // najważniejsze pola, których dokument nie podał — pokazujemy puste do wpisania
 const MISSING = [['type', 'Konstrukcja'], ['length', 'Długość obiektu [m]'], ['carriageway', 'Szerokość jezdni [m]']];
 
+// Archiwum ZIP z ogłoszenia: bierzemy OPZ, SWZ, PFU i ogłoszenie, a gdy nazwy nic nie mówią, pierwsze 12 plików z tekstem
+async function unpack(list) {
+  const out = [], errors = [];
+  for (const f of list) {
+    if (!/\.zip$/i.test(f.name)) { out.push(f); continue; }
+    const { entries } = await expand([{ path: `pliki/${f.name}`, file: f }]);
+    const texts = entries.filter(e => e.file && /\.(pdf|docx|txt)$/i.test(e.path)), main = texts.filter(e => (classify('p/' + e.path.split('/').pop()) || {}).id === 'przetarg');
+    if (!texts.length) errors.push(`${f.name}: ${(entries[0].zip && entries[0].zip.err) || 'w archiwum nie ma plików PDF, DOCX ani TXT'}`);
+    out.push(...(main.length ? main : texts.slice(0, 12)).map(e => e.file));
+  }
+  return { list: out, errors };
+}
+
 export function setupTender({ getModel, setModel, toast, openSiteAt, openSiteAtPoint }) {
   const dlg = $('#tenderDialog');
   let res = null, files = [], docText = '';
@@ -59,13 +73,14 @@ export function setupTender({ getModel, setModel, toast, openSiteAt, openSiteAtP
   }
 
   async function readAndBuild() {
-    const list = [...$('#tenderFiles').files];
+    const picked = [...$('#tenderFiles').files];
     const pasted = $('#tenderText').value.trim();
-    if (!list.length && !pasted) return status('Wybierz pliki albo wklej tekst.');
+    if (!picked.length && !pasted) return status('Wybierz pliki albo wklej tekst.');
     resetSteps(); step('read', 'active');
     const parts = [];
     files = [];
-    const errors = [];
+    if (picked.some(f => /\.zip$/i.test(f.name))) status('Otwieram archiwum…');
+    const { list, errors } = await unpack(picked);
     const rows = list.map(f => ({ name: f.name, size: f.size }));
     showFiles(rows);
     for (let i = 0; i < list.length; i++) {

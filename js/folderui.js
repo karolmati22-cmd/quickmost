@@ -22,7 +22,7 @@ export function setupFolder({ dlg, getList, getName, applyStatus, openTender, op
       if (my !== run) return;
       const r = await F.scan(entries.slice(0, F.MAX_FILES), getList(), { stopped: () => my !== run, onProgress: (i, n, name) => tell(`${i + 1} z ${n}: ${name}`, i / n * 100) });
       if (my !== run || !r) return;
-      res = r; res.cut = entries.length >= F.MAX_FILES;
+      res = r; res.cut = r.cut || entries.length >= F.MAX_FILES;
     } catch (e) { if (my === run) toast('Nie udało się przejrzeć folderu. Spróbuj wybrać go jeszcze raz.', 5000); }
     if (my === run) { busy = null; render(); }
   }
@@ -44,7 +44,7 @@ export function setupFolder({ dlg, getList, getName, applyStatus, openTender, op
   function html() {
     if (busy) return `<div class="dir-start"><h3>Przeglądam pliki</h3><p id="dirText" class="dir-now">${esc(busy.text)}</p><div class="dc-bar"><i id="dirBar" style="width:${busy.pct}%"></i></div><div class="dir-btns"><button type="button" class="btn" data-dir="stop">Przerwij</button></div></div>`;
     if (!res) return `<div class="dir-start"><h3>Sprawdź, co już masz na dysku</h3>
-      <p>Wybierz folder z dokumentacją mostu. Program przejrzy go razem z podfolderami, rozpozna dokumenty z listy, pokaże braki i pliki, z którymi coś jest nie tak.</p>
+      <p>Wybierz folder z dokumentacją mostu. Program przejrzy go razem z podfolderami i archiwami ZIP, rozpozna dokumenty z listy, pokaże braki i pliki, z którymi coś jest nie tak.</p>
       ${buttons(false)}
       <p class="hint">Pliki zostają na Twoim komputerze: strona tylko je czyta, nic nie wysyła i nic nie zmienia. Przeglądarka zapyta o zgodę na odczyt${window.showDirectoryPicker ? '' : ' i może nazwać to „przesyłaniem”'}.${canDir ? '' : ' Na telefonie całego folderu zwykle nie da się wybrać, ale możesz zaznaczyć kilka plików naraz.'}</p></div>`;
     const list = getList(), by = Object.fromEntries(list.map(x => [x.id, x]));
@@ -52,10 +52,10 @@ export function setupFolder({ dlg, getList, getName, applyStatus, openTender, op
     if (!res.files.length) return `<p class="dc-empty">W tym folderze nie ma plików do sprawdzenia.</p>${buttons(true)}`;
     const ids = list.filter(x => res.found[x.id]).map(x => x.id), val = id => picks[id] ?? Math.max(...res.found[id].map(f => f.status));
     const changes = ids.filter(id => val(id) > 0 && val(id) !== by[id].status);
-    const extra = res.files.filter(f => !by[f.id] && !['przetarg', 'projekt'].includes(f.id)), folders = new Set(res.files.map(f => f.path.slice(0, f.path.lastIndexOf('/')))).size;
+    const extra = res.files.filter(f => !by[f.id] && !['przetarg', 'projekt', 'archiwum'].includes(f.id)), zips = res.files.filter(f => f.id === 'archiwum').length, folders = new Set(res.files.filter(f => !f.inZip).map(f => f.path.slice(0, f.path.lastIndexOf('/')))).size;
     const fits = x => `<option value="">nie z listy</option>${list.map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join('')}`;
-    return `<div class="dir-sum"><div><b>${plural(res.files.length, 'plik', 'pliki', 'plików')}</b><span>w ${folders === 1 ? '1 folderze' : `${folders} folderach`}</span></div>
-        <div><b>${ids.length}</b><span>dokumentów z listy</span></div><div><b>${res.missing.length}</b><span>brakuje</span></div><div class="${res.problems.length ? 'warn' : ''}"><b>${res.problems.length}</b><span>do obejrzenia</span></div></div>
+    return `<div class="dir-sum"><div><b>${plural(res.files.length, 'plik', 'pliki', 'plików')}</b><span>w ${folders === 1 ? '1 folderze' : `${folders} folderach`}${zips ? ` i ${zips} ${zips === 1 ? 'archiwum' : 'archiwach'} ZIP` : ''}</span></div>
+        <div><b>${ids.length}</b><span>${plural(ids.length, 'dokument', 'dokumenty', 'dokumentów').replace(/^\d+ /, '')} z listy</span></div><div><b>${res.missing.length}</b><span>brakuje</span></div><div class="${res.problems.length ? 'warn' : ''}"><b>${res.problems.length}</b><span>do obejrzenia</span></div></div>
       ${res.cut ? `<p class="dc-empty">Folder jest bardzo duży. Przejrzałem pierwsze ${F.MAX_FILES} plików, więc wybierz raczej folder jednego projektu.</p>` : ''}
       ${res.tender.length || res.projects.length ? `<div class="dc-next"><b>Z tych plików można od razu skorzystać</b><div>
         ${res.tender.length ? `<button type="button" data-dir="tender">Zbuduj most z dokumentów przetargu (${res.tender.length})</button>` : ''}
