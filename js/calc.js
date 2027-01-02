@@ -119,6 +119,7 @@ export function defaultModel() {
     found: { soil: 'katalog', pileL: 15 },   // posadowienie: 'katalog' = ławy jak w WR-M (piasek średni), 'slaby' = pale
     joints: { fixed: 'auto' },   // punkt stały (łożyska nieprzesuwne) do doboru dylatacji, js/joints.js
     obstacle: { type: 'droga_as', center: 39, width: 14, clearance: 5.0 },
+    paint: 'morski',     // kolor stali i balustrad (js/paint.js) — tylko wygląd
     prices: {},          // nadpisania cen: { beton: 2100, ... }
   };
 }

@@ -1,4 +1,5 @@
 // section.js — przekrój poprzeczny pomostu (SVG) z wymiarami.
+import { paintCss } from './paint.js';
 import { geometry, round, CAP_W, SURFACING, steelDims, boxDims } from './calc.js';
 import { metresPerPx } from './elevation.js';
 import { renderCulvertSection } from './culvertdraw.js';
@@ -44,6 +45,7 @@ export function renderSection(svg, m) {
   }
   svg.setAttribute('viewBox', `${-B / 2 - padL} ${yTop} ${B + padL + padR} ${hView}`);
   svg.style.setProperty('--u', u.toFixed(4));
+  svg.style.setProperty('--steel', paintCss(m.paint));
   const w = el('g', {}, svg);
   const Y = y => -y;
   const slabTop = -SURFACING, slabBot = slabTop - g.slab, girBot = -g.depth;

@@ -85,8 +85,15 @@ const t1 = await page.textContent('#dTotal');
 ok('landing: przeciągnięcie podpory zmienia przęsła', s0 !== s1, `${s0} -> ${s1}`);
 ok('landing: i koszt', t0 !== t1, `${t0} -> ${t1}`);
 ok('landing: 8 kart szablonów (z przepustem, ramą i skrzynką)', (await page.locator('.tpl-card').count()) === 8);
-ok('landing: sekcja „Dla kogo” (9 kart) i przycisk „Zgłoś uwagę” do GitHub Issues',
-  (await page.locator('#dla-kogo .feat').count()) === 9 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
+ok('landing: sekcja „Dla kogo” (10 funkcji) i przycisk „Zgłoś uwagę” do GitHub Issues',
+  (await page.locator('#dla-kogo dt').count()) === 10 && ((await page.getAttribute('#uwagi a.btn', 'href')) || '').startsWith('https://github.com/karolmati22-cmd/quickmost/issues/new'));
+await page.waitForFunction(() => window.__demo3d, null, { timeout: 15000 }).catch(() => {});
+ok('landing: żywy model 3D', await page.evaluate(() => !!window.__demo3d && document.querySelector('#demo3d canvas').width > 200));
+await page.click('#demoRide'); await page.waitForTimeout(1500);
+ok('landing: ciężarówka jedzie, widać ugięcie', /mm/.test(await page.textContent('#dM')) && await page.evaluate(() => !!document.querySelector('#demoElev #ride .rd-defl')));
+await page.click('#demoRide');
+ok('landing: po zatrzymaniu wraca moment', /kNm/.test(await page.textContent('#dM')) && await page.evaluate(() => !document.querySelector('#demoElev #ride')));
+ok('landing: krój Overpass wczytany', await page.evaluate(() => document.fonts.check('16px Overpass', 'Zażółć')));
 await page.screenshot({ path: OUT + 'landing.png', fullPage: true });
 
 // ---------- Edytor ----------
@@ -806,6 +813,46 @@ STWiORB, przedmiary robót, kosztorys inwestorski, operat wodnoprawny, pełnieni
     const r = await page.evaluate(() => { const b = document.querySelector('#btnReport').getBoundingClientRect(); return { right: b.right, h: document.querySelector('.topbar').offsetHeight, sw: document.documentElement.scrollWidth }; });
     ok(`pasek górny mieści się przy ${w} px`, r.right <= w && r.h < 60 && r.sw <= w, JSON.stringify(r));
   }
+}
+
+// Wygląd i scena 3D: motyw, pora dnia, kamera, kolor stali, próba obciążeniowa, film
+{
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.evaluate(() => { const q = window.__qm, m = JSON.parse(JSON.stringify(q.model)); Object.assign(m, { type: 'zespolony', spans: [36, 48, 36], girderH: 2.6, girderCount: 4, deckLevel: 8, grade: 0, skew: 0, terrain: null, site: null, lanes: 2 }); q.setModel(m); });
+  await page.waitForTimeout(600);
+  const bg = () => page.evaluate(() => getComputedStyle(document.querySelector('.inspector')).backgroundColor);
+  const b0 = await bg(); await page.click('#btnTheme'); const b1 = await bg();
+  ok('motyw: ciemny zmienia tło panelu', b0 === 'rgb(255, 255, 255)' && b0 !== b1, `${b0} -> ${b1}`);
+  ok('motyw: raport zostaje jasny', await page.evaluate(() => { const r = document.querySelector('#report'), c = getComputedStyle(r); return c.backgroundColor === 'rgb(255, 255, 255)' && c.getPropertyValue('--ink').trim() === '#14241e'; }));
+  await page.reload(); await page.waitForTimeout(900);
+  ok('motyw: pamiętany po odświeżeniu', await bg() === b1);
+  await page.click('#btnTheme');
+  // średnia jasność obrazu 3D: w nocy wyraźnie ciemniej niż w południe, a do raportu zawsze dzień
+  const lum = fn => page.evaluate(async f => { const q = window.__qm.v3d, i = new Image(); i.src = f === 'day' ? q.toDayPNG() : q.toPNG(); await i.decode();
+    const c = document.createElement('canvas'); c.width = 60; c.height = 30; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 60, 30); const d = x.getImageData(0, 0, 60, 30).data; let s = 0; for (let k = 0; k < d.length; k += 4) s += d[k] + d[k + 1] + d[k + 2]; return s / (60 * 30 * 3); }, fn);
+  const setH = async h => { await page.evaluate(v => { const e = document.querySelector('#v3Hour'); e.value = v; e.dispatchEvent(new Event('input')); }, h); await page.waitForTimeout(500); };
+  await setH(12); const noon = await lum('now'); await setH(23); const night = await lum('now'), rep = await lum('day');
+  ok('3D: noc ciemniejsza od południa, raport w świetle dnia', night < noon * 0.5 && rep > noon * 0.7, `${noon.toFixed(0)} / ${night.toFixed(0)} / ${rep.toFixed(0)}`);
+  ok('3D: podpis godziny', await page.textContent('#v3HourT') === '23:00'); await setH(10.5);
+  await page.click('#v3Ride'); await page.waitForTimeout(500);
+  ok('3D: przejazd włączony, Esc kończy', await page.evaluate(() => window.__qm.v3d.mode) === 'ride' && (await page.keyboard.press('Escape'), await page.evaluate(() => window.__qm.v3d.mode)) === 'orbit');
+  await page.evaluate(() => window.__qm.showField('type')); await page.locator('[data-paint="czerwien"]').click();
+  ok('kolor stali: w modelu i na rysunku', await page.evaluate(() => window.__qm.model.paint === 'czerwien' && document.querySelector('#elev').style.getPropertyValue('--steel') === '#b5392c'));
+  const cost = await page.textContent('#costTotal');
+  await page.click('#btnRide'); await page.waitForTimeout(700);
+  const x1 = Number(await page.inputValue('#ridePos')); await page.waitForTimeout(700); const x2 = Number(await page.inputValue('#ridePos'));
+  ok('próba: pojazd jedzie', x2 > x1, `${x1} -> ${x2}`);
+  await page.click('#rideWorst'); const y1 = Number((await page.textContent('#rideY')).replace(',', '.'));
+  await page.selectOption('#rideVeh', 'proba'); await page.click('#rideWorst'); const y4 = Number((await page.textContent('#rideY')).replace(',', '.'));
+  ok('próba: 4 ciężarówki uginają bardziej niż jedna, koszt bez zmian', y1 > 0 && y4 > 2 * y1 && await page.textContent('#costTotal') === cost, `${y1} / ${y4} mm`);
+  await page.evaluate(() => { const q = window.__qm, m = JSON.parse(JSON.stringify(q.model)); m.spans = [36, 60, 36]; q.setModel(m); }); await page.waitForTimeout(200); await page.click('#rideWorst');
+  const y5 = Number((await page.textContent('#rideY')).replace(',', '.'));
+  ok('próba: dłuższe przęsło ugina się bardziej', y5 > y4, `${y4} -> ${y5} mm`);
+  await page.click('[data-draw="plan"]');
+  ok('próba: kończy się przy rzucie z góry', await page.evaluate(() => !window.__qm.ride.active && document.querySelector('#rideBar').hidden));
+  await page.click('[data-draw="elev"]');
+  const film = await page.evaluate(async () => { const b = await window.__qm.recordFilm(6, [640, 360]); return b && { n: b.size, t: b.type, w: window.__qm.v3d.canvas.width }; });
+  ok('film: nagranie z oblotu', film && film.n > 5000 && film.w !== 640 && /video/.test(film.t), JSON.stringify(film));
 }
 
 ok('brak błędów JS w konsoli', errors.length === 0, errors.join(' | '));

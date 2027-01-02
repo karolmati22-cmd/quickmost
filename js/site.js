@@ -46,12 +46,12 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
     if (busy) return;
     if (pts.length >= 2) clearPoints();
     pts.push({ lat, lon });
-    const mk = L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#f08a3c', fillOpacity: 1 })
+    const mk = L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#ffc61a', fillOpacity: 1 })
       .bindTooltip(pts.length === 1 ? 'Początek (lewy przyczółek)' : 'Koniec (prawy przyczółek)', { permanent: true, direction: 'top', offset: [0, -8] })
       .addTo(map);
     markers.push(mk);
     if (pts.length === 2) {
-      line = L.polyline(pts.map(p => [p.lat, p.lon]), { color: '#f08a3c', weight: 5 }).addTo(map);
+      line = L.polyline(pts.map(p => [p.lat, p.lon]), { color: '#ffc61a', weight: 5 }).addTo(map);
       if (!map.getBounds().contains(line.getBounds())) map.fitBounds(line.getBounds(), { padding: [60, 60], maxZoom: 18 });
       const L2 = G.distance(pts[0], pts[1]);
       status(`Długość mostu: ${fmt(L2)} m. Kliknij „Pobierz teren i działki”.`);
@@ -181,7 +181,7 @@ export function setupSite({ getModel, setModel, toast, onApplied }) {
       <svg viewBox="0 0 ${W} ${H}" class="site-prof">
         <path d="${path} L${W},${H} L0,${H} Z" class="ground"/>
         <path d="${path}" class="ground-line" style="stroke-width:1.5"/>
-        <line x1="${sx(0)}" x2="${sx(Lm)}" y1="10" y2="10" stroke="#f08a3c" stroke-width="3"/>
+        <line x1="${sx(0)}" x2="${sx(Lm)}" y1="10" y2="10" stroke="#ffc61a" stroke-width="3"/>
         <text x="4" y="22" class="t">${fmt(hmax)} m n.p.m.</text><text x="4" y="${H - 12}" class="t">${fmt(hmin)} m n.p.m.</text>
         <text x="${sx(Lm / 2)}" y="24" class="t" text-anchor="middle">most ${fmt(Lm)} m</text>
         ${water ? `<rect x="${sx(water.center - water.width / 2)}" y="${sy(hmin) - 4}" width="${sx(water.center + water.width / 2) - sx(water.center - water.width / 2)}" height="5" fill="#4a90c2"/>` : ''}

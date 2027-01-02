@@ -75,8 +75,8 @@ function siteSection(s) {
     <img src="${u.orto}" alt="Ortofotomapa" width="${u.w}" height="${u.h}">
     <img src="${u.kieg}" alt="" width="${u.w}" height="${u.h}">
     ${s.utilities ? `<img src="${u.kiut}" alt="" width="${u.w}" height="${u.h}">` : ''}
-    <svg viewBox="0 0 ${u.w} ${u.h}"><line x1="${u.A.x}" y1="${u.A.y}" x2="${u.B.x}" y2="${u.B.y}" stroke="#f08a3c" stroke-width="5" stroke-linecap="round"/>
-      <circle cx="${u.A.x}" cy="${u.A.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/><circle cx="${u.B.x}" cy="${u.B.y}" r="6" fill="#f08a3c" stroke="#fff" stroke-width="2"/></svg>
+    <svg viewBox="0 0 ${u.w} ${u.h}"><line x1="${u.A.x}" y1="${u.A.y}" x2="${u.B.x}" y2="${u.B.y}" stroke="#d6402f" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="${u.A.x}" cy="${u.A.y}" r="6" fill="#d6402f" stroke="#fff" stroke-width="2"/><circle cx="${u.B.x}" cy="${u.B.y}" r="6" fill="#d6402f" stroke="#fff" stroke-width="2"/></svg>
   </div>
   ${s.flood ? `<table class="r-tab two">${[['q10', 'Q10% (raz na 10 lat)'], ['q1', 'Q1% (raz na 100 lat)'], ['q02', 'Q0,2% (raz na 500 lat)']].map(([k, lab]) => {
     const v = s.flood.levels[k];

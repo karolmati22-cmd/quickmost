@@ -1,4 +1,5 @@
 // model.js — szablony mostów, zapis/odczyt projektu (przeglądarka, plik, link).
+import { PAINTS } from './paint.js';
 import { defaultModel } from './calc.js';
 import { CULVERTS, CULVERT_KINDS, hydroSettings } from './culvert.js';
 import { bridgeHydroSettings } from './bridgehydro.js';
@@ -99,6 +100,7 @@ export function normalize(m) {
   out.found = { soil: fd.soil === 'slaby' ? 'slaby' : 'katalog', pileL: num(fd.pileL, 15, [6, 40]) };
   if (!['sciana', 'slupy'].includes(out.pierForm)) out.pierForm = 'sciana';
   out.name = String(out.name || d.name).slice(0, 80);
+  if (!PAINTS.some(p => p.id === out.paint)) out.paint = d.paint;
   const ob = { ...d.obstacle, ...(m.obstacle || {}) };
   out.obstacle = {
     type: ['brak', 'droga', 'droga_as', 'rzeka'].includes(ob.type) ? ob.type : 'brak',

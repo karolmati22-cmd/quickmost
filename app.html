@@ -15,6 +15,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="pl_PL">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#005640">
+<script>try { if (localStorage.getItem("qm-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) { /* */ }</script>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -41,6 +43,7 @@
     <button class="seg-b active" data-view="all">Rysunek + 3D</button>
   </div>
   <div class="tb-group right">
+    <button id="btnTheme" class="tb-btn icon" title="Ciemny wygląd" aria-label="Ciemny wygląd" aria-pressed="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.75A6 6 0 0 1 6.25 2.5a6 6 0 1 0 7.25 7.25z"/></svg></button>
     <button id="btnHelp" class="tb-btn icon" title="Jak zacząć" aria-label="Jak zacząć"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.25 6.25a1.85 1.85 0 1 1 2.6 1.7c-.55.25-.85.7-.85 1.3v.25"/><circle cx="8" cy="11.6" r=".4" class="dot"/></svg></button>
     <button id="btnShare" class="tb-btn" title="Skopiuj link z całym projektem"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.75 9.25a3 3 0 0 0 4.25 0l2-2a3 3 0 0 0-4.25-4.25l-.75.75"/><path d="M9.25 6.75a3 3 0 0 0-4.25 0l-2 2a3 3 0 0 0 4.25 4.25l.75-.75"/></svg>Link</button>
     <button id="btnFile" class="tb-btn" title="Zapis, wczytanie, CSV, DXF, PNG" popovertarget="fileMenu" aria-haspopup="menu"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7 8 10.25 11.25 7M2.75 12.5v1.25h10.5V12.5"/></svg>Pliki i eksport<svg class="ic caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button>
@@ -62,6 +65,7 @@
   <button id="btnOpis" class="menu-i" role="menuitem" title="Opis techniczny koncepcji z modelu — otwórz w Wordzie i edytuj">Opis techniczny <small>Word (RTF)</small></button>
   <button id="btnDocsWord" class="menu-i" role="menuitem" title="Lista dokumentów, wniosków i terminów dla tego obiektu">Lista dokumentów i wniosków <small>Word (RTF)</small></button>
   <button id="btnPng" class="menu-i" role="menuitem">Obraz modelu 3D <small>PNG</small></button>
+  <button id="btnFilm" class="menu-i" role="menuitem" title="12 sekund: kamera okrąża most. Pora dnia i ruch takie, jak w widoku 3D">Film z oblotu mostu <small>WebM</small></button>
   <button id="btnSheet" class="menu-i" role="menuitem" title="Jedna strona A3 poziomo: rysunki w skali, 3D, dane, koszt, uwagi i tabliczka">Arkusz koncepcji <small>PDF A3</small></button>
 </div>
 
@@ -88,7 +92,18 @@
           <button class="mini-b active" data-draw="elev"><span class="bridge-only">Elewacja</span><span class="culvert-only">Widok na wlot</span></button><button class="mini-b" data-draw="plan">Rzut z góry</button>
         </span>
         <label class="chk elev-only bridge-only"><input type="checkbox" id="showMoments" checked> momenty</label>
+        <button type="button" id="btnRide" class="btn small elev-only bridge-only" aria-pressed="false" title="Pojazd przejeżdża po moście, a rysunek pokazuje ugięcie, moment i reakcje"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h7.5v6.25h-7.5zM9 6.75h3l2.5 2.25v1.75H9"/><circle cx="4.25" cy="11.5" r="1.25"/><circle cx="11.75" cy="11.5" r="1.25"/></svg><span>Próba<span class="wide"> obciążeniowa</span></span></button>
         <span class="hint">Shift = bez przyciągania</span>
+      </div>
+      <div id="rideBar" class="ridebar" hidden>
+        <button type="button" id="ridePlay" class="tog">Zatrzymaj</button>
+        <select id="rideVeh" aria-label="Pojazd"></select>
+        <input id="ridePos" type="range" min="0" max="100" step="0.1" value="0" aria-label="Położenie pojazdu na moście">
+        <span class="rv">ugięcie <b id="rideY">0</b> mm</span>
+        <span class="rv">moment <b id="rideM">0</b> kNm</span>
+        <span class="rv"><span id="rideS">podpora</span> <b id="rideR">0</b> kN</span>
+        <button type="button" id="rideWorst" class="tog" title="Ustaw pojazd tam, gdzie moment jest największy">Najgorsze miejsce</button>
+        <span class="help" data-help="ride" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
       </div>
       <svg id="elev" class="drawing"></svg>
       <svg id="plan" class="drawing" hidden></svg>
@@ -101,6 +116,10 @@
       <div class="card v3d">
         <div class="card-h"><span>Model 3D</span><span class="card-tools"><span id="terrainSeg" class="mini-seg" title="Jak pokazać teren z Geoportalu" hidden><button class="mini-b" data-terrain="kolory">Kolory</button><button class="mini-b" data-terrain="zdjecie">Zdjęcie</button></span><button id="btnCam" class="btn small">Wyśrodkuj</button></span></div>
         <div id="view3d" class="view3d"></div>
+        <div class="v3bar" aria-label="Scena 3D">
+          <label class="hour" title="Pora dnia w modelu 3D"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.75M8 12.75v1.75M1.5 8h1.75M12.75 8h1.75M3.4 3.4l1.25 1.25M11.35 11.35l1.25 1.25M12.6 3.4l-1.25 1.25M4.65 11.35 3.4 12.6"/></svg><input id="v3Hour" type="range" min="0" max="24" step="0.25" aria-label="Pora dnia"><output id="v3HourT">10:30</output></label>
+          <span class="grp"><button type="button" id="v3Traffic" class="tog" aria-pressed="true" title="Samochody (na kładce: piesi). To tylko dekoracja, tak jak latarnie po zmroku">Ruch</button><button type="button" id="v3Ride" class="tog" aria-pressed="false" title="Zobacz most oczami kierowcy">Przejedź</button><button type="button" id="v3Fly" class="tog" aria-pressed="false" title="Kamera powoli okrąża most">Oblot</button></span>
+        </div>
       </div>
     </div>
   </section>
@@ -130,6 +149,8 @@
           <div class="type-grid" id="typeGrid" role="radiogroup" aria-label="Typ konstrukcji"></div>
         </div>
         <p class="type-note hint" id="typeNote"></p>
+        <div class="f bridge-only"><span class="f-lbl">Kolor stali i balustrad <span class="hint" id="paintName"></span></span>
+          <div class="paints" id="paints" role="radiogroup" aria-label="Kolor stali i balustrad"></div></div>
         <div class="culvert-only">
           <label class="f">Rodzaj przepustu <span class="help" data-help="culvert" tabindex="0" role="button" aria-label="Wyjaśnienie">?</span>
             <select data-key="culvert.kind" id="cvKind"></select>

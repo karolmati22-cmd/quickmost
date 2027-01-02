@@ -17,12 +17,14 @@
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="pl_PL">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#005640">
+<link rel="preload" href="vendor/overpass/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="home">
 <header class="site-header">
   <div class="wrap nav">
-    <a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="28" height="28"> QuickMost</a>
+    <a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="30" height="30"> QuickMost</a>
     <a class="l" href="#rysunek">Rysunek i model</a>
     <a class="l" href="#statyka">Statyka</a>
     <a class="l" href="#koszty">Koszty</a>
@@ -36,87 +38,108 @@
 <main>
   <section class="hero">
     <div class="wrap">
-      <h1>Przesuń podporę.<br><em>Zobacz, co się zmieni.</em></h1>
-      <p class="lead">Koncepcja mostu w przeglądarce. Zmień rozpiętość przęsła i od razu zobacz momenty, ilość betonu i stali oraz szacunkowy koszt budowy. Za darmo, bez zakładania konta.</p>
-      <div class="cta">
-        <a class="btn primary big" href="app.html">Zaprojektuj most</a>
-        <a class="btn big" href="app.html#szablony">Zacznij od szablonu</a>
-        <small>Działa w przeglądarce na komputerze.</small>
-      </div>
-
-      <div class="demo">
-        <div class="card">
-          <div class="card-h"><span>Wiadukt — przeciągnij pomarańczowe uchwyty</span><button id="demoReset" class="btn small">Od nowa</button></div>
-          <svg id="demoElev" class="drawing" aria-label="Interaktywna elewacja wiaduktu"></svg>
+      <div>
+        <h1>Przesuń podporę. <em>Zobacz, co się zmieni.</em></h1>
+        <p class="lead">Koncepcja mostu w przeglądarce. Zmień rozpiętość przęsła i od razu zobacz momenty, ilość betonu i stali oraz szacunkowy koszt budowy.</p>
+        <div class="cta">
+          <a class="btn primary big" href="app.html">Zaprojektuj most</a>
+          <a class="btn big line" href="app.html#szablony">Zacznij od szablonu</a>
         </div>
-        <div class="demo-cost">
-          <div style="font-size:12px;color:#a9bbd0">Szacunkowy koszt budowy</div>
-          <div id="dTotal" class="big">—</div>
-          <div id="dDelta" class="delta"></div>
-          <div class="row"><span>Przęsła</span><b id="dSpans">—</b></div>
-          <div class="row"><span>Beton</span><b id="dConc">—</b></div>
-          <div class="row"><span>Stal zbrojeniowa</span><b id="dSteel">—</b></div>
-          <div class="row"><span>M<sub>Ed</sub> przęsłowy</span><b id="dM">—</b></div>
-          <div class="row"><span>Kontrole</span><b id="dChk">—</b></div>
+        <p class="free">Za darmo, bez zakładania konta. Najwygodniej na komputerze.</p>
+      </div>
+      <div class="stage">
+        <div class="stage-3d"><div id="demo3d" class="view3d" role="img" aria-label="Model 3D mostu, który zmienia się razem z rysunkiem"></div></div>
+        <div class="stage-bar v3bar">
+          <span id="demoHint">Przeciągnij żółte uchwyty na rysunku</span>
+          <span class="sp"></span>
+          <label class="hour" title="Pora dnia"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.75M8 12.75v1.75M1.5 8h1.75M12.75 8h1.75M3.4 3.4l1.25 1.25M11.35 11.35l1.25 1.25M12.6 3.4l-1.25 1.25M4.65 11.35 3.4 12.6"/></svg><input id="demoHour" type="range" min="0" max="24" step="0.25" value="17.75" aria-label="Pora dnia w modelu 3D"></label>
+          <button id="demoRide" type="button" class="tog" aria-pressed="false">Przejedź ciężarówką</button>
+          <button id="demoReset" type="button" class="tog">Od nowa</button>
+        </div>
+        <svg id="demoElev" class="drawing" aria-label="Interaktywna elewacja mostu"></svg>
+        <div class="stage-sum">
+          <div>Szacunkowy koszt budowy<span id="dTotal" class="big" style="display:block">—</span><span id="dDelta" class="delta"></span></div>
+          <div>Przęsła<b id="dSpans">—</b></div>
+          <div>Beton<b id="dConc">—</b></div>
+          <div><span id="dMl">M<sub>Ed</sub> przęsłowy</span><b id="dM">—</b></div>
+          <div>Kontrole<b id="dChk">—</b></div>
         </div>
       </div>
-      <p class="demo-hint">To prawdziwy fragment edytora: przesunięcie podpory zmienia rozpiętości, wykres momentów i koszt.</p>
     </div>
   </section>
 
-  <section class="block alt" id="rysunek">
+  <section class="block white" id="rysunek">
     <div class="wrap">
-      <h2>Rysunek jest modelem</h2>
-      <p class="intro">Nie rysujesz osobno elewacji, przekroju i 3D. Ustawiasz most raz — w parametrach albo przeciągając uchwyty — a wszystkie widoki i obliczenia zmieniają się razem.</p>
-      <div class="grid3">
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 5.5h13M3 5.5v7M8 5.5v7M13 5.5v7M1.5 12.5h3M6.5 12.5h3M11.5 12.5h3"/></svg><h3>Przęsła i podpory</h3><p>Dodawaj przęsła, przeciągaj podpory i koniec mostu. Przyciąganie co 0,5 m, Shift — bez przyciągania. Cofnij: Ctrl+Z.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 5.5h13M2.5 5.5v2h11v-2M4.5 7.5v3.5M8 7.5v3.5M11.5 7.5v3.5M1.5 3.5v2M14.5 3.5v2"/></svg><h3>Przekrój poprzeczny</h3><p>Pasy ruchu, opaski, chodniki, kapy, bariery i balustrady. Liczba i wysokość dźwigarów dobierana automatycznie albo ręcznie.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75 13.5 4.75v6.5L8 14.25 2.5 11.25v-6.5z"/><path d="M2.5 4.75 8 7.75l5.5-3M8 7.75v6.5"/></svg><h3>Model 3D</h3><p>Przyczółki, podpory, dźwigary, płyta, wyposażenie i teren z drogą lub rzeką pod mostem. Obracasz myszką, zapisujesz PNG.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><path d="M9 11.5h5"/></svg><h3>Siedem typów mostów i przepust</h3><p>Płytowy, rama zintegrowana, płytowo-belkowy, belki strunobetonowe, skrzynkowy, stalowo-betonowy zespolony, stalowa kładka pieszo-rowerowa — a dla małych cieków przepust lub mały most ramowy z katalogu WR-M.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6c1.6-1.3 3-1.3 4.3 0s2.7 1.3 4.3 0 3-1.3 4.4 0M1.5 10.5c1.6-1.3 3-1.3 4.3 0s2.7 1.3 4.3 0 3-1.3 4.4 0"/></svg><h3>Przeszkoda pod mostem</h3><p>Droga ze skrajnią albo rzeka z korytem. Przesuwasz ją na rysunku i od razu widzisz, czy podpora nie wchodzi w jezdnię lub nurt.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2M8 10v1.5"/></svg><h3>Twój projekt jest twój</h3><p>Lista projektów w przeglądarce, kopia zapasowa w pliku, link z całym projektem w adresie. Nic nie trafia na serwer.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.75-4.4 4.75-8a4.75 4.75 0 0 0-9.5 0c0 3.6 4.75 8 4.75 8z"/><circle cx="8" cy="6.5" r="1.75"/></svg><h3>Teren i działki z Geoportalu</h3><p>Wskaż most na ortofotomapie — prawdziwy profil terenu (NMT z laserowego skanowania), lista działek i rzeka pod mostem przyjdą z usług GUGiK, a model 3D stanie na zdjęciu lotniczym okolicy.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h4.5v9h-4.5zM9 3.5h4.5v9H9z"/></svg><h3>Warianty obok siebie</h3><p>Zapisz kilka wersji — inny typ, inna liczba przęseł — i porównaj w tabeli koszt, zł/m², wykorzystanie nośności i ugięcia.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.25 6.25a1.85 1.85 0 1 1 2.6 1.7c-.55.25-.85.7-.85 1.3v.25"/><circle cx="8" cy="11.6" r=".4" class="dot"/></svg><h3>Wyjaśnione po ludzku</h3><p>Przy każdym pojęciu znaczek „?” z prostym wyjaśnieniem — od niwelety po moment zginający. Krótki samouczek na start.</p></div>
+      <div class="split">
+        <figure class="shot"><img src="img/shot_editor.webp" width="1500" height="900" loading="lazy" alt="Edytor QuickMost: elewacja mostu, przekrój, model 3D i panel parametrów"></figure>
+        <div>
+          <h2>Rysunek jest modelem</h2>
+          <p class="intro">Nie rysujesz osobno elewacji, przekroju i 3D. Ustawiasz most raz — w parametrach albo przeciągając uchwyty — a wszystkie widoki i obliczenia zmieniają się razem.</p>
+        </div>
       </div>
+      <dl class="facts">
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 5.5h13M3 5.5v7M8 5.5v7M13 5.5v7M1.5 12.5h3M6.5 12.5h3M11.5 12.5h3"/></svg><dt>Przęsła i podpory</dt><dd>Dodawaj przęsła, przeciągaj podpory i koniec mostu. Przyciąganie co 0,5 m, Shift — bez przyciągania. Cofnij: Ctrl+Z.</dd></div>
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 5.5h13M2.5 5.5v2h11v-2M4.5 7.5v3.5M8 7.5v3.5M11.5 7.5v3.5M1.5 3.5v2M14.5 3.5v2"/></svg><dt>Przekrój poprzeczny</dt><dd>Pasy ruchu, opaski, chodniki, kapy, bariery i balustrady. Liczba i wysokość dźwigarów dobierana automatycznie albo ręcznie.</dd></div>
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><path d="M9 11.5h5"/></svg><dt>Siedem typów mostów i przepust</dt><dd>Płytowy, rama zintegrowana, płytowo-belkowy, belki strunobetonowe, skrzynkowy, stalowo-betonowy zespolony, stalowa kładka pieszo-rowerowa — a dla małych cieków przepust lub mały most ramowy z katalogu WR-M.</dd></div>
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6c1.6-1.3 3-1.3 4.3 0s2.7 1.3 4.3 0 3-1.3 4.4 0M1.5 10.5c1.6-1.3 3-1.3 4.3 0s2.7 1.3 4.3 0 3-1.3 4.4 0"/></svg><dt>Przeszkoda pod mostem</dt><dd>Droga ze skrajnią albo rzeka z korytem. Przesuwasz ją na rysunku i od razu widzisz, czy podpora nie wchodzi w jezdnię lub nurt.</dd></div>
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.5s4.75-4.4 4.75-8a4.75 4.75 0 0 0-9.5 0c0 3.6 4.75 8 4.75 8z"/><circle cx="8" cy="6.5" r="1.75"/></svg><dt>Teren i działki z Geoportalu</dt><dd>Wskaż most na ortofotomapie — prawdziwy profil terenu (NMT z laserowego skanowania), lista działek i rzeka pod mostem przyjdą z usług GUGiK, a model 3D stanie na zdjęciu lotniczym okolicy.</dd></div>
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75 13.5 4.75v6.5L8 14.25 2.5 11.25v-6.5z"/><path d="M2.5 4.75 8 7.75l5.5-3M8 7.75v6.5"/></svg><dt>Model 3D</dt><dd>Przyczółki, podpory, dźwigary, płyta, wyposażenie i teren z drogą lub rzeką pod mostem. Obracasz myszką, zmieniasz porę dnia, zapisujesz obraz PNG albo film.</dd></div>
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h4.5v9h-4.5zM9 3.5h4.5v9H9z"/></svg><dt>Warianty obok siebie</dt><dd>Zapisz kilka wersji — inny typ, inna liczba przęseł — i porównaj w tabeli koszt, zł/m², wykorzystanie nośności i ugięcia.</dd></div>
+        <div><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.25 6.25a1.85 1.85 0 1 1 2.6 1.7c-.55.25-.85.7-.85 1.3v.25"/><circle cx="8" cy="11.6" r=".4" class="dot"/></svg><dt>Wyjaśnione po ludzku</dt><dd>Przy każdym pojęciu znaczek „?” z prostym wyjaśnieniem — od niwelety po moment zginający. Krótki samouczek na start.</dd></div>
+      </dl>
     </div>
+  </section>
+
+  <section class="hours">
+    <figure>
+      <img src="img/shot_night.webp" width="1920" height="960" loading="lazy" alt="Model 3D mostu po zmroku, z latarniami i światłami samochodów">
+      <figcaption class="txt"><div class="wrap">
+        <h2>Pokaż most, zanim powstanie</h2>
+        <p>Ustaw porę dnia od świtu do nocy, wybierz kolor stali, przejedź po moście oczami kierowcy i nagraj dwunastosekundowy film z oblotu. Inwestor zobaczy to, o czym mówisz.</p>
+      </div></figcaption>
+    </figure>
   </section>
 
   <section class="block" id="statyka">
-    <div class="wrap grid2">
-      <div>
-        <h2>Statyka na żywo</h2>
-        <p class="intro">Belka ciągła liczona metodą elementów skończonych. Ciężar własny z geometrii, ruch wg modelu LM1 z PN-EN 1991-2 — obciążenie równomierne pasów umownych i tandemy TS ustawiane w najgorszych miejscach. Obwiednia momentów rysuje się pod elewacją.</p>
+    <div class="wrap">
+      <div class="split rev">
+        <div>
+          <h2>Statyka na żywo</h2>
+          <p class="intro">Belka ciągła liczona metodą elementów skończonych. Ciężar własny z geometrii, ruch wg modelu LM1 z PN-EN 1991-2 — obciążenie równomierne pasów umownych i tandemy TS ustawiane w najgorszych miejscach. Obwiednia momentów rysuje się pod elewacją.</p>
+          <p class="intro">W próbie obciążeniowej ciężarówka przejeżdża po moście, a ty widzisz, jak pod nią ugina się konstrukcja i jak rośnie moment.</p>
+        </div>
+        <figure class="shot"><img src="img/shot_ride.webp" width="1100" height="560" loading="lazy" alt="Próba obciążeniowa: ciężarówki na moście, linia ugięcia i wykres momentu"></figure>
+      </div>
+      <div class="split even">
         <ul class="checklist">
           <li>Momenty, siły tnące i reakcje — cały most i najbardziej obciążony dźwigar (rozdział metodą Courbona)</li>
           <li>Wykorzystanie nośności na zginanie i ścinanie (uproszczone)</li>
           <li>Ugięcie od ruchu i częstotliwość drgań — z ostrzeżeniem dla kładek</li>
           <li>Osiadanie podpór, różnica temperatur, skurcz płyty mostu zespolonego; liczba splotów belek sprężonych z ULS i SLS</li>
         </ul>
-      </div>
-      <div>
-        <ul class="checklist">
+        <div><ul class="checklist">
           <li>Prześwit 6,4 m ≥ wymagane 5,0 m (§ 80 ust. 1 rozp. MI, Dz.U. 2022 poz. 1518: 5,00 m dla klasy A i S).</li>
           <li class="w">Przęsło skrajne / sąsiednie = 0,55. W belkach ciągłych typowo 0,7–0,85.</li>
           <li class="e">Podpora 1 (x = 31 m) stoi na drodze pod mostem.</li>
           <li class="w">Chodnik lewy 1,25 m — przepisy wymagają co najmniej 1,80 m (§ 29 rozp. MI).</li>
         </ul>
-        <p class="demo-hint">Przykładowe komunikaty kontroli. To reguły kciuka do koncepcji — nie zastępują obliczeń projektowych.</p>
+        <p class="demo-hint">Przykładowe komunikaty kontroli. To reguły kciuka do koncepcji — nie zastępują obliczeń projektowych.</p></div>
       </div>
     </div>
   </section>
 
-  <section class="block alt" id="koszty">
-    <div class="wrap">
-      <h2>Koszt, który widać od razu</h2>
-      <p class="intro">Ilości betonu, stali, łożysk, dylatacji, izolacji, nawierzchni i barier liczą się z rysunku. Ceny jednostkowe możesz nadpisać własnymi — wtedy pole podświetla się na pomarańczowo.
-        Przycisk „Znajdź tańszy układ przęseł” sprawdza za Ciebie kilkadziesiąt kombinacji typu konstrukcji i podziału na przęsła
-        i pokazuje najtańsze, które przechodzą wszystkie kontrole.</p>
-      <div class="principles">
-        <div class="principle"><b>Edytor jest darmowy</b><span>Bez konta, bez limitów. Otwierasz i projektujesz.</span></div>
-        <div class="principle"><b>Szacunek to nie kosztorys</b><span>Domyślne ceny są orientacyjnymi założeniami i tak je opisujemy. Własne ceny wpisujesz jednym kliknięciem.</span></div>
-        <div class="principle"><b>Eksport do Excela i AutoCAD-a</b><span>Kosztorys jako CSV dla polskiego Excela, elewacja i przekrój jako DXF w skali 1:1, raport PDF do druku.</span></div>
+  <section class="block white" id="koszty">
+    <div class="wrap split rev">
+      <div>
+        <h2>Koszt, który widać od razu</h2>
+        <p class="intro">Ilości betonu, stali, łożysk, dylatacji, izolacji, nawierzchni i barier liczą się z rysunku. Ceny jednostkowe możesz nadpisać własnymi — wtedy pole podświetla się na żółto.</p>
+        <p class="intro">Przycisk „Tańszy układ” sprawdza za ciebie kilkadziesiąt kombinacji typu konstrukcji i podziału na przęsła i pokazuje najtańsze, które przechodzą wszystkie kontrole.</p>
       </div>
+      <div class="sign"><dl>
+        <div><dt>Edytor jest darmowy</dt><dd>Bez konta, bez limitów. Otwierasz i projektujesz.</dd></div>
+        <div><dt>Szacunek to nie kosztorys</dt><dd>Domyślne ceny są orientacyjnymi założeniami i tak je opisujemy. Własne ceny wpisujesz jednym kliknięciem.</dd></div>
+        <div><dt>Eksport do Excela i AutoCAD-a</dt><dd>Kosztorys jako CSV dla polskiego Excela, elewacja i przekrój jako DXF w skali 1:1, raport PDF do druku.</dd></div>
+      </dl></div>
     </div>
   </section>
 
@@ -124,34 +147,28 @@
     <div class="wrap">
       <h2>Dla projektantów i zamawiających</h2>
       <p class="intro">Pierwsza koncepcja i rząd wielkości kosztu, zanim powstanie projekt — z odwołaniami do wytycznych i katalogów, które zna każdy mostowiec.</p>
-      <div class="grid3">
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.75h5.5L12.5 4.75v9.5h-8.5z"/><path d="M9.25 1.75v3.25h3.25M6.5 8.5h4M6.5 11h4"/></svg><h3>Most z dokumentów przetargu</h3><p>Wgraj SWZ albo opis przedmiotu zamówienia (PDF, DOCX). QuickMost odczyta miejscowość, rzekę, drogę i wymiary, znajdzie miejsce na mapie i zbuduje model.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.75h10v12.5H3z"/><path d="M5.25 5.5l.9.9 1.6-1.8M9.5 5.5h1.5M5.25 10l.9.9 1.6-1.8M9.5 10h1.5"/></svg><h3>Dokumenty i wnioski</h3><p>Lista zgód, wniosków i opracowań dla twojej drogi i twojego mostu — gdzie złożyć i na jakiej podstawie, z projektami pism do Worda. Przy wnioskach zobaczysz opłaty. Wskaż folder na dysku albo archiwum ZIP, a program sprawdzi, co już masz.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4h13"/><path d="M5 4v5h6V4"/><circle cx="8" cy="12.25" r="1.75"/></svg><h3>Kolizje z sieciami</h3><p>Gaz, woda, kanalizacja, prąd i telekomunikacja na rysunku mostu. Program pokaże, która sieć wchodzi w fundament albo wykop, i przesunie podporę.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.25 3.25h11.5v10.5H2.25zM2.25 6.25h11.5M5.25 1.75v3M10.75 1.75v3"/><path d="M4.75 9h4M7.25 11.25h4"/></svg><h3>Budowa i budżet w latach</h3><p>Harmonogram robót liczony z ilości, z przerwą zimową, i podział kosztu na lata. Terminy przeniesiesz do kalendarza w telefonie.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h13M3.5 3.5v9M12.5 3.5v9M2 12.5h3M11 12.5h3M5.5 6.5h5"/></svg><h3>Podpory z katalogu WR-M</h3><p>Przyczółki Z8, filary i słupy Z9, skrzydła, stożki 1:1,5 i płyty przejściowe wg WR-M-11. Na słabym gruncie — pale z liczbą z reakcji podpory.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5h13"/><path d="M3.5 13.5V8a4.5 4.5 0 0 1 9 0v5.5"/><path d="M5.5 11.5c.8-.6 1.6-.6 2.5 0s1.7.6 2.5 0"/></svg><h3>Przepusty z hydrauliką</h3><p>Prefabrykaty Z1 dobrane z naziomu i z przepływu Q1%: typ pracy przepustu, spiętrzenie i prędkość wg wytycznych WR-M-12.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5l9-9"/><circle cx="4.75" cy="4.75" r="1.75"/><circle cx="11.25" cy="11.25" r="1.75"/></svg><h3>Wartość projektu</h3><p>Szacunek wynagrodzenia za dokumentację metodą z rozporządzenia (Dz.U. 2021 poz. 2458): kategoria obiektu, wskaźnik, podział na koncepcję, PB i PW.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.75h8v12.5H4z"/><path d="M6.25 11v-2M8 11V6.5M9.75 11V8"/></svg><h3>Raport do wniosku</h3><p>Raport PDF z rysunkami, kontrolami i kosztorysem, DXF do AutoCAD-a i CSV do Excela — do notatki, wniosku o dofinansowanie albo rozmowy z inwestorem.</p></div>
-        <div class="feat"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.25v4"/><circle cx="8" cy="4.9" r=".45" class="dot"/></svg><h3>Uczciwie o uproszczeniach</h3><p>Każda kontrola mówi, skąd ma wartość — przepis, wytyczne albo „przyjęte”. To narzędzie do koncepcji, nie do projektu budowlanego.</p></div>
+      <div class="groups">
+        <div><h3>Start i formalności</h3><dl>
+          <dt>Most z dokumentów przetargu</dt><dd>Wgraj SWZ albo opis przedmiotu zamówienia (PDF, DOCX). QuickMost odczyta miejscowość, rzekę, drogę i wymiary, znajdzie miejsce na mapie i zbuduje model.</dd>
+          <dt>Dokumenty i wnioski</dt><dd>Lista zgód, wniosków i opracowań dla twojej drogi i twojego mostu — gdzie złożyć i na jakiej podstawie, z projektami pism do Worda. Przy wnioskach zobaczysz opłaty. Wskaż folder na dysku albo archiwum ZIP, a program sprawdzi, co już masz.</dd>
+          <dt>Wartość projektu</dt><dd>Szacunek wynagrodzenia za dokumentację metodą z rozporządzenia (Dz.U. 2021 poz. 2458): kategoria obiektu, wskaźnik, podział na koncepcję, PB i PW.</dd>
+        </dl></div>
+        <div><h3>Teren, woda, podpory</h3><dl>
+          <dt>Kolizje z sieciami</dt><dd>Gaz, woda, kanalizacja, prąd i telekomunikacja na rysunku mostu. Program pokaże, która sieć wchodzi w fundament albo wykop, i przesunie podporę.</dd>
+          <dt>Podpory z katalogu WR-M</dt><dd>Przyczółki Z8, filary i słupy Z9, skrzydła, stożki 1:1,5 i płyty przejściowe wg WR-M-11. Na słabym gruncie — pale z liczbą z reakcji podpory.</dd>
+          <dt>Przepusty z hydrauliką</dt><dd>Prefabrykaty Z1 dobrane z naziomu i z przepływu Q1%: typ pracy przepustu, spiętrzenie i prędkość wg wytycznych WR-M-12.</dd>
+        </dl></div>
+        <div><h3>Budowa i wynik</h3><dl>
+          <dt>Budowa i budżet w latach</dt><dd>Harmonogram robót liczony z ilości, z przerwą zimową, i podział kosztu na lata. Terminy przeniesiesz do kalendarza w telefonie.</dd>
+          <dt>Raport do wniosku</dt><dd>Raport PDF z rysunkami, kontrolami i kosztorysem, DXF do AutoCAD-a i CSV do Excela — do notatki, wniosku o dofinansowanie albo rozmowy z inwestorem.</dd>
+          <dt>Uczciwie o uproszczeniach</dt><dd>Każda kontrola mówi, skąd ma wartość — przepis, wytyczne albo „przyjęte”. To narzędzie do koncepcji, nie do projektu budowlanego.</dd>
+          <dt>Twój projekt jest twój</dt><dd>Lista projektów w przeglądarce, kopia zapasowa w pliku, link z całym projektem w adresie. Nic nie trafia na serwer.</dd>
+        </dl></div>
       </div>
     </div>
   </section>
 
-  <section class="block alt" id="uwagi">
-    <div class="wrap grid2">
-      <div>
-        <h2>Znalazłeś błąd albo brakuje ci czegoś?</h2>
-        <p class="intro">QuickMost rozwija się z uwag inżynierów. Napisz, co liczy się inaczej niż w twoich projektach, jakiego typu mostu brakuje albo co jest niejasne. Najbardziej pomaga porównanie z prawdziwym obiektem: rozpiętości, szerokość, typ i koszt z kosztorysu.</p>
-      </div>
-      <div class="feedback">
-        <a class="btn primary big" href="https://github.com/karolmati22-cmd/quickmost/issues/new?title=Uwaga%3A%20&amp;body=Co%20robi%C5%82e%C5%9B%3A%0A%0ACo%20si%C4%99%20sta%C5%82o%3A%0A%0ACo%20powinno%20by%C4%87%20(i%20sk%C4%85d%20to%20wiesz)%3A%0A%0ALink%20do%20projektu%20(przycisk%20%E2%80%9ELink%E2%80%9D%20w%20edytorze)%3A%0A" target="_blank" rel="noopener">Zgłoś uwagę</a>
-        <p class="demo-hint">Zgłoszenie otwiera się na GitHubie (potrzebne darmowe konto) i jest publiczne — nie wpisuj danych osobowych ani poufnych danych z przetargów. Link z projektem pomoże odtworzyć problem.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="szablony">
+  <section class="block white" id="szablony">
     <div class="wrap">
       <h2>Zacznij od szablonu</h2>
       <p class="intro">Otwórz kopię gotowej koncepcji i zmieniaj ją po swojemu.</p>
@@ -159,21 +176,34 @@
     </div>
   </section>
 
+  <section class="block" id="uwagi">
+    <div class="wrap ask">
+      <div>
+        <h2>Znalazłeś błąd albo brakuje ci czegoś?</h2>
+        <p class="intro">QuickMost rozwija się z uwag inżynierów. Napisz, co liczy się inaczej niż w twoich projektach, jakiego typu mostu brakuje albo co jest niejasne. Najbardziej pomaga porównanie z prawdziwym obiektem: rozpiętości, szerokość, typ i koszt z kosztorysu.</p>
+      </div>
+      <div>
+        <a class="btn primary big" href="https://github.com/karolmati22-cmd/quickmost/issues/new?title=Uwaga%3A%20&amp;body=Co%20robi%C5%82e%C5%9B%3A%0A%0ACo%20si%C4%99%20sta%C5%82o%3A%0A%0ACo%20powinno%20by%C4%87%20(i%20sk%C4%85d%20to%20wiesz)%3A%0A%0ALink%20do%20projektu%20(przycisk%20%E2%80%9ELink%E2%80%9D%20w%20edytorze)%3A%0A" target="_blank" rel="noopener">Zgłoś uwagę</a>
+        <p class="demo-hint">Zgłoszenie otwiera się na GitHubie (potrzebne darmowe konto) i jest publiczne — nie wpisuj danych osobowych ani poufnych danych z przetargów. Link z projektem pomoże odtworzyć problem.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="final">
     <div class="wrap">
       <h2>Zaprojektuj most w przeglądarce.</h2>
-      <p>Przęsła, przekrój, 3D, statyka i koszt — w jednym widoku.</p>
-      <a class="btn primary big" href="app.html">Otwórz edytor</a>
+      <a class="btn big" href="app.html">Otwórz edytor</a>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>© 2026 QuickMost · projekt koncepcyjny, nie zastępuje projektu budowlanego</span>
+    <span>© 2027 QuickMost · projekt koncepcyjny, nie zastępuje projektu budowlanego</span>
     <span>Zapis tylko w twojej przeglądarce</span>
   </div>
 </footer>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
 <script type="module" src="js/landing.js"></script>
 </body>
 </html>

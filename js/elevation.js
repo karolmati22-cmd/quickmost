@@ -4,6 +4,7 @@ import { geometry, round, abutmentShape, pierShape, bridgeHydro, joints } from '
 import { culvertShape } from './culvert.js';
 import { renderCulvertElevation } from './culvertdraw.js';
 import { drawNetsElevation } from './netdraw.js';
+import { paintCss } from './paint.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -114,6 +115,7 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   // mają stałą wielkość na ekranie niezależnie od długości mostu i rozmiaru okna
   const u = metresPerPx(svg, w, hView);
   svg.style.setProperty('--u', u.toFixed(4));
+  svg.style.setProperty('--steel', paintCss(m.paint));
   // na ekranie dotykowym uchwyty większe (łatwiej trafić palcem)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   hScale = u * (coarse ? 20 : 14);
@@ -266,6 +268,7 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   });
   // W małej skali (np. arkusz 1:1000) napis wymiaru jest wyższy niż zapas 4 m nad niweletą — wtedy powiększamy
   // pole rysunku w górę, żeby napis nie był ucięty
+  svg.__view = { Y, H, u, yBot, momH };     // układ rysunku dla „Próby obciążeniowej” (js/ride.js)
   const needTop = dimY - u * 20;
   if (needTop < yTop) svg.setAttribute('viewBox', `${x0} ${needTop} ${w} ${hView + (yTop - needTop)}`);
   if (g.grade) txt(world, g.supports[1] / 2, Y(lev(g.supports[1] / 2) - g.depth) + u * 14, `spadek ${fmt(g.grade)}%`, 'lbl small center muted');
@@ -275,12 +278,12 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
   // nad rzeką z poziomem wody prześwit mierzymy od lustra wody, inaczej od terenu
   const zc = g.water && ob.type === 'rzeka' ? Math.max(gr(xc), g.waterRel) : gr(xc), uc = g.bottomAt(xc) - zc;
   el('line', { x1: xc, y1: Y(zc), x2: xc, y2: Y(zc + uc), class: 'dim clr' }, world);
-  txt(world, xc + u * 6, Y(zc + uc * 0.72), `prześwit ${fmt(g.underside)} m`, 'lbl small');
+  txt(world, xc + u * 6, Y(zc + uc * 0.72), `prześwit ${fmt(g.underside)} m`, 'lbl small clr-t');
   // przesuw dylatacji przy końcach (pod łożyskiem, do środka mostu); pomijamy, gdy obok jest napis prześwitu
   if (jt) jt.ends.forEach(e => {
     const x = e.side === 'lewy' ? 0 : g.L;
     if (e.u < 0.5 || Math.abs(xc - x) < u * 150) return;
-    txt(world, x + (e.side === 'lewy' ? u * 9 : -u * 9), Y(g.bottomAt(x)) + u * 14, `dylatacja ±${Math.round(e.u / 2)} mm`, `lbl small muted${e.side === 'lewy' ? '' : ' end'}`);
+    txt(world, x + (e.side === 'lewy' ? u * 9 : -u * 9), Y(g.bottomAt(x)) + u * 14, `dylatacja ±${Math.round(e.u / 2)} mm`, `lbl small muted jt-t${e.side === 'lewy' ? '' : ' end'}`);
   });
 
   // Uchwyty
@@ -305,11 +308,11 @@ export function renderElevation(svg, m, env, { showMoments = true, interactive =
     el('line', { x1: 0, y1: base, x2: g.L, y2: base, class: 'm-axis' }, world);
     const iMax = pts.reduce((bi, p, i) => (p.max > pts[bi].max ? i : bi), 0);
     const iMin = pts.reduce((bi, p, i) => (p.min < pts[bi].min ? i : bi), 0);
-    txt(world, pts[iMax].X, base + pts[iMax].max * k + u * 14, `${fmt(Math.round(env.MEdPos))} kNm`, 'lbl small center mpos-t');
+    txt(world, pts[iMax].X, Math.min(base + pts[iMax].max * k + u * 14, yBot + momH - u * 3), `${fmt(Math.round(env.MEdPos))} kNm`, 'lbl small center mpos-t');
     if (env.MEdNeg < -1) txt(world, pts[iMin].X, base + pts[iMin].min * k - u * 5, `${fmt(Math.round(env.MEdNeg))} kNm`, 'lbl small center mneg-t');
     // podpis na dole, po stronie przeciwnej do opisu momentu maksymalnego (żeby na siebie nie nachodziły)
     const right = pts[iMax].X < g.L / 2;
-    txt(world, right ? x0 + w - u * 8 : x0 + u * 8, yBot + momH - u * 6, 'Obwiednia momentów M_Ed (ULS)', 'lbl small muted' + (right ? ' end' : ''));
+    txt(world, right ? x0 + w - u * 8 : x0 + u * 8, yBot + momH - u * 6, 'Obwiednia momentów M_Ed (ULS)', 'lbl small muted m-cap' + (right ? ' end' : ''));
   }
 }
 

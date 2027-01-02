@@ -111,6 +111,13 @@ Strona działa też jako statyczny hosting (np. GitHub Pages) — wszystkie ści
   z przeznaczeniem innym niż komunikacyjne), wiersze w raporcie PDF (z warstwą sieci na mapie) i akapity w opisie technicznym.
   Na mapie lokalizacji w rogu: warstwy „Uzbrojenie terenu (sieci)” i „Plany miejscowe (MPZP)”. Nie wszystkie powiaty
   udostępniają GESUT (np. tucholski — wtedy komunikat „brak danych”); dane orientacyjne, rozstrzyga mapa do celów projektowych.
+- **Wygląd** (styczeń 2027): kolory znaków drogowych (zieleń i żółć) jako zmienne CSS na początku `css/style.css`, ciemny motyw
+  (`:root[data-theme="dark"]`, przycisk z księżycem), krój Overpass z `vendor/overpass/` (licencja SIL OFL). Raport i arkusz są zawsze jasne.
+- **Scena 3D** (`js/scene.js`): pora dnia od 0 do 24, niebo, woda, drzewa, ruch i latarnie (dekoracja, nie ma ich w koszcie), przejazd oczami
+  kierowcy, oblot i film WebM z oblotu (menu „Pliki i eksport”). Drzewa tylko przy umownym, płaskim terenie. Do raportu obraz zawsze w świetle dnia.
+- **Próba obciążeniowa** (`js/ride.js`, przycisk nad elewacją): pojazd jedzie po moście, na żywo ugięcie, moment i reakcje z linii wpływu MES.
+  Obciążenie charakterystyczne, bez ciężaru własnego; podział masy ciężarówek na osie przyjęty typowo; ugięcie średnie dla szerokości mostu.
+- **Kolor stali i balustrad** (`js/paint.js`): zapisany w projekcie, zmienia tylko wygląd.
 - **Dokumenty i wnioski** (`js/dokumenty.js`, `js/docsui.js`, `js/pisma.js`, grudzień 2026): przycisk „Dokumenty” u góry.
   Z rodzaju drogi, rodzaju robót i okoliczności (rzeka, zabytek, drzewa, kolej…) powstaje lista zgód, wniosków
   i opracowań: gdzie, z czym, termin, podstawa prawna, status. Tryb (ZRID / pozwolenie na budowę / zgłoszenie)

@@ -27,6 +27,8 @@ import { INLETS, ROAD_CLASSES } from './hydro.js';
 import { FOUNDS, BED_SOILS, WINGS, RIVER_KINDS } from './bridgehydro.js';
 import { FIXED } from './joints.js';
 import { equipment } from './equipment.js';
+import { createRide } from './ride.js';
+import { PAINTS } from './paint.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -349,7 +351,9 @@ $('#evenSpans').addEventListener('click', () => {
 
 // ---------- Widoki ----------
 const elev = $('#elev'), sect = $('#sect');
-const v3d = createView3D($('#view3d'));
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* */ } };
+const stored = (k, def) => { try { return localStorage.getItem(k) ?? def; } catch (e) { return def; } };
+const v3d = createView3D($('#view3d'), { hour: Number(stored('qm-hour', 10.5)) || 0 });
 setupElevation(elev, () => model, (m, o) => setModel(m, { commit: !!o.commit, live: !!o.live }));
 $('#showMoments').addEventListener('change', () => render());
 // Hydraulika mostu: wydłuż przęsła proporcjonalnie, aż światło spełni wymaganie WR-M-12 (najwyżej 60 kroków).
@@ -384,6 +388,59 @@ $('#bhFit').addEventListener('click', () => {
   toast(`Dopasowano: ${parts.join(', ')}${left ? ' — nadal nie spełnia wszystkiego, zobacz kontrole' : ''}. Sprawdź smukłość i koszt.`);
 });
 $('#btnCam').addEventListener('click', () => v3d.resetCamera(model));
+
+// Scena 3D: pora dnia, ruch, kamera (js/scene.js). Wybór pamięta przeglądarka.
+const hourText = h => `${Math.floor(h) % 24}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+$('#v3Hour').value = v3d.hour; $('#v3HourT').textContent = hourText(v3d.hour);
+$('#v3Hour').addEventListener('input', e => { const h = Number(e.target.value); v3d.setHour(h); $('#v3HourT').textContent = hourText(h); store('qm-hour', h); });
+if (stored('qm-traffic', '1') === '0') v3d.setTraffic(false);
+const press = (sel, on) => $(sel).setAttribute('aria-pressed', on);
+press('#v3Traffic', v3d.traffic);
+$('#v3Traffic').addEventListener('click', () => { v3d.setTraffic(!v3d.traffic); press('#v3Traffic', v3d.traffic); store('qm-traffic', v3d.traffic ? '1' : '0'); });
+$('#v3Ride').addEventListener('click', () => v3d.setMode(v3d.mode === 'ride' ? 'orbit' : 'ride'));
+$('#v3Fly').addEventListener('click', () => v3d.setMode(v3d.mode === 'fly' ? 'orbit' : 'fly'));
+v3d.onMode(mode => { press('#v3Ride', mode === 'ride'); press('#v3Fly', mode === 'fly'); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && v3d.mode !== 'orbit') v3d.setMode('orbit'); });
+
+// Jasny albo ciemny wygląd: same zmienne CSS (:root[data-theme]), bez przerysowywania
+const root = document.documentElement;
+const markTheme = () => { const d = root.dataset.theme === 'dark'; press('#btnTheme', d); $('#btnTheme').title = d ? 'Jasny wygląd' : 'Ciemny wygląd'; $('#btnTheme').setAttribute('aria-label', 'Ciemny wygląd'); };
+markTheme();
+$('#btnTheme').addEventListener('click', () => { if (root.dataset.theme === 'dark') delete root.dataset.theme; else root.dataset.theme = 'dark'; store('qm-theme', root.dataset.theme || 'light'); markTheme(); });
+
+// Kolor stali i balustrad (zapisany w projekcie)
+$('#paints').innerHTML = PAINTS.map(p => `<button type="button" role="radio" data-paint="${p.id}" style="--c:#${p.hex.toString(16).padStart(6, '0')}" title="${p.name}" aria-label="${p.name}"></button>`).join('');
+$('#paints').addEventListener('click', e => { const b = e.target.closest('[data-paint]'); if (b) setModel({ ...clone(model), paint: b.dataset.paint }); });
+function syncPaint() {
+  $$('[data-paint]').forEach(b => b.setAttribute('aria-checked', b.dataset.paint === model.paint));
+  $('#paintName').textContent = (PAINTS.find(p => p.id === model.paint) || PAINTS[0]).name;
+}
+
+// Próba obciążeniowa: pojazd na elewacji i ten sam pojazd w 3D (js/ride.js)
+const ride = createRide(elev, {
+  getModel: () => model, getEnv: () => C.envelope(model), onPos: (v, x) => v3d.setTest(v, x),
+  onState: s => {
+    $('#rideY').textContent = fmt(s.y, 1); $('#rideM').textContent = fmt(s.M, 0); $('#rideR').textContent = fmt(s.R, 0);
+    $('#rideS').textContent = s.sup === 0 || s.sup === s.nSup - 1 ? 'przyczółek' : `podpora ${s.sup}`;
+    const p = $('#ridePos'); p.max = s.to; if (document.activeElement !== p || s.playing) p.value = s.x;
+    $('#ridePlay').textContent = s.playing ? 'Zatrzymaj' : 'Jedź';
+  },
+});
+function setRide(on, opts) {
+  if (on && (drawMode !== 'elev' || model.type === 'przepust')) return;
+  if (on) {
+    $('#rideVeh').innerHTML = ride.vehicles().map(v => `<option value="${v.id}">${v.label}</option>`).join('');
+    $('#rideBar').hidden = false; render();
+    ride.setVehicle($('#rideVeh').value);
+    ride.start(opts || { play: !matchMedia('(prefers-reduced-motion: reduce)').matches });
+  } else { ride.stop(); $('#rideBar').hidden = true; render(); }
+  press('#btnRide', on);
+}
+$('#btnRide').addEventListener('click', () => setRide(!ride.active));
+$('#ridePlay').addEventListener('click', () => ride.toggle());
+$('#rideVeh').addEventListener('change', e => ride.setVehicle(e.target.value));
+$('#ridePos').addEventListener('input', e => ride.seek(Number(e.target.value)));
+$('#rideWorst').addEventListener('click', () => ride.worst());
 // Teren z Geoportalu w 3D: proste kolory (domyślnie) albo zdjęcie lotnicze; wybór pamięta przeglądarka
 const markTerrain = () => $$('[data-terrain]').forEach(x => x.classList.toggle('active', x.dataset.terrain === getTerrainStyle()));
 markTerrain();
@@ -396,6 +453,7 @@ $$('.seg-b').forEach(b => b.addEventListener('click', () => {
 // Elewacja albo rzut z góry (w tym samym okienku rysunku)
 let drawMode = 'elev';
 $$('[data-draw]').forEach(b => b.addEventListener('click', () => {
+  if (ride.active && b.dataset.draw !== 'elev') setRide(false);
   drawMode = b.dataset.draw;
   $$('[data-draw]').forEach(x => x.classList.toggle('active', x === b));
   // <svg> nie ma właściwości .hidden (ma ją tylko HTML) — ustawiamy sam atrybut
@@ -511,6 +569,14 @@ function render(live = false) {
   const k = C.costs(model);
   if (drawMode === 'plan') renderPlan($('#plan'), model);
   else renderElevation(elev, model, env, { showMoments: $('#showMoments').checked });
+  if (ride.active) {
+    if (model.type === 'przepust') { ride.stop(); $('#rideBar').hidden = true; press('#btnRide', false); }
+    else {
+      const ids = ride.vehicles(), sel = $('#rideVeh');
+      if (ids.map(v => v.label).join() !== [...sel.options].map(o => o.textContent).join()) { sel.innerHTML = ids.map(v => `<option value="${v.id}">${v.label}</option>`).join(''); ride.setVehicle(sel.value); } else ride.redraw();
+    }
+  }
+  syncPaint();
   renderSection(sect, model);
   // 3D przebudowujemy najwyżej raz na klatkę (przy przeciąganiu jest dużo zdarzeń)
   cancelAnimationFrame(raf3d);
@@ -664,7 +730,7 @@ const MYP = 'quickmost.myprices';
 const myPrices = () => { try { return JSON.parse(localStorage.getItem(MYP) || 'null'); } catch (e) { return null; } };
 $('#saveMyPrices').addEventListener('click', () => {
   const n = Object.keys(model.prices).length;
-  if (!n) return toast('Najpierw wpisz własną cenę w polu „zł/j.m.” (zmienione pola są pomarańczowe).');
+  if (!n) return toast('Najpierw wpisz własną cenę w polu „zł/j.m.” (zmienione pola są żółte).');
   try { localStorage.setItem(MYP, JSON.stringify(model.prices)); } catch (e) { /* */ }
   toast(`Zapamiętano ${n} własn${n === 1 ? 'ą cenę' : n < 5 ? 'e ceny' : 'ych cen'}. „Wstaw moje” doda je do innego projektu.`);
 });
@@ -763,6 +829,31 @@ $('#btnPng').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = v3d.toPNG(); a.download = `${safeName()}_3d.png`; a.click();
 });
+// Film: nagrywamy płótno 3D w czasie jednego okrążenia (MediaRecorder = nagrywarka wbudowana w przeglądarkę, nic nie jest wysyłane)
+function recordFilm(seconds = 12, size = [1920, 1080]) {
+  const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!type || !v3d.canvas.captureStream) { toast('Ta przeglądarka nie potrafi nagrać filmu. Spróbuj w Chrome, Edge albo Firefoksie.', 5000); return Promise.resolve(null); }
+  if (!$('#view3d').clientWidth) { toast('Włącz widok 3D i spróbuj jeszcze raz.'); return Promise.resolve(null); }
+  return new Promise(res => {
+    v3d.setFixedSize(size);
+    const rec = new MediaRecorder(v3d.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }), parts = [];
+    rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+    rec.onstop = () => { v3d.setMode('orbit'); v3d.setFixedSize(null); $('#btnFilm').disabled = false; res(new Blob(parts, { type: type.split(';')[0] })); };
+    $('#btnFilm').disabled = true;
+    v3d.setMode('fly', 60 / seconds); rec.start(500);
+    toast(`Nagrywam oblot: ${seconds} sekund. Nie zmieniaj karty przeglądarki.`, seconds * 1000);
+    setTimeout(() => rec.stop(), seconds * 1000);
+  });
+}
+$('#btnFilm').addEventListener('click', async () => {
+  const b = await recordFilm();
+  if (!b) return;
+  if (!b.size) return toast('Nagranie wyszło puste: ten komputer nie nadąża z obrazem 3D. Zamknij inne karty i spróbuj jeszcze raz.', 6000);
+  const a = document.createElement('a'), url = URL.createObjectURL(b);
+  a.href = url; a.download = `${safeName()}_oblot.${b.type.includes('mp4') ? 'mp4' : 'webm'}`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast('Film zapisany w pobranych plikach.');
+});
 // Raport: budujemy ukryty blok i otwieramy okno drukowania (tam: "Zapisz jako PDF")
 // Obraz 3D robimy tylko, gdy widok 3D jest widoczny; inaczej (np. tryb "Rysunek" albo trwa drukowanie)
 // bierzemy ostatni dobry obraz dla tego samego projektu.
@@ -770,7 +861,7 @@ let last3d = { key: '', png: null };
 function prepareReport() {
   const key = JSON.stringify(model);
   const box = $('#view3d');
-  if (box.clientWidth > 50 && box.clientHeight > 50) last3d = { key, png: v3d.toPNG() };
+  if (box.clientWidth > 50 && box.clientHeight > 50) last3d = { key, png: v3d.toDayPNG() };
   buildReport($('#report'), model, last3d.key === key ? last3d.png : null);
 }
 $('#btnReport').addEventListener('click', () => { prepareReport(); window.print(); });
@@ -778,7 +869,7 @@ $('#btnReport').addEventListener('click', () => { prepareReport(); window.print(
 function prepareSheet() {
   const key = JSON.stringify(model);
   const box = $('#view3d');
-  if (box.clientWidth > 50 && box.clientHeight > 50) last3d = { key, png: v3d.toPNG() };
+  if (box.clientWidth > 50 && box.clientHeight > 50) last3d = { key, png: v3d.toDayPNG() };
   return buildSheet($('#sheet'), model, last3d.key === key ? last3d.png : null);
 }
 $('#btnSheet').addEventListener('click', () => {
@@ -874,4 +965,4 @@ if (fromLink) {
   const same = PJ.listProjects().find(r => PJ.sameModel(r.model, model));
   if (same) openProject(same); else newProject(model);
 } else { persist({ touch: false }); render(); }
-window.__qm = { get model() { return model; }, setModel, ortho: orthoState, showField, reveal }; // do testów automatycznych
+window.__qm = { get model() { return model; }, setModel, v3d, ride, setRide, recordFilm, ortho: orthoState, showField, reveal }; // do testów automatycznych

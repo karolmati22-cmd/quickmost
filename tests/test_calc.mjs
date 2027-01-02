@@ -846,5 +846,22 @@ for (const t of TEMPLATES) {
   truthy('opłaty: w Excelu i piśmie', /"330,07"|"341,95"/.test(P.checklistCsv(m)) && P.letterBlocks(m, D.docList(m).find(x => x.id === 'dsu')).some(b => (b.items || []).includes('dowód wpłaty: 205 zł')));
 }
 
+// Próba obciążeniowa (js/ride.js): siła w środku belki swobodnej -> PL³/48EI i PL/4; suma reakcji = ciężar pojazdu
+{
+  const { rideSetup, rideState, rideRun, rideVehicles } = await import('../js/ride.js');
+  const { normalize: nz } = await import('../js/model.js');
+  const m1 = nz({ ...C.defaultModel(), type: 'zespolony', spans: [30] }), S1 = rideSetup(m1, C.envelope(m1));
+  const one = { id: 'p', one: { axles: [0], P: [100] }, dxs: [0], rows: 1 }, s1 = rideState(S1, one, 15), mid = S1.xs.findIndex(x => Math.abs(x - 15) < 1e-9);
+  near('próba: ugięcie PL³/48EI', s1.y[mid], 100 * 30 ** 3 / 48 / S1.EI, 1e-5);
+  near('próba: moment PL/4', s1.M[mid], 750, 1e-5);
+  for (const type of ['zespolony', 'sprezony', 'ramowy', 'kladka']) {
+    const m = nz({ ...C.defaultModel(), type, spans: [20, 24, 20] }), S = rideSetup(m, C.envelope(m));
+    rideVehicles(m).forEach(v => { const W = v.one.P.reduce((a, b) => a + b, 0) * v.rows * v.dxs.length, s = rideState(S, v, 40), r = rideRun(S, v);
+      near(`próba ${type}/${v.id}: suma reakcji = ciężar`, s.R.reduce((a, b) => a + b, 0), W, 1e-5);
+      truthy(`próba ${type}/${v.id}: ugięcie i moment dodatnie`, r.y > 0 && r.M > 0 && r.xWorst > 0); });
+  }
+  truthy('kolor stali: nieznany wraca do domyślnego', nz({ paint: '<b>' }).paint === 'morski' && nz({ paint: 'zolty' }).paint === 'zolty');
+}
+
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWSZYSTKIE TESTY OK');
 process.exit(fails ? 1 : 0);

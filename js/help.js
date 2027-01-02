@@ -48,13 +48,15 @@ export const HELP = {
   util: 'Wykorzystanie nośności — ile procent wytrzymałości belki zużywa obciążenie. Do 85% zielone, 85–100% żółte, powyżej 100% czerwone (belka za słaba).',
   defl: 'Ugięcie od ruchu — o ile most się ugina, gdy przejeżdżają pojazdy. L/1000 znaczy: ugięcie to jedna tysięczna rozpiętości. Orientacyjnie dobrze, gdy nie więcej niż L/500.',
   freq: 'Częstotliwość drgań własnych — ile razy na sekundę most drga sam z siebie. Kładki o częstotliwości 1,6–2,4 Hz mogą się bujać od kroków pieszych.',
+  ride: 'Próba obciążeniowa: przed otwarciem prawdziwego mostu wjeżdżają na niego ciężarówki i mierzy się ugięcie. Tu robi to program. Czerwona linia to ugięcie (mocno powiększone, liczba obok jest prawdziwa), niebieski wykres to moment od samego pojazdu, bez ciężaru mostu i bez współczynników. Ślad, który zostaje na wykresie, to obwiednia: największe wartości z całego przejazdu. Podział masy ciężarówek na osie jest przyjęty typowo; ugięcie to średnia dla całej szerokości mostu, więc dźwigar pod pojazdem ugnie się trochę bardziej.',
   site: 'Lokalizacja: wskaż most na mapie, a QuickMost pobierze z Geoportalu prawdziwy profil terenu (z laserowego skanowania) i listę działek, przez które przechodzi most.',
 };
 
 const TOUR = [
-  ['Przeciągaj pomarańczowe kółka', 'Na rysunku mostu przesuwasz podpory, koniec mostu, wysokość jezdni i przeszkodę pod mostem. Koszt i obliczenia zmieniają się od razu.'],
+  ['Przeciągaj żółte kółka', 'Na rysunku mostu przesuwasz podpory, koniec mostu, wysokość jezdni i przeszkodę pod mostem. Koszt i obliczenia zmieniają się od razu.'],
   ['Zacznij od szablonu albo lokalizacji', '„Szablony” wczytują gotowy most. „Lokalizacja” pozwala wskazać miejsce na mapie — teren i działki przyjdą z Geoportalu.'],
-  ['Parametry po lewej, wyniki po prawej', 'Z lewej typ mostu, przęsła, szerokości — sekcje zwijasz kliknięciem w nagłówek. Z prawej koszt, a pod nim zakładki: kontrole (zielone/żółte/czerwone, liczba przy nazwie = ostrzeżenia), koszt, wycena projektu i statyka. Znaczek „?” wyjaśnia każde pojęcie.'],
+  ['Parametry i wyniki w prawym panelu', 'U góry panelu przełączasz „Parametry” (typ mostu, przęsła, szerokości, teren) i „Wyniki” (kontrole, koszt, wycena projektu, statyka). Liczba przy „Wynikach” to błędy i uwagi. Znaczek „?” wyjaśnia każde pojęcie.'],
+  ['Próba obciążeniowa i scena 3D', '„Próba obciążeniowa” nad rysunkiem wpuszcza na most ciężarówki i pokazuje ugięcie. Pod modelem 3D ustawisz porę dnia, przejedziesz po moście albo okrążysz go kamerą.'],
   ['Porównuj warianty', 'Ikona teczki obok nazwy otwiera „Moje projekty”: nowy szablon nie kasuje poprzedniego mostu. „Warianty” zapisuje kilka wersji mostu i pokazuje je w tabeli obok siebie — od razu widać, która jest tańsza i bezpieczniejsza.'],
   ['Dokumenty, wnioski i sieci', 'Przycisk „Dokumenty” u góry pokazuje, jakie zgody i wnioski są potrzebne dla tej drogi i tego mostu, ile to potrwa i które sieci kolidują z fundamentami. Pisma pobierzesz gotowe do uzupełnienia w Wordzie. Przy wnioskach są opłaty urzędowe. W zakładce „Pliki” wskażesz folder na dysku, a program sprawdzi, które dokumenty już masz, także w archiwach ZIP.'],
   ['Zapisz i udostępnij', '„Raport PDF” do druku, „Link” z całym projektem w adresie. W menu „Pliki i eksport”: plik projektu, kosztorys CSV do Excela, rysunki DXF do AutoCAD-a i obraz 3D. Ctrl+Z cofa zmianę.'],

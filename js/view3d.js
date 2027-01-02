@@ -6,31 +6,34 @@ import { bands } from './section.js';
 import { orthoFrame } from './site.js';
 import { culvertShape, CULVERT_ASSUMED } from './culvert.js';
 import { culvertFront, culvertLong, waterDepth } from './culvertdraw.js';
+import { createAtmosphere, createTraffic, buildTrees, waterMaterial, waterPlane, flowWater } from './scene.js';
+import { paintHex } from './paint.js';
 
 const MAT = {
-  concrete: new THREE.MeshStandardMaterial({ color: 0xc9c6bf, roughness: 0.9 }),
-  concreteDark: new THREE.MeshStandardMaterial({ color: 0xa9a59c, roughness: 0.95 }),
+  concrete: new THREE.MeshStandardMaterial({ color: 0xcfcfc8, roughness: 0.85 }),
+  concreteDark: new THREE.MeshStandardMaterial({ color: 0xaaaca5, roughness: 0.95 }),
   girder: new THREE.MeshStandardMaterial({ color: 0xbdb8ae, roughness: 0.85 }),
-  steel: new THREE.MeshStandardMaterial({ color: 0x3d6e8f, roughness: 0.5, metalness: 0.4 }),
-  asphalt: new THREE.MeshStandardMaterial({ color: 0x3b3d40, roughness: 1 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x2d6f8e, roughness: 0.42, metalness: 0.25 }),     // kolor z projektu (js/paint.js)
+  asphalt: new THREE.MeshStandardMaterial({ color: 0x505456, roughness: 1 }),
   walk: new THREE.MeshStandardMaterial({ color: 0x9c8f82, roughness: 1 }),
   barrier: new THREE.MeshStandardMaterial({ color: 0xd7dade, roughness: 0.4, metalness: 0.6 }),
-  rail: new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.5, metalness: 0.5 }),
-  grass: new THREE.MeshStandardMaterial({ color: 0x8fae6b, roughness: 1 }),
+  rail: new THREE.MeshStandardMaterial({ color: 0x2d6f8e, roughness: 0.42, metalness: 0.25 }),
+  grass: new THREE.MeshStandardMaterial({ color: 0x7fa65a, roughness: 1 }),
   earth: new THREE.MeshStandardMaterial({ color: 0xa48e6e, roughness: 1 }),
   earthSide: new THREE.MeshStandardMaterial({ color: 0x8a7155, roughness: 1, side: THREE.DoubleSide }),
   // nasyp obsiany trawą (skarpy nasypu to nie goła ziemia — inaczej wyglądają jak dół przy przyczółku)
-  embank: new THREE.MeshStandardMaterial({ color: 0x93a866, roughness: 1, side: THREE.DoubleSide }),
+  embank: new THREE.MeshStandardMaterial({ color: 0x7c9f58, roughness: 1, side: THREE.DoubleSide }),
   // nasyp ze stożkami: kolor z wierzchołków (kostka na stożku przy przyczółku, trawa dalej)
   fill: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
   bearing: new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.6, metalness: 0.3 }),
-  water: new THREE.MeshStandardMaterial({ color: 0x4a90c2, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }),
-  waterSurface: new THREE.MeshStandardMaterial({ color: 0x2f6fa8, roughness: 0.15, metalness: 0.15, transparent: true, opacity: 0.72,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-  road: new THREE.MeshStandardMaterial({ color: 0x4a4c50, roughness: 1 }),
+  water: waterMaterial({ color: 0x2f6f86, opacity: 0.93 }),
+  waterSurface: waterMaterial({ color: 0x2a6788, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+  road: new THREE.MeshStandardMaterial({ color: 0x585c5e, roughness: 1 }),
   mark: new THREE.MeshBasicMaterial({ color: 0xffffff }),
   terrainColors: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
 };
+
+const FAR = 700;   // zasięg umownego, płaskiego krajobrazu w metrach (dalej zasłania go mgła)
 
 // Jak pokazać teren z Geoportalu: 'kolory' (łąka / skarpy / brzeg wg wysokości i nachylenia) albo 'zdjecie' (ortofotomapa).
 let terrainStyle = localStorage.getItem('qm-terrain') === 'zdjecie' ? 'zdjecie' : 'kolory';
@@ -58,32 +61,34 @@ function colorize(geo, waterY) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
 }
 
-export function createView3D(container) {
+export function createView3D(container, { hour = 10.5, page = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
   renderer.shadowMap.enabled = true;
   container.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xdfe9f2);
-  scene.fog = new THREE.Fog(0xdfe9f2, 250, 600);
+  renderer.toneMapping = THREE.NeutralToneMapping;   // jasne miejsca nie „przepalają się” do bieli, a kolory zostają wierne
+  renderer.toneMappingExposure = 0.92;
   const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.495;
+  if (page) { controls.enableZoom = false; controls.enablePan = false; renderer.domElement.style.touchAction = 'pan-y'; }   // strona startowa: kółko i palec przewijają stronę
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7d6b, 1.3));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  scene.add(sun);
-  scene.add(sun.target);
+  const air = createAtmosphere(scene, renderer);
+  const traffic = createTraffic(scene);
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  traffic.setEnabled(!calm);
+  air.setHour(hour, { now: true });
+  let model = null, mode = 'orbit', onMode = null, tRide = 0, clock = performance.now(), time = 0;
 
   let bridge = null;
   let fitted = false;
   let lastL = 0, lastType = '';
 
+  let fixed = null;      // stały rozmiar obrazu na czas nagrywania filmu (inaczej film miałby wielkość okienka)
   function resize() {
-    const w = container.clientWidth, h = container.clientHeight;
+    const [w, h] = fixed || [container.clientWidth, container.clientHeight];
     if (!w || !h) return; // widok ukryty (np. podczas drukowania) — zostaw ostatni rozmiar
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -93,15 +98,17 @@ export function createView3D(container) {
   resize();
 
   function update(m) {
+    model = m;
+    const col = paintHex(m.paint);
+    MAT.steel.color.setHex(col); MAT.rail.color.setHex(col);
     if (bridge) { scene.remove(bridge); disposeGroup(bridge); }
     bridge = buildBridge(m);
     scene.add(bridge);
     const g = geometry(m);
-    const ext = g.L + 40;
-    sun.position.set(g.L * 0.3, 80, 60);
-    sun.target.position.set(g.L / 2, 0, 0);
-    const sc = sun.shadow.camera;
-    sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.far = 300; sc.updateProjectionMatrix();
+    air.setExtent(new THREE.Vector3(g.L / 2, 0, 0), g.L / 2 + 55);
+    const cul = m.type === 'przepust' ? culvertShape(m, g).deck : null;
+    traffic.build(g, m, { far: g.terrain ? 38 : FAR - 60, culvertTop: cul });
+    traffic.setNight(air.state.night);
     // kamerę ustawiamy od nowa tylko przy pierwszym widoku albo dużej zmianie długości
     const type = m.type === 'przepust' ? 'p' : 'm';
     if (!fitted || Math.abs(g.L - lastL) > g.L * 0.5 || type !== lastType) { fit(g, m); fitted = true; }
@@ -109,28 +116,58 @@ export function createView3D(container) {
   }
 
   function fit(g, m) {
+    setMode('orbit');
+    air.follow(camera);
     if (m && m.type === 'przepust') {
       // przepust: kamera z ukosa na wlot (od strony +z), blisko — obiekt ma kilkanaście metrów
       const s = culvertShape(m, g), d = Math.max(18, s.Lp * 1.1), z0 = s.Lp / 2;
-      scene.fog.near = d * 3; scene.fog.far = d * 8;
+      scene.fog.near = d * 4; scene.fog.far = Math.max(420, d * 12); camera.far = 2000; camera.updateProjectionMatrix();
       camera.position.set(s.xc - d * 0.6, s.deck + d * 0.3, z0 + d * 0.9);
       controls.target.set(s.xc, s.invert + s.it.H / 2, z0 * 0.5);
       controls.update();
       return;
     }
-    const d = Math.max(30, g.L * 0.9);
+    const d = Math.max(30, g.L * 0.82);
     // mgła i zasięg kamery rosną z mostem (inaczej długi most "znika" we mgle)
-    scene.fog.near = d * 1.5; scene.fog.far = d * 4;
+    scene.fog.near = d * 1.8; scene.fog.far = Math.max(520, d * 5);
     camera.far = Math.max(2000, d * 6); camera.updateProjectionMatrix();
-    camera.position.set(g.L / 2 - d * 0.55, g.underside + d * 0.35, d * 0.8);
-    controls.target.set(g.L / 2, g.underside * 0.6, 0);
+    camera.position.set(g.L / 2 - d * 0.62, g.underside + Math.max(7, d * 0.17), d * 0.72);
+    controls.target.set(g.L / 2, g.underside + d * 0.03, 0);
     controls.update();
   }
 
+  // Tryby kamery: 'orbit' = myszka, 'fly' = powolny oblot, 'ride' = przejazd po moście z oczu kierowcy
+  let saved = null;
+  function setMode(next, speed = 1.6) {     // speed: 60 / speed = liczba sekund na okrążenie
+    if (next === mode) return;
+    if (mode === 'ride' && saved) { camera.position.copy(saved.p); controls.target.copy(saved.t); camera.fov = 40; camera.updateProjectionMatrix(); }
+    if (next === 'ride') { saved = { p: camera.position.clone(), t: controls.target.clone() }; tRide = 0; camera.fov = 58; camera.updateProjectionMatrix(); }
+    mode = next;
+    controls.enabled = mode !== 'ride';
+    controls.autoRotate = mode === 'fly'; controls.autoRotateSpeed = speed;
+    if (onMode) onMode(mode);
+  }
+  renderer.domElement.addEventListener('pointerdown', () => { if (mode !== 'orbit') setMode('orbit'); });
+  function rideCamera(dt) {
+    const g = geometry(model), run = g.terrain ? 34 : 70, len = g.L + 2 * run;
+    tRide += dt * Math.min(45, Math.max(g.isFoot ? 4 : 9, len / 16));
+    if (tRide > len - 6) { setMode('orbit'); return; }
+    const t = Math.tan(g.skew * Math.PI / 180), z = traffic.laneZ, x = -run + tRide, eye = g.isFoot ? 1.7 : 2.1;
+    camera.position.set(x, traffic.levelAt(x - z * t) + eye, z);
+    camera.lookAt(x + 24, traffic.levelAt(x + 24 - z * t) + eye - 0.9, z * 0.8);
+  }
+  function draw() { air.follow(camera); renderer.render(scene, camera); }
+
   function loop() {
-    controls.update();
-    renderer.render(scene, camera);
     requestAnimationFrame(loop);
+    const now = performance.now(), dt = Math.min(0.1, (now - clock) / 1000);
+    clock = now;
+    if (!container.clientWidth || !container.clientHeight || document.hidden) return;   // niewidoczny widok nie zużywa baterii
+    time += dt;
+    if (!calm) flowWater(time);
+    traffic.tick(time);
+    if (mode === 'ride') rideCamera(dt); else controls.update(dt);
+    draw();
   }
   loop();
 
@@ -138,7 +175,24 @@ export function createView3D(container) {
     update,
     setTerrainStyle: (style, m) => { terrainStyle = style; localStorage.setItem('qm-terrain', style); update(m); },
     resetCamera: m => fit(geometry(m), m),
-    toPNG: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
+    toPNG: () => { draw(); return renderer.domElement.toDataURL('image/png'); },
+    // obraz do raportu i arkusza: zawsze w świetle dziennym, niezależnie od pory ustawionej na ekranie
+    toDayPNG() {
+      const h = air.state.hour;
+      if (air.state.night < 0.2) return this.toPNG();
+      this.setHour(11, true); const png = this.toPNG(); this.setHour(h, true);
+      return png;
+    },
+    setHour(h, now = false) { air.setHour(h, { now }); traffic.setNight(air.state.night); },
+    get hour() { return air.state.hour; },
+    setTraffic: on => traffic.setEnabled(on),
+    get traffic() { return traffic.enabled; },
+    setTest: (v, x) => traffic.setTest(v, x),
+    setMode, get mode() { return mode; },
+    onMode: f => { onMode = f; },
+    canvas: renderer.domElement,
+    setFixedSize(size) { fixed = size; renderer.setPixelRatio(size ? 1 : Math.min(2, window.devicePixelRatio)); resize(); draw(); },
+    look: (p, t) => { camera.position.set(...p); controls.target.set(...t); controls.update(); },
   };
 }
 
@@ -270,7 +324,7 @@ function abutmentFill(g, a, ground, hw, lenE) {
   const nx = Math.ceil(Math.abs(xB - xA) / 0.5), nz = Math.ceil(2 * W / 0.5);
   const pos = [], col = [], idx = [], keep = [];
   // trawa nasypu w odcieniu łąki z terenu (COL.meadow / MAT.grass) — brzeg nasypu nie odcina się jak łata
-  const paved = new THREE.Color(0xa19a8c), grass = new THREE.Color(0x84ad5e);
+  const paved = new THREE.Color(0xa19a8c), grass = new THREE.Color(0x7fa65a);
   for (let j = 0; j <= nz; j++) {
     const z = -W + 2 * W * j / nz;
     for (let i = 0; i <= nx; i++) {
@@ -375,7 +429,6 @@ export function buildBridge(m) {
   outer.add(grp);
   const L = g.L, B = g.B;
   const ob = m.obstacle || { type: 'brak' };
-  const ext = L + 120;
 
   const gr = g.groundAt;
   const photo = g.terrain && m.site;   // teren z Geoportalu -> ortofotomapa jako tekstura
@@ -396,10 +449,8 @@ export function buildBridge(m) {
       // w poprzek cały pas terenu, wzdłuż — tylko zasięg wody (za wałami teren bywa niżej, ale nie jest zalewany)
       const gx0 = sg ? sg.x0 : -60, gx1 = sg ? sg.x1 : L + 60, zw = sg ? Math.max(Math.abs(sg.z0), Math.abs(sg.z1)) : 100;
       const x0 = Math.max(gx0, g.water.from), x1 = Math.min(gx1, g.water.to);
-      const wmesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, 2 * zw), MAT.waterSurface);
-      wmesh.rotation.x = -Math.PI / 2;
+      const wmesh = waterPlane(x1 - x0, 2 * zw, MAT.waterSurface);
       wmesh.position.set((x0 + x1) / 2, g.waterRel, 0);
-      wmesh.receiveShadow = true;
       outer.add(wmesh);
     }
     if (ob.type === 'rzeka' && !photo) {
@@ -409,25 +460,29 @@ export function buildBridge(m) {
       box(ob.width, 0.1, 200, MAT.water, ob.center, zl + 0.15, 0, grp);
     }
   } else if (ob.type === 'rzeka') {
-    // teren płaski (z wycięciem na rzekę robimy po prostu dwa pasy + koryto)
+    // teren płaski aż po horyzont; brzegi pochylone tak samo jak na elewacji
     const a = ob.center - ob.width / 2, b = ob.center + ob.width / 2;
-    box(a + 60, 0.2, 200, MAT.grass, (a - 60) / 2, -0.1, 0, grp);
-    box(L + 60 - b, 0.2, 200, MAT.grass, (b + L + 60) / 2, -0.1, 0, grp);
+    const culv = m.type === 'przepust', dip = culv ? CULVERT_ASSUMED.embed + 0.2 : 2.7, run = culv ? 0.2 : 3;
+    [[a, -FAR, 1], [b, L + FAR, -1]].forEach(([e, far, s]) => grp.add(prism(s > 0
+      ? [[far, 0], [e - run / 2, 0], [e + run / 2, -dip], [far, -dip]] : [[e + run / 2, 0], [far, 0], [far, -dip], [e - run / 2, -dip]], 2 * FAR, 0, MAT.grass)));
+    grp.children.forEach(o => { o.castShadow = false; });
     if (m.type === 'przepust') {
       // przepust: płytki potok — dno 0,3 m pod terenem (jak dno przepustu); wodę dokłada culvert3D
-      box(ob.width, 0.2, 200, MAT.earth, ob.center, -CULVERT_ASSUMED.embed - 0.1, 0, grp);
+      box(ob.width, 0.2, 2 * FAR, MAT.earth, ob.center, -CULVERT_ASSUMED.embed - 0.1, 0, grp);
     } else {
-      box(ob.width, 0.2, 200, MAT.earth, ob.center, -2.6, 0, grp);
-      box(ob.width - 1, 0.1, 200, MAT.water, ob.center, -0.7, 0, grp);
+      box(ob.width + 1, 0.2, 2 * FAR, MAT.earth, ob.center, -2.7, 0, grp);
+      const w = waterPlane(ob.width + 1.4, 2 * FAR, MAT.water); w.position.set(ob.center, -0.65, 0); grp.add(w);
     }
   } else {
-    box(ext, 0.2, 200, MAT.grass, L / 2, -0.1, 0, grp);
+    box(L + 2 * FAR, 0.2, 2 * FAR, MAT.grass, L / 2, -0.1, 0, grp).castShadow = false;
   }
   if ((ob.type === 'droga' || ob.type === 'droga_as') && !photo) {   // na zdjęciu lotniczym droga już jest
     const z0 = gr(ob.center);
-    box(ob.width, 0.06, 200, MAT.road, ob.center, z0 + 0.03, 0, grp);
-    for (let z = -100; z < 100; z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, z0 + 0.04, z, grp);
+    const half = g.terrain ? 100 : FAR;
+    box(ob.width, 0.06, 2 * half, MAT.road, ob.center, z0 + 0.03, 0, grp);
+    for (let z = -Math.min(half, 180); z < Math.min(half, 180); z += 6) box(0.15, 0.07, 3, MAT.mark, ob.center, z0 + 0.06, z, grp).castShadow = false;
   }
+  if (!g.terrain) outer.add(buildTrees(g, m));
 
   // Przepust zamiast mostu: osobna bryła (bez przyczółków, podpór i pomostu)
   if (m.type === 'przepust') { grp.add(culvert3D(m)); return outer; }
@@ -457,6 +512,7 @@ export function buildBridge(m) {
     grp.add(abutmentFill(g, a, ground2, wA / 2 - a.wingT, lenE));
     // jezdnia na nasypie: od końca płyty (nad ścianką zaplecza) w głąb nasypu
     box(lenE, SURFACING, B, MAT.asphalt, a.xDeckEnd + s * lenE / 2, a.lev - SURFACING / 2, 0, grp);
+    if (!g.terrain) approach(grp, a.xDeckEnd + s * (lenE - 1), s, B, a.lev);   // dalej droga biegnie nasypem aż do mgły
   });
 
   // Podpory pośrednie wg kart Z9: ława fundamentowa, ściana (zaostrzone końce) albo słupy, oczep / głowica, łożyska
@@ -555,6 +611,14 @@ export function buildBridge(m) {
   return outer;
 }
 
+// Daleki odcinek drogi na nasypie (tylko przy umownym, płaskim terenie)
+function approach(parent, x0, s, B, top) {
+  const len = FAR - 50, y = top - SURFACING, hw = B / 2, xc = x0 + s * len / 2;
+  const e = prismAcross([[-hw - WRM.slope * y, -0.1], [hw + WRM.slope * y, -0.1], [hw, y], [-hw, y]], len, xc, MAT.embank);
+  parent.add(e);
+  box(len, SURFACING, B, MAT.asphalt, xc, top - SURFACING / 2, 0, parent);
+}
+
 // Przepust w 3D — z tych samych obrysów co rysunki (culvertdraw.js). Oś przepustu = oś z (w poprzek drogi).
 function culvert3D(m) {
   const F = culvertFront(m), P = culvertLong(m), { g, s, it, xc } = F;
@@ -589,6 +653,7 @@ function culvert3D(m) {
   const zt = P.B2 + CULVERT_ASSUMED.slope * (top - yb);
   [-1, 1].forEach(k => out.add(prismAcross([[-zt, yb], [zt, yb], [P.B2, top], [-P.B2, top]], lenE, xc + k * (hwW / 2 + lenE / 2), MAT.embank)));
   // jezdnia na nasypie (z linią środkową)
+  if (!g.terrain) [-1, 1].forEach(k => approach(out, xc + k * (hwW / 2 + lenE - 1), k, 2 * P.B2, s.deck));
   const lenR = hwW + 2 * lenE;
   box(lenR, SURFACING, 2 * P.B2, MAT.asphalt, xc, s.deck - SURFACING / 2, 0, out);
   if (!g.isFoot && m.lanes > 1) for (let x = xc - lenR / 2 + 1; x < xc + lenR / 2 - 3; x += 6) box(3, 0.01, 0.12, MAT.mark, x + 1.5, s.deck + 0.005, 0, out);
@@ -596,7 +661,8 @@ function culvert3D(m) {
   const ob = m.obstacle || { type: 'brak' };
   if (ob.type === 'rzeka') {
     const d = waterDepth(it);
-    box(Math.max(0.3, Math.min(ob.width, it.B) - 0.06), 0.04, s.Lp + 2 * t + 80, MAT.water, xc, s.invert + d, 0, out);
+    const w = waterPlane(Math.max(0.3, Math.min(ob.width, it.B) - 0.06), g.terrain ? s.Lp + 2 * t + 80 : 2 * FAR, MAT.water);
+    w.position.set(xc, s.invert + d, 0); out.add(w);
   }
   return out;
 }
